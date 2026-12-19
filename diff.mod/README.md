@@ -19,6 +19,25 @@ Next
 - `changes` groups contiguous changed rows, starting at `row` for `count` rows. Each block has two source spans given by `before`, `beforeCount`, `after` and `afterCount`. A zero-length span indicates an insertion point. Each row's `change` is the index of its block or -1 for equal rows.
 - `TLineDiff.EditScript(before, after)` returns the underlying operations on line arrays. Consume an original line for -1, both for 0 and a new line for +1.
 
+## Intraline ranges
+
+`DiffSpans(before, after, beforeBreaks, afterBreaks)` compares the tokens between successive boundary flags. Each boundary map is a byte array of length `text.Length + 1` with nonzero entries at token boundaries. Both ends are implicit. Use identical segmentation rules on both sides. For example, use `Text.Unibreak` for Unicode grapheme clusters or substitute `UnibreakWordBreaks` for whole words.
+
+```blitzmax
+SuperStrict
+Framework Text.Diff
+Import Text.Unibreak
+Import BRL.StandardIO
+
+Local a:String = "red cats", b:String = "red cars"
+Local spans:SDiffSpan[] = DiffSpans(a, b, UnibreakGraphemeBreaks(a), UnibreakGraphemeBreaks(b))
+For Local span:SDiffSpan = EachIn spans
+    Print a[span.before..span.before + span.beforeLength] + " -> " + b[span.after..span.after + span.afterLength]
+Next
+```
+
+Each span covers a contiguous edit with zero-based UTF-16 offsets and lengths. An insertion has `beforeLength = 0`, a removal has `afterLength = 0` and a replacement has nonzero lengths on both sides. `kind` is Added, Removed or Modified respectively. Unchanged tokens separate edits. The line comparison API does not import a Unicode provider.
+
 Comparisons run synchronously. DTL uses the Wu–Manber–Myers–Miller sequence comparison algorithm. Time and working memory depend on how different the inputs are. The native adapter interns lines as integer tokens and releases the engine before returning.
 
 Run `bmk makeapp -r -t console -x tests/lines.bmx` from this directory. See [the example](examples/example_01.bmx) and [DTL licence](dtl/COPYING).

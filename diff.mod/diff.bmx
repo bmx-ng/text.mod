@@ -30,7 +30,7 @@ bbdoc: Line comparisons using the Diff Template Library.
 End Rem
 Module Text.Diff
 
-ModuleInfo "Version: 1.00"
+ModuleInfo "Version: 1.01"
 ModuleInfo "License: BSD"
 ModuleInfo "Copyright: dtl - 2015 Tatsuhiko Kubo <cubicdaiya@gmail.com>"
 
@@ -147,7 +147,73 @@ Function DiffSplitLines:String[](value:String)
 	Return value.Replace("~r~n", "~n").Replace("~r", "~n").Split("~n")
 End Function
 
+' UTF-16 offsets and lengths within the two strings. For an insertion
+' or removal the empty side points to the corresponding caret position.
+Struct SDiffSpan
+	Field before:Int, beforeLength:Int
+	Field after:Int, afterLength:Int
+	Field kind:EDiffKind
+End Struct
+
+' Supply word, grapheme or custom token boundaries (one flag per UTF-16
+' offset). The caller chooses the segmentation provider.
+Function DiffSpans:SDiffSpan[](before:String, after:String, beforeBreaks:Byte[], afterBreaks:Byte[])
+	Local a:TDiffTokens = New TDiffTokens(before, beforeBreaks)
+	Local b:TDiffTokens = New TDiffTokens(after, afterBreaks)
+	Local script:Int[] = TLineDiff.EditScript(a.tokens, b.tokens)
+	Local result:SDiffSpan[] = New SDiffSpan[(script.Length+1)/2]
+	Local i:Int, j:Int, pos:Int, count:Int
+	While pos < script.Length
+		If Not script[pos] Then
+			i :+ 1
+			j :+ 1
+			pos :+ 1
+			Continue
+		End If
+		Local span:SDiffSpan
+		span.before = a.offsets[i]
+		span.after = b.offsets[j]
+		While pos < script.Length And script[pos]
+			If script[pos] < 0 Then i :+ 1 Else j :+ 1
+			pos :+ 1
+		Wend
+		span.beforeLength = a.offsets[i] - span.before
+		span.afterLength = b.offsets[j] - span.after
+		If Not span.beforeLength Then
+			span.kind = EDiffKind.Added
+		Else If Not span.afterLength Then
+			span.kind = EDiffKind.Removed
+		Else
+			span.kind = EDiffKind.Modified
+		End If
+		result[count] = span
+		count :+ 1
+	Wend
+	Return result[..count]
+End Function
+
 Private
+Type TDiffTokens
+	Field tokens:String[], offsets:Int[]
+
+	Method New(value:String, breaks:Byte[])
+		If breaks.Length <> value.Length + 1 Then Throw "Expected one boundary flag per UTF-16 offset"
+		Local n:Int
+		For Local i:Int = 1 To value.Length
+			If i = value.Length Or breaks[i] Then n :+ 1
+		Next
+		tokens = New String[n]
+		offsets = New Int[n+1]
+		Local k:Int
+		For Local i:Int = 1 To value.Length
+			If i < value.Length And Not breaks[i] Then Continue
+			tokens[k] = value[offsets[k]..i]
+			k :+ 1
+			offsets[k] = i
+		Next
+	End Method
+End Type
+
 Extern "C"
 	Function bmx_text_diff_lines:Int[](before:String[], after:String[])
 End Extern

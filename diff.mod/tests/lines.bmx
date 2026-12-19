@@ -1,6 +1,7 @@
 SuperStrict
 Framework Text.Diff
 Import BRL.StandardIO
+Import Text.Unibreak
 
 Function Check(condition:Int, description:String)
 	If Not condition Then Throw description
@@ -65,4 +66,20 @@ Local styled:TLineDiff = DiffLines(["a","b"], ["a","b"], Function:Int(i:Int,j:In
 	Return False
 End Function)
 Check(styled.changes.Length = 1 And styled.changes[0].beforeCount = 2 And styled.changes[0].afterCount = 2, "Style grouping")
+Function CharacterDiff:SDiffSpan[](a:String, b:String)
+	Return DiffSpans(a,b,UnibreakGraphemeBreaks(a),UnibreakGraphemeBreaks(b))
+End Function
+
+Local spans:SDiffSpan[] = CharacterDiff("cat and dog", "cut and dogs")
+Check(spans.Length = 2 And spans[0].kind = EDiffKind.Modified And spans[0].before = 1 And spans[0].beforeLength = 1, "Replacement")
+Check(spans[1].kind = EDiffKind.Added And spans[1].before = 11 And spans[1].after = 11 And spans[1].beforeLength = 0, "Insertion")
+spans = CharacterDiff("~ta  b", "a b")
+Check(spans.Length = 2 And spans[0].kind = EDiffKind.Removed And spans[0].afterLength = 0 And spans[1].beforeLength = 1, "Whitespace")
+spans = CharacterDiff("xe" + Chr($301) + "y", "xe" + Chr($300) + "y")
+Check(spans.Length = 1 And spans[0].before = 1 And spans[0].beforeLength = 2 And spans[0].afterLength = 2, "Combining marks")
+spans = CharacterDiff("a👩‍💻b", "a👩‍🔬b")
+Check(spans.Length = 1 And spans[0].before = 1 And spans[0].beforeLength = 5 And spans[0].afterLength = 5, "Emoji sequence")
+spans = DiffSpans("red cats", "red cars", UnibreakWordBreaks("red cats"), UnibreakWordBreaks("red cars"))
+Check(spans.Length = 1 And spans[0].after = 4 And spans[0].afterLength = 4, "Word replacement")
+Check(CharacterDiff("", "abc").Length = 1 And CharacterDiff("", "").Length = 0, "Empty strings")
 Print "Text.Diff checks passed"
