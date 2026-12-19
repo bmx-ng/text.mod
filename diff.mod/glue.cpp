@@ -1,5 +1,5 @@
 /*
- Copyright (c) 2014-2017 Bruce A Henderson
+ Copyright (c) 2026 Bruce A Henderson
  All rights reserved.
 
  Redistribution and use in source and binary forms, with or without
@@ -27,7 +27,7 @@
 
 #include "dtl.hpp"
 extern "C" {
-#include "blitz.h"
+#include "brl.mod/blitz.mod/blitz.h"
 }
 
 // DTL copies its input, LCS and edit sequences. Use integer tokens so repeated
