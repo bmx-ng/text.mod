@@ -38,6 +38,24 @@ Next
 
 Each span covers a contiguous edit with zero-based UTF-16 offsets and lengths. An insertion has `beforeLength = 0`, a removal has `afterLength = 0` and a replacement has nonzero lengths on both sides. `kind` is Added, Removed or Modified respectively. Unchanged tokens separate edits. The line comparison API does not import a Unicode provider.
 
+## Three-way comparisons
+
+`DiffThreeWay(ancestor, left, right)` compares two versions against a common ancestor. Use `New TThreeWayDiff(ancestorLines, leftLines, rightLines)` for arrays such as words or custom tokens. Three optional equality callbacks can compare metadata for equal tokens, in ancestor–left, ancestor–right and left–right order.
+
+The ordered `regions` partition all three inputs. Each `SMergeRegion` has zero-based `baseStart`, `leftStart`, `rightStart` offsets and corresponding `baseCount`, `leftCount`, `rightCount` lengths. A zero count describes a gap. To compose a result, choose the indicated source span for each `EMergeKind`.
+
+| Kind | Source |
+| --- | --- |
+| Unchanged | Either side |
+| LeftOnly | Left |
+| RightOnly | Right |
+| Identical | Either side, once |
+| Conflict | Ask for a decision or compare more finely |
+
+`conflicts` counts conflicting regions. Regions can be adjacent. The algorithm walks both edit scripts in ancestor order. Edits to neighbouring ranges are independent. Competing insertions at the same position and edits inside a deleted range overlap. No conflict marker strings are generated.
+
+Run `bmk makeapp -r -t console -x tests/merge.bmx` for the three-way tests.
+
 Comparisons run synchronously. DTL uses the Wu–Manber–Myers–Miller sequence comparison algorithm. Time and working memory depend on how different the inputs are. The native adapter interns lines as integer tokens and releases the engine before returning.
 
 Run `bmk makeapp -r -t console -x tests/lines.bmx` from this directory. See [the example](examples/example_01.bmx) and [DTL licence](dtl/COPYING).
