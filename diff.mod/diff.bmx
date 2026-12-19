@@ -217,3 +217,5 @@ End Type
 Extern "C"
 	Function bmx_text_diff_lines:Int[](before:String[], after:String[])
 End Extern
+
+Include "merge.bmx"
