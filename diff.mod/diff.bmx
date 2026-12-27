@@ -26,7 +26,9 @@
 SuperStrict
 
 Rem
-bbdoc: Line comparisons using the Diff Template Library.
+bbdoc: Compare text by line or by caller-defined tokens using the Diff Template Library.
+about: Use #DiffText for aligned lines, #DiffSpans for edits within a line and #DiffThreeWay to
+classify changes against a common ancestor. Comparisons run synchronously.
 End Rem
 Module Text.Diff
 
@@ -38,32 +40,87 @@ Import BRL.Blitz
 Import "dtl/dtl/*.hpp"
 Import "glue.cpp"
 
+Rem
+bbdoc: Classification of an aligned row or a changed text span.
+End Rem
 Enum EDiffKind
+	Rem
+	bbdoc: Both inputs match, including any supplied metadata comparison.
+	End Rem
 	Equal
+	Rem
+	bbdoc: Only the revised input contributes text or a line.
+	End Rem
 	Added
+	Rem
+	bbdoc: Only the original input contributes text or a line.
+	End Rem
 	Removed
+	Rem
+	bbdoc: A replacement or a metadata difference between aligned lines.
+	End Rem
 	Modified
 End Enum
 
-' Zero-based input line numbers. A gap on either side is -1.
+Rem
+bbdoc: One display row aligning the original and revised line arrays.
+End Rem
 Struct SDiffLine
+	Rem
+	bbdoc: Zero-based original and revised line indices. A missing side has index -1.
+	End Rem
 	Field before:Int, after:Int
+	Rem
+	bbdoc: Relationship between the aligned lines.
+	End Rem
 	Field kind:EDiffKind
+	Rem
+	bbdoc: Index into the comparison's changes array, or -1 for an equal row.
+	End Rem
 	Field change:Int
 End Struct
 
-' A contiguous changed block. Empty spans identify insertion points.
+Rem
+bbdoc: A contiguous run of changed rows with the corresponding input ranges.
+about: For a replacement, replace beforeCount original lines at before with afterCount revised
+lines at after. A zero count denotes an insertion point, including at the end of an input.
+End Rem
 Struct SDiffChange
+	Rem
+	bbdoc: Zero-based first display row and number of rows in the block.
+	End Rem
 	Field row:Int, count:Int
+	Rem
+	bbdoc: Start index and line count in the original input.
+	End Rem
 	Field before:Int, beforeCount:Int
+	Rem
+	bbdoc: Start index and line count in the revised input.
+	End Rem
 	Field after:Int, afterCount:Int
 End Struct
 
+Rem
+bbdoc: Aligned rows, change blocks and row counts for a two-way comparison.
+about: Keep the input arrays to look up the text referenced by the result. Within an edit,
+removals and additions are paired in order as modified rows.
+End Rem
 Type TLineDiff
+	Rem
+	bbdoc: Display rows in order and their contiguous change blocks.
+	End Rem
 	Field ReadOnly rows:SDiffLine[], changes:SDiffChange[]
+	Rem
+	bbdoc: Counts of added, removed and modified display rows. Each paired replacement counts as one modification.
+	End Rem
 	Field ReadOnly additions:Int, removals:Int, modifications:Int
 
-	' sameStyle can distinguish equal text with different presentation.
+	Rem
+	bbdoc: Compares two line arrays and builds the display alignment.
+	param: Original lines in document order.
+	param: Revised lines in document order.
+	param: Optional predicate called with original and revised indices of matching text. False marks the row modified.
+	End Rem
 	Method New(a:String[], b:String[], sameStyle:Closure<Int(left:Int, right:Int)> = Null)
 		Local script:Int[] = EditScript(a, b)
 		Local aligned:SDiffLine[] = New SDiffLine[script.Length]
@@ -128,35 +185,79 @@ Type TLineDiff
 		changes = blocks[..groups]
 	End Method
 
-	' Consume a line on the left (-1), both (0) or right (+1).
+	Rem
+	bbdoc: Computes the text-only edit script before pairing replacements.
+	param: Original line array.
+	param: Revised line array.
+	returns: Operations in order. A value of -1 consumes an original line, 0 consumes both and 1 consumes a revised line.
+	End Rem
 	Function EditScript:Int[](a:String[], b:String[])
 		Return bmx_text_diff_lines(a, b)
 	End Function
 End Type
 
+Rem
+bbdoc: Compares two arrays as supplied, preserving whitespace and empty entries.
+param: Original lines.
+param: Revised lines.
+param: Optional predicate for equal text, receiving original and revised indices. False marks a metadata change without realigning lines.
+returns: Aligned rows, change blocks and display counts.
+End Rem
 Function DiffLines:TLineDiff(before:String[], after:String[], sameStyle:Closure<Int(left:Int, right:Int)> = Null)
 	Return New TLineDiff(before, after, sameStyle)
 End Function
 
+Rem
+bbdoc: Compares documents by logical line, ignoring differences in line ending style.
+param: Original document.
+param: Revised document.
+returns: A comparison indexed into the arrays produced by #DiffSplitLines.
+about: A final line ending contributes an empty line, so adding or removing it is a change.
+End Rem
 Function DiffText:TLineDiff(before:String, after:String)
 	Return DiffLines(DiffSplitLines(before), DiffSplitLines(after))
 End Function
 
+Rem
+bbdoc: Splits text at CR, LF or CRLF for line comparisons.
+param: Document to split.
+returns: Lines without terminators, including an empty line after a final terminator. Empty input returns a zero-length array.
+End Rem
 Function DiffSplitLines:String[](value:String)
 	If Not value Then Return Null
 	Return value.Replace("~r~n", "~n").Replace("~r", "~n").Split("~n")
 End Function
 
-' UTF-16 offsets and lengths within the two strings. For an insertion
-' or removal the empty side points to the corresponding caret position.
+Rem
+bbdoc: One contiguous intraline edit in zero-based UTF-16 coordinates.
+about: A zero length marks the caret position on the empty side of an insertion or deletion.
+End Rem
 Struct SDiffSpan
+	Rem
+	bbdoc: Start offset and length in the original string.
+	End Rem
 	Field before:Int, beforeLength:Int
+	Rem
+	bbdoc: Start offset and length in the revised string.
+	End Rem
 	Field after:Int, afterLength:Int
+	Rem
+	bbdoc: Added for an insertion, Removed for a deletion or Modified for a replacement.
+	End Rem
 	Field kind:EDiffKind
 End Struct
 
-' Supply word, grapheme or custom token boundaries (one flag per UTF-16
-' offset). The caller chooses the segmentation provider.
+Rem
+bbdoc: Finds changed spans between two strings using the supplied token boundaries.
+param: Original string.
+param: Revised string.
+param: Boundary flags for the original string, one byte per UTF-16 offset including the end.
+param: Boundary flags for the revised string, using the same segmentation rules.
+returns: Changed ranges in input order, separated by unchanged tokens.
+about: A nonzero flag starts a token. Both ends are implicit, but each array must have exactly its
+string length plus one entries or a String exception is raised. Use grapheme boundaries for
+character highlighting or word boundaries for larger units.
+End Rem
 Function DiffSpans:SDiffSpan[](before:String, after:String, beforeBreaks:Byte[], afterBreaks:Byte[])
 	Local a:TDiffTokens = New TDiffTokens(before, beforeBreaks)
 	Local b:TDiffTokens = New TDiffTokens(after, afterBreaks)

@@ -1,25 +1,80 @@
 Public
 
+Rem
+bbdoc: Relationship between the two revisions and their common ancestor.
+End Rem
 Enum EMergeKind
+	Rem
+	bbdoc: Neither revision changed this range.
+	End Rem
 	Unchanged
+	Rem
+	bbdoc: Only the left revision changed. Use its range, including an empty range for a deletion.
+	End Rem
 	LeftOnly
+	Rem
+	bbdoc: Only the right revision changed. Use its range, including an empty range for a deletion.
+	End Rem
 	RightOnly
+	Rem
+	bbdoc: Both revisions made the same change. Include the result only once.
+	End Rem
 	Identical
+	Rem
+	bbdoc: The revisions made different overlapping changes that require a decision.
+	End Rem
 	Conflict
 End Enum
 
-' Contiguous ranges in the three inputs. A zero count denotes a gap.
+Rem
+bbdoc: Corresponding ranges in three input arrays, measured in lines or caller-defined tokens.
+about: Each start is zero based. A zero count denotes a gap at that position.
+End Rem
 Struct SMergeRegion
+	Rem
+	bbdoc: Classification used to choose the output for this region.
+	End Rem
 	Field kind:EMergeKind
+	Rem
+	bbdoc: Start and length in the common ancestor.
+	End Rem
 	Field baseStart:Int, baseCount:Int
+	Rem
+	bbdoc: Start and length in the left revision.
+	End Rem
 	Field leftStart:Int, leftCount:Int
+	Rem
+	bbdoc: Start and length in the right revision.
+	End Rem
 	Field rightStart:Int, rightCount:Int
 End Struct
 
+Rem
+bbdoc: A three-way comparison that classifies edits without modifying the inputs.
+about: Walk regions in order to compose a result. Changes to adjacent ranges can be applied
+independently. Different insertions at the same gap conflict.
+End Rem
 Type TThreeWayDiff
+	Rem
+	bbdoc: Ordered regions that together cover all three inputs.
+	End Rem
 	Field ReadOnly regions:SMergeRegion[]
+	Rem
+	bbdoc: Number of regions classified as Conflict, regardless of their lengths.
+	End Rem
 	Field ReadOnly conflicts:Int
 
+	Rem
+	bbdoc: Compares arrays of lines, words or other tokens against a common ancestor.
+	param: Original tokens shared by both revisions.
+	param: Tokens in the left revision.
+	param: Tokens in the right revision.
+	param: Optional metadata equality predicate receiving ancestor and left indices.
+	param: Optional metadata equality predicate receiving ancestor and right indices.
+	param: Optional metadata equality predicate receiving left and right indices when testing overlapping changes.
+	about: Predicates receive zero-based indices of matching text. Return False to distinguish
+	otherwise equal tokens. Supply consistent predicates for all three pairs when metadata matters.
+	End Rem
 	Method New(ancestor:String[], left:String[], right:String[], baseLeft:Closure<Int(i:Int,j:Int)> = Null, baseRight:Closure<Int(i:Int,j:Int)> = Null, leftRight:Closure<Int(i:Int,j:Int)> = Null)
 		Local a:SDiffChange[] = MergeEdits(DiffLines(ancestor, left, baseLeft))
 		Local b:SDiffChange[] = MergeEdits(DiffLines(ancestor, right, baseRight))
@@ -86,6 +141,15 @@ Type TThreeWayDiff
 	End Method
 End Type
 
+Rem
+bbdoc: Classifies changes in two documents relative to their common ancestor.
+param: Common source text.
+param: Left version of the source.
+param: Right version of the source.
+returns: Ordered line regions and a conflict count. No merged text or conflict markers are generated.
+about: Use #DiffSplitLines on each input to retrieve the lines referenced by a region. For finer
+comparisons, construct #TThreeWayDiff from arrays of tokens.
+End Rem
 Function DiffThreeWay:TThreeWayDiff(ancestor:String, left:String, right:String)
 	Return New TThreeWayDiff(DiffSplitLines(ancestor), DiffSplitLines(left), DiffSplitLines(right))
 End Function

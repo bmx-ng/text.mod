@@ -2,6 +2,11 @@
 
 Compare two strings or two arrays of lines without a UI or filesystem dependency. The module wraps the Diff Template Library (DTL) and returns BlitzMax values. It uses exact UTF-16 line contents, including whitespace, tabs and embedded NULs.
 
+## Find changed lines
+
+Use `DiffText` to compare documents. Use `DiffLines` if you already have
+arrays of lines or need to compare presentation as well as text.
+
 ```blitzmax
 SuperStrict
 Framework Text.Diff
@@ -12,6 +17,11 @@ For Local block:SDiffChange = EachIn diff.changes
     Print "At original index " + block.before + " replace " + block.beforeCount + " lines with " + block.afterCount
 Next
 ```
+
+The first block replaces `b` with `B` at index 1. The second inserts `d`
+at index 3, just past the end of the original. Use `block.before` and
+`block.after` for source lookups. Use `block.row` to position a selection
+in a side-by-side viewer. These indices can differ after an insertion.
 
 - `DiffText` accepts CR, LF and CRLF as line separators. A final separator adds a trailing empty line. The empty document contains zero lines. Use `DiffSplitLines` to get the same indexing.
 - `DiffLines(before, after)` compares arrays as given. A third argument can supply a function taking two zero-based line indices and returning whether the matched lines have equivalent metadata. Returning false marks that row modified without changing the text alignment.
@@ -36,6 +46,10 @@ For Local span:SDiffSpan = EachIn spans
 Next
 ```
 
+The example prints `t -> r`. Using word boundaries instead produces
+`cats -> cars`. Supply a boundary map of exactly `text.Length + 1` bytes
+even for empty text. An incorrect length raises a String exception.
+
 Each span covers a contiguous edit with zero-based UTF-16 offsets and lengths. An insertion has `beforeLength = 0`, a removal has `afterLength = 0` and a replacement has nonzero lengths on both sides. `kind` is Added, Removed or Modified respectively. Unchanged tokens separate edits. The line comparison API does not import a Unicode provider.
 
 ## Three-way comparisons
@@ -54,8 +68,52 @@ The ordered `regions` partition all three inputs. Each `SMergeRegion` has zero-b
 
 `conflicts` counts conflicting regions. Regions can be adjacent. The algorithm walks both edit scripts in ancestor order. Edits to neighbouring ranges are independent. Competing insertions at the same position and edits inside a deleted range overlap. No conflict marker strings are generated.
 
-Run `bmk makeapp -r -t console -x tests/merge.bmx` for the three-way tests.
+### Combine independent edits
+
+In this example the two revisions edit adjacent lines. The left revision
+changes the title and the right changes the colour. The program refuses
+to publish a partial result if any region needs manual resolution.
+
+```blitzmax
+SuperStrict
+Framework BRL.StandardIO
+Import Text.Diff
+
+Local original:String[] = ["Title", "Blue"]
+Local left:String[] = ["Heading", "Blue"]
+Local right:String[] = ["Title", "Green"]
+Local review:TThreeWayDiff = New TThreeWayDiff(original, left, right)
+If review.conflicts Then Throw "Resolve conflicting regions before merging"
+
+Local merged:String[]
+For Local region:SMergeRegion = EachIn review.regions
+    If region.kind = EMergeKind.RightOnly Then
+        merged :+ right[region.rightStart..region.rightStart + region.rightCount]
+    Else
+        merged :+ left[region.leftStart..region.leftStart + region.leftCount]
+    End If
+Next
+Print "~n".Join(merged)
+```
+
+This prints `Heading` followed by `Green`. When both versions change the
+same line, compare the conflicting region again using word or grapheme
+arrays if you need finer resolution. Choose the output line ending when
+joining the result. Splitting a document discards the separator style.
+
+## Running comparisons
 
 Comparisons run synchronously. DTL uses the Wu–Manber–Myers–Miller sequence comparison algorithm. Time and working memory depend on how different the inputs are. The native adapter interns lines as integer tokens and releases the engine before returning.
 
-Run `bmk makeapp -r -t console -x tests/lines.bmx` from this directory. See [the example](examples/example_01.bmx) and [DTL licence](dtl/COPYING).
+For an editor, compare immutable strings or [buffer snapshots](../buffer.mod/README.md)
+on a worker and check that the document is still current before displaying
+the result.
+
+Run both checks from this module directory. The line tests use Text.Unibreak.
+
+```sh
+bmk makeapp -r -t console -x tests/lines.bmx
+bmk makeapp -r -t console -x tests/merge.bmx
+```
+
+See the [console example](examples/example_01.bmx) and [DTL licence](dtl/COPYING).
