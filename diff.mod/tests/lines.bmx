@@ -82,4 +82,12 @@ Check(spans.Length = 1 And spans[0].before = 1 And spans[0].beforeLength = 5 And
 spans = DiffSpans("red cats", "red cars", UnibreakWordBreaks("red cats"), UnibreakWordBreaks("red cars"))
 Check(spans.Length = 1 And spans[0].after = 4 And spans[0].afterLength = 4, "Word replacement")
 Check(CharacterDiff("", "abc").Length = 1 And CharacterDiff("", "").Length = 0, "Empty strings")
+Check(DiffSplitLines("").Length=0 And DiffSplitLines("~r~n").Length=2, "Empty and terminated input")
+Local invalidMap:Int
+Try
+	DiffSpans("a", "b", New Byte[2], New Byte[1])
+Catch problem:String
+	invalidMap=True
+End Try
+Check(invalidMap, "Reject a missing end offset in the boundary map")
 Print "Text.Diff checks passed"
