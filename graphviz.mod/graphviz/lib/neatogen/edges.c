@@ -182,13 +182,13 @@ void clip_line(Edge * e)
     doSeg(e, x1, y1, x2, y2);
 }
 
-void endpoint(Edge * e, int lr, Site * s)
+void endpoint(Edge * e, int lr, Site * s, int clip)
 {
     e->ep[lr] = s;
     ref(s);
     if (e->ep[re - lr] == NULL)
 	return;
-    clip_line(e);
+    if (clip) clip_line(e);
     deref(e->reg[le]);
     deref(e->reg[re]);
     makefree(e, &efl);

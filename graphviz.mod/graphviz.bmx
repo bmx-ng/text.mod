@@ -5,11 +5,12 @@ bbdoc: Text/Graphviz
 End Rem
 Module Text.Graphviz
 
-ModuleInfo "Version: 1.01"
+ModuleInfo "Version: 1.02"
 ModuleInfo "License: Eclipse Public License 1.0"
 ModuleInfo "Copyright: AT&T Research"
 ModuleInfo "Copyright: Wrapper - 2024 Bruce A Henderson"
 
+ModuleInfo "History: 1.02 Prism overlap removal using Voronoi neighbours"
 ModuleInfo "History: 1.01 Layout snapshots and graph and layout cleanup"
 ModuleInfo "History: 1.00 Initial Release"
 ModuleInfo "History: Graphviz 12.2.1"

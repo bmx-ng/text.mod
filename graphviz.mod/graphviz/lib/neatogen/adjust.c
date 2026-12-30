@@ -20,12 +20,13 @@
 #include <float.h>
 #include <math.h>
 #include <neatogen/voronoi.h>
+#include <neatogen/prism.h>
 #include <neatogen/info.h>
 #include <neatogen/edges.h>
 #include <neatogen/site.h>
 #include <neatogen/hedges.h>
 #include <neatogen/digcola.h>
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE) || defined(BMX_PRISM)) && defined(SFDP))
 #include <neatogen/overlap.h>
 #endif
 #include <stdbool.h>
@@ -600,7 +601,7 @@ SparseMatrix makeMatrix(Agraph_t *g) {
     return A;
 }
 
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE) || defined(BMX_PRISM)) && defined(SFDP))
 static void fdpAdjust(graph_t *g, adjust_data *am) {
     SparseMatrix A0 = makeMatrix(g);
     SparseMatrix A = A0;
@@ -796,6 +797,10 @@ static const lookup_t adjustMode[] = {
     {AM_PRISM, "prism", "prism"},
 #endif
     {AM_VOR, "voronoi", "Voronoi"},
+#ifdef BMX_PRISM
+    // Keep Voronoi at index 1 for overlap=false. Prism is opt-in.
+    {AM_PRISM, "prism", "prism"},
+#endif
     {AM_NSCALE, "scale", "scaling"},
     {AM_COMPRESS, "compress", "compress"},
     {AM_VPSC, "vpsc", "vpsc"},
@@ -810,7 +815,7 @@ static const lookup_t adjustMode[] = {
     {AM_PORTHO_YX, "portho_yx", "pseudo-orthogonal constraints"},
     {AM_PORTHOXY, "porthoxy", "xy pseudo-orthogonal constraints"},
     {AM_PORTHOYX, "porthoyx", "yx pseudo-orthogonal constraints"},
-#if !((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if !((defined(HAVE_GTS) || defined(HAVE_TRIANGLE) || defined(BMX_PRISM)) && defined(SFDP))
     {AM_PRISM, "prism", 0},
 #endif
     {0}
@@ -957,7 +962,7 @@ removeOverlapWith (graph_t * G, adjust_data* am)
 	case AM_COMPRESS:
 	    ret = scAdjust(G, -1);
 	    break;
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE) || defined(BMX_PRISM)) && defined(SFDP))
 	case AM_PRISM:
 	    fdpAdjust(G, am);
 	    ret = 0;

@@ -9,8 +9,10 @@
  *************************************************************************/
 
 #include "config.h"
+#include <neatogen/prism.h>
 #include <sparse/SparseMatrix.h>
 #include <neatogen/call_tri.h>
+#include <neatogen/voronoi.h>
 #include <neatogen/delaunay.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -32,7 +34,11 @@ SparseMatrix call_tri(int n, double *x) {
     }
 
     if (n > 2) {
-	edgelist = delaunay_tri (xv, yv, n, &numberofedges);
+#ifdef BMX_PRISM
+        edgelist = prism_edges(xv, yv, n, &numberofedges);
+#else
+        edgelist = delaunay_tri(xv, yv, n, &numberofedges);
+#endif
     }
 
     A = SparseMatrix_new(n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);

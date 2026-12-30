@@ -82,9 +82,45 @@ the binding's ownership tracking. Keep Graphviz calls serialised.
 
 ## Reduce overlap
 
-For force-directed layouts, try `graph [overlap=scale]` in the DOT input.
-This expands the layout to separate node boxes while preserving their
-relative arrangement. The bundled build supports this option without a
-triangulation library. Allow enough space when drawing the result.
-Shrinking the distances between centres while keeping labels at their
-original size can introduce overlaps again.
+For a force-directed layout, choose an adjustment strategy with the DOT
+`overlap` attribute. For example, this graph uses `sfdp` with up to 250
+Prism iterations.
+
+```blitzmax
+SuperStrict
+Framework BRL.StandardIO
+Import Text.Graphviz
+
+Local context:TGVGraphviz = New TGVGraphviz
+Local graph:TAGraph = TAGraph.FromString("""
+    graph {
+        graph [overlap=prism250, sep="+4"]
+        node [shape=box]
+        Editor -- {Parser Preview History}
+        Parser -- {Diagnostics Index}
+    }
+    """)
+Try
+    If Not graph Or context.Layout(graph, "sfdp") <> 0 Then Throw "Layout failed"
+    Print context.ToSvg(graph)
+Finally
+    If graph Then graph.Free()
+    context.Free()
+End Try
+```
+
+| DOT value | Behaviour |
+| --- | --- |
+| `prism` | Adjust neighbouring nodes to reduce overlaps, with up to 1000 refinement passes. |
+| `prismN` | Limit refinement to N passes. `prism0` requests initial scaling only. |
+| `scale` | Expand the entire layout uniformly, preserving relative placement. |
+| `voronoi` or `false` | Use the existing Voronoi cell adjustment in this bundled build. |
+| `true` | Allow overlaps. |
+
+Prism uses the Delaunay neighbours found during Graphviz's Voronoi sweep.
+No additional triangulation library is needed. It is useful when uniform
+scaling leaves large empty spaces, at the cost of extra layout time.
+Try `neato` or `sfdp` to compare strategies. Ranked engines such as `dot`
+have their own spacing rules. A limited iteration budget may leave
+intersections. Shrinking the distances between centres while keeping labels
+at their original size can also reintroduce overlap.

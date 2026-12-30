@@ -27,7 +27,7 @@ extern "C" {
 
     extern double pxmin, pxmax, pymin, pymax;	/* clipping window */
     extern void edgeinit(void);
-    extern void endpoint(Edge *, int, Site *);
+    extern void endpoint(Edge *, int, Site *, int);
     extern void clip_line(Edge * e);
     extern Edge *gvbisect(Site *, Site *);
 

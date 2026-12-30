@@ -23,6 +23,7 @@ Import "graphviz/lib/neatogen/*.h"
 Import "graphviz/lib/xdot/*.h"
 
 Import "glue.c"
+Import "graphviz/lib/rbtree/red_black_tree.c"
 Import "builtins/dot_builtins.c"
 
 ' cdt

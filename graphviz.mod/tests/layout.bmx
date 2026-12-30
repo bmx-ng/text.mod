@@ -114,4 +114,48 @@ For Local i:Int = 0 Until boxes.Length
 Next
 wide.Free()
 finalContext.Free()
+
+' Exercise Prism and ordinary cell clipping in alternation. Compare with the
+' same unadjusted coordinates so a missing solver cannot silently pass.
+Function CountIntersections:Int(view:TGVGeometry)
+	Local total:Int
+	For Local i:Int = 0 Until view.nodes.Length
+		Local a:TGVNodeGeometry = view.nodes[i]
+		Check(a.x>=view.minX And a.x<=view.maxX And a.y>=view.minY And a.y<=view.maxY, "finite Prism coordinates")
+		For Local j:Int = 0 Until i
+			Local b:TGVNodeGeometry = view.nodes[j]
+			If 2*Abs(a.x-b.x)<a.width+b.width-0.001 And 2*Abs(a.y-b.y)<a.height+b.height-0.001 Then total:+1
+		Next
+	Next
+	Return total
+End Function
+
+Function TestPrism()
+	Local context:TGVGraphviz = New TGVGraphviz
+	For Local engine:String = EachIn ["neato","sfdp"]
+		For Local mode:String = EachIn ["true","prism","voronoi","prism250","scale","prism"]
+			Local text:String = "graph { graph [start=42 overlap="+mode+" splines=none]; node [shape=box fixedsize=true width=3 height=1];"
+			For Local i:Int = 1 To 24
+				text :+ "n"+Int((i-1)/3)+" -- n"+i+";"
+			Next
+			Local g:TAGraph = TAGraph.FromString(text+"}")
+			Check(context.Layout(g,engine)=0, engine+" "+mode)
+			Local snapshot:TGVGeometry = g.Geometry()
+			g.Free()
+			Check(snapshot.nodes.Length=25, "Prism node count")
+			Local intersections:Int = CountIntersections(snapshot)
+			If mode="true" Then
+				Check(intersections>0, "baseline should overlap")
+			Else
+				Check(intersections=0, engine+" "+mode+" remaining overlaps: "+intersections)
+			End If
+		Next
+	Next
+	Local small:TAGraph = TAGraph.FromString("graph { overlap=prism; a; b -- c; d -- e -- f; }")
+	Check(context.Layout(small,"sfdp")=0 And small.Geometry().nodes.Length=6, "small components")
+	small.Free()
+	context.Free()
+End Function
+
+TestPrism()
 Print "Graphviz layout checks passed"

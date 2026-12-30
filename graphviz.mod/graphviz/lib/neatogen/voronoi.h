@@ -18,6 +18,9 @@ extern "C" {
 
 void voronoi(Site *(*)(void *), void *);
 
+/// Return pairs of original site indices for Prism. The caller frees the array.
+int *prism_edges(const double *x, const double *y, int n, int *count);
+
 #ifdef __cplusplus
 }
 #endif
