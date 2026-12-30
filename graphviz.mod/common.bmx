@@ -8,7 +8,7 @@ Extern
 
 	Function gvContext:Byte Ptr()
 	Function bmx_gvc_new:Byte Ptr()
-	Function gvFreeContext(handle:Byte Ptr)
+	Function gvFreeContext:Int(handle:Byte Ptr)
 
 
 	Function agmemread:Byte Ptr(text:Byte Ptr)

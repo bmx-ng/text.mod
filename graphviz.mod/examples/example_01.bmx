@@ -1,21 +1,13 @@
 SuperStrict
+Framework BRL.StandardIO
+Import Text.Graphviz
 
-Framework brl.standardio
-Import text.graphviz
-
-Local gvc:TGVGraphviz = New TGVGraphviz
-
-Local dot:String = """
-	digraph G {Hello->World}
-	"""
-
-Local graph:TAGraph = TAGraph.FromString(dot)
-
-If graph
-	Local res:Int = gvc.Layout(graph, "dot")
-	Print "Layout result: " + res
-End If
-
-Local svg:String = gvc.ToSvg(graph)
-
-Print svg
+Local context:TGVGraphviz = New TGVGraphviz
+Local graph:TAGraph = TAGraph.FromString("digraph G {Hello->World}")
+Try
+	If Not graph Or context.Layout(graph, "dot") <> 0 Then Throw "Cannot lay out graph"
+	Print context.ToSvg(graph)
+Finally
+	If graph Then graph.Free()
+	context.Free()
+End Try
