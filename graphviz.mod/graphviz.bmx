@@ -2,13 +2,15 @@ SuperStrict
 
 Rem
 bbdoc: Text/Graphviz
+about: Parse a DOT graph with TAGraph.FromString and lay it out with TGVGraphviz.Layout.
+Use TAGraph.Geometry to draw it yourself or TGVGraphviz.ToSvg to export it.
 End Rem
 Module Text.Graphviz
 
 ModuleInfo "Version: 1.04"
 ModuleInfo "License: Eclipse Public License 2.0"
 ModuleInfo "Copyright: AT&T Research"
-ModuleInfo "Copyright: Wrapper - 2024 Bruce A Henderson"
+ModuleInfo "Copyright: Wrapper - 2024-2026 Bruce A Henderson"
 
 ModuleInfo "History: 1.04 Graphviz 16.1.3"
 ModuleInfo "History: 1.03 Unicode label metrics on Windows and Linux"
@@ -35,8 +37,9 @@ End Type
 
 Public
 Rem
-bbdoc: A Graphviz context.
-about: Call Free after use. A context can manage layouts for several graphs.
+bbdoc: A Graphviz context for laying out and rendering graphs.
+about: One context can lay out several graphs. Render each graph with the context that last laid it out.
+Call #Free when finished to release its layouts and native resources.
 End Rem
 Type TGVGraphviz
 
@@ -49,7 +52,10 @@ Type TGVGraphviz
 	Field active:TGVActiveLayout
 
 	Method ReleaseEntry(entry:TGVActiveLayout)
-		If Not entry Or Not entry.graph Then Return
+		If Not entry Or Not entry.graph Then
+			Return
+		End If
+
 		If active = entry Then
 			active = entry.following
 		Else
@@ -57,8 +63,10 @@ Type TGVGraphviz
 			While previous.following <> entry
 				previous = previous.following
 			Wend
+
 			previous.following = entry.following
 		End If
+
 		gvFreeLayout(gvcPtr, entry.graph)
 		entry.graph = Null
 		entry.following = Null
@@ -73,13 +81,17 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Calculates a new layout, releasing any previous layout of this graph.
-	param: graph Open graph to lay out.
-	param: layout Engine name such as "dot" or "neato".
+	bbdoc: Calculates node positions and edge routes.
+	about: Starting a new layout discards the previous one, even if the new engine fails.
+	param: Open graph to lay out.
+	param: Layout engine name. Try "dot" for hierarchies or "neato" for undirected networks.
 	returns: Zero on success, or a non-zero status on failure.
 	End Rem
 	Method Layout:Int(graph:TAGraph, layout:String)
-		If Not gvcPtr Or Not graph Or Not graph.graphPtr Or Not layout Then Return -1
+		If Not gvcPtr Or Not graph Or Not graph.graphPtr Or Not layout Then
+			Return -1
+		End If
+
 		graph.FreeLayout()
 		Local t:Byte Ptr = layout.ToUtf8String()
 		Local res:Int = gvLayout(gvcPtr, graph.graphPtr, t)
@@ -89,6 +101,7 @@ Type TGVGraphviz
 			gvFreeLayout(gvcPtr, graph.graphPtr)
 			Return res
 		End If
+
 		Local entry:TGVActiveLayout = New TGVActiveLayout
 		entry.graph = graph.graphPtr
 		entry.following = active
@@ -100,15 +113,17 @@ Type TGVGraphviz
 
 	Rem
 	bbdoc: Frees this context's layout of a graph while keeping its DOT data.
-	param: graph Graph to release. Layouts owned by other contexts are unaffected.
+	param: Graph whose layout should be discarded. Layouts owned by other contexts are unaffected.
 	End Rem
 	Method FreeLayout(graph:TAGraph)
-		If graph And graph.owner = Self Then graph.FreeLayout()
+		If graph And graph.owner = Self Then
+			graph.FreeLayout()
+		End If
 	End Method
 
 	Rem
 	bbdoc: Converts the graph to SVG.
-	param: graph Graph with an active layout owned by this context.
+	param: Graph with an active layout owned by this context.
 	returns: The SVG document, or an empty string on failure.
 	End Rem
 	Method ToSvg:String(graph:TAGraph)
@@ -116,15 +131,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output in the DOT language.
-	about: It reproduces the input, along with layout information for the graph. In particular, a bb attribute is attached to the graph,
-	specifying the bounding box of the drawing. If the graph has a label, its position is specified by the lp attribute.
-
-	Each node gets pos, width and the record rectangles are given in the rects attribute. If the node is a polygon and the vertices
-	attribute is defined, this attribute contains the vertices of the node.
-
-	Every edge is assigned a pos attribute, and if the edge has a label, the label position is given in lp.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports DOT with layout attributes for graph bounds, node positions, edge routes and label positions.
+	param: Graph with an active layout owned by this context.
 	returns: The DOT text, or an empty string on failure.
 	End Rem
 	Method ToDot:String(graph:TAGraph)
@@ -132,10 +140,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output in the DOT language.
-	about: It extends the @dot format by providing much more detailed information about how graph components are drawn.
-	It relies on additional attributes for nodes, edges and graphs.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports DOT with additional xdot drawing instructions for shapes, text and styles.
+	param: Graph with an active layout owned by this context.
 	returns: The xdot text, or an empty string on failure.
 	End Rem
 	Method ToXDot:String(graph:TAGraph)
@@ -143,8 +149,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces a pretty printed version of the input, without layout coordinates. Call Layout before rendering.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Formats the graph as canonical DOT without generating layout attributes.
+	param: Graph with an active layout owned by this context.
 	returns: The formatted DOT, or an empty string on failure.
 	End Rem
 	Method Prettify:String(graph:TAGraph)
@@ -152,9 +158,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output in JSON format that contains the same information produced by #ToDot
-	about: Assumes the graph has been processed by one of the layout algorithms.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports the layout attributes of #ToDot as JSON.
+	param: Graph with an active layout owned by this context.
 	returns: The JSON text, or an empty string on failure.
 	End Rem
 	Method ToJson0:String(graph:TAGraph)
@@ -162,9 +167,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output in JSON format that contains the same information produced by #ToXDot
-	about: Assumes the graph has been processed by one of the layout algorithms.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports the drawing instructions of #ToXDot as structured JSON.
+	param: Graph with an active layout owned by this context.
 	returns: The JSON text, or an empty string on failure.
 	End Rem
 	Method ToJson:String(graph:TAGraph)
@@ -172,9 +176,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces JSON output similar to #ToJson0, except it only uses the content of the graph on input.
-	about: Call Layout before rendering. Only xdot information from the original input is included.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports the current graph attributes as JSON without generating new layout attributes.
+	param: Graph with an active layout owned by this context.
 	returns: The JSON text, or an empty string on failure.
 	End Rem
 	Method ToDotJson:String(graph:TAGraph)
@@ -182,9 +185,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces JSON output similar to #ToJson, except it only uses the content of the graph on input.
-	about: Call Layout before rendering. Only xdot information from the original input is included.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports existing xdot attributes as structured JSON without generating new drawing instructions.
+	param: Graph with an active layout owned by this context.
 	returns: The JSON text, or an empty string on failure.
 	End Rem
 	Method ToXDotJson:String(graph:TAGraph)
@@ -192,8 +194,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output using a simple, line-based language.
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Exports a line per graph, node and edge, with coordinates and dimensions in inches.
+	param: Graph with an active layout owned by this context.
 	returns: The plain layout text, or an empty string on failure.
 	End Rem
 	Method ToPlain:String(graph:TAGraph)
@@ -201,10 +203,8 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output using a simple, line-based language.
-	about: On edges, it also provides port names on head and tail nodes when applicable.
-	see https://graphviz.org/docs/outputs/plain/
-	param: graph Graph with an active layout owned by this context.
+	bbdoc: Extends #ToPlain with port names at the ends of edges where specified.
+	param: Graph with an active layout owned by this context.
 	returns: The plain layout text with port names, or an empty string on failure.
 	End Rem
 	Method ToPlainExt:String(graph:TAGraph)
@@ -212,16 +212,21 @@ Type TGVGraphviz
 	End Method
 
 	Rem
-	bbdoc: Produces output in the form of a text string.
-	param: graph Graph with an active layout owned by this context.
-	param: format Graphviz text output format.
+	bbdoc: Renders a laid-out graph in the specified text format.
+	param: Graph with an active layout owned by this context.
+	param: Graphviz text format name, such as "svg", "dot" or "plain".
 	returns: Rendered UTF-8 text, or an empty string if unavailable.
 	End Rem
 	Method RenderToString:String(graph:TAGraph, format:String)
 		Local res:Int
-		If Not graph Or Not graph.graphPtr Or Not format Then Return Null
+		If Not graph Or Not graph.graphPtr Or Not format Then
+			Return Null
+		End If
 		' The bundled gvRenderJobs requires a layout even for canon and dot_json.
-		If Not graph.HasLayout() Or graph.owner <> Self Then Return Null
+		If Not graph.HasLayout() Or graph.owner <> Self Then
+			Return Null
+		End If
+
 		If gvcPtr Then
 			Local s:Byte Ptr
 			Local length:Size_T
@@ -234,7 +239,10 @@ Type TGVGraphviz
 			End If
 
 			Try
-				If length > $7fffffff Then Return Null
+				If length > $7fffffff Then
+					Return Null
+				End If
+
 				Return String.FromUTF8Bytes(s, Int(length))
 			Finally
 				gvFreeRenderData(s)
@@ -248,15 +256,19 @@ Type TGVGraphviz
 	bbdoc: Releases all outstanding layouts before closing the context. Graphs remain open and can be laid out again.
 	End Rem
 	Method Free()
-		If gvcPtr
+		If gvcPtr Then
 			While active
 				ReleaseEntry(active)
 			Wend
+
 			gvFreeContext(gvcPtr)
 			gvcPtr = Null
 		End If
 	End Method
 
+	Rem
+	bbdoc: Releases the context during finalisation. Call #Free to release it sooner.
+	End Rem
 	Method Delete()
 		Free()
 	End Method
@@ -264,13 +276,10 @@ Type TGVGraphviz
 End Type
 
 Rem
-bbdoc: A Graphviz graph.
-about: A graph is the fundamental data structure representing a set of nodes 
-and the connections (edges) between them. It may be directed or undirected, and 
-can contain attributes that influence layout, style, and labeling. In addition to 
-nodes and edges, graphs can also include subgraphs and clusters to group related 
-elements, helping to produce clear and visually informative diagrams when rendered 
-by Graphviz.
+bbdoc: A graph parsed from DOT source.
+about: Create a graph with #FromString and pass it to TGVGraphviz.Layout before requesting geometry or rendering.
+Use #FreeLayout to discard the layout while keeping the graph, or #Free to release both.
+Geometry snapshots remain valid in either case.
 End Rem
 Type TAGraph
 
@@ -296,7 +305,10 @@ Type TAGraph
 	bbdoc: Discards layout resources while keeping the graph open for another layout.
 	End Rem
 	Method FreeLayout()
-		If owner Then owner.ReleaseEntry(entry)
+		If owner Then
+			owner.ReleaseEntry(entry)
+		End If
+
 		owner = Null
 		entry = Null
 	End Method
@@ -312,21 +324,30 @@ Type TAGraph
 		End If
 	End Method
 
+	Rem
+	bbdoc: Closes the graph during finalisation. Call #Free to close it sooner.
+	End Rem
 	Method Delete()
 		Free()
 	End Method
 
 	Rem
 	bbdoc: Looks up a laid-out node without copying the entire graph.
-	param: name DOT node name, not the display label.
+	param: DOT node name, not the display label.
 	returns: A detached snapshot, or Null if the node or layout is absent.
 	End Rem
 	Method NodeGeometry:TGVNodeGeometry(name:String)
-		If Not HasLayout() Then Return Null
+		If Not HasLayout() Then
+			Return Null
+		End If
+
 		Local t:Byte Ptr = name.ToUtf8String()
 		Local node:Byte Ptr = agnode(graphPtr, t, False)
 		MemFree(t)
-		If node Then Return GVNode(node)
+		If node Then
+			Return GVNode(node)
+		End If
+
 		Return Null
 	End Method
 
@@ -335,7 +356,10 @@ Type TAGraph
 	returns: A detached snapshot in points, or Null if no layout is active.
 	End Rem
 	Method Geometry:TGVGeometry()
-		If Not HasLayout() Then Return Null
+		If Not HasLayout() Then
+			Return Null
+		End If
+
 		Local result:TGVGeometry = New TGVGeometry
 		bmx_gv_bounds(graphPtr, result.minX, result.minY, result.maxX, result.maxY)
 		result.nodes = New TGVNodeGeometry[agnnodes(graphPtr)]
@@ -352,14 +376,16 @@ Type TAGraph
 				j :+ 1
 				e = agnxtout(graphPtr, e)
 			Wend
+
 			n = agnxtnode(graphPtr, n)
 		Wend
+
 		Return result
 	End Method
 
 	Rem
 	bbdoc: Creates a new graph from a string.
-	param: text Graph definition in DOT syntax.
+	param: Graph definition in DOT syntax.
 	returns: An open graph, or Null if parsing fails.
 	End Rem
 	Function FromString:TAGraph(text:String)
@@ -370,59 +396,67 @@ Type TAGraph
 		If Not g.graphPtr Then
 			Return Null
 		End If
+
 		Return g
 	End Function
 
 	Rem
-	bbdoc: Returns #True if the graph is directed.
+	bbdoc: Tests whether the graph is directed.
+	returns: True if the open graph is directed, otherwise False.
 	End Rem
 	Method IsDirected:Int()
-		If graphPtr
+		If graphPtr Then
 			Return agisdirected(graphPtr)
 		End If
+
 		Return False
 	End Method
 
 	Rem
-	bbdoc: Returns #True if the graph is undirected.
+	bbdoc: Tests whether the graph is undirected.
+	returns: True if the open graph is undirected, otherwise False.
 	End Rem
 	Method IsUndirected:Int()
-		If graphPtr
+		If graphPtr Then
 			Return agisundirected(graphPtr)
 		End If
+
 		Return False
 	End Method
 
 	Rem
-	bbdoc: Returns #True if the graph is a strict graph.
+	bbdoc: Tests whether the graph disallows parallel edges.
+	returns: True if the open graph disallows parallel edges, otherwise False.
 	End Rem
 	Method IsStrict:Int()
-		If graphPtr
+		If graphPtr Then
 			Return agisstrict(graphPtr)
 		End If
+
 		Return False
 	End Method
 
 	Rem
-	bbdoc: Returns #True if the graph is strict with no loops.
+	bbdoc: Tests whether the graph disallows both parallel edges and self-loops.
+	returns: True if the open graph disallows both parallel edges and self-loops, otherwise False.
 	End Rem
 	Method IsSimple:Int()
-		If graphPtr
+		If graphPtr Then
 			Return agissimple(graphPtr)
 		End If
+
 		Return False
 	End Method
 
 	Rem
-	bbdoc: Used to improve the aspect ratio of graphs having many leaves or disconnected nodes.
-	param: maxMinlen Maximum minimum length for leaf edges.
-	param: doFans Also adjust chains of nodes with a single incoming and outgoing edge.
-	param: chainLimit Maximum length of chains joining isolated nodes.
-	about: This discards the current layout. The usual layout for such a graph is generally very wide or tall.
-	Unflatten inserts invisible edges or adjusts the minlen on edges to improve layout compaction.
+	bbdoc: Staggers leaves and links isolated nodes to make wide or tall graphs more compact.
+	about: This modifies the graph and discards its layout. Call it before laying out the graph with "dot".
+	param: Upper limit for staggered leaf edge lengths in ranks. Zero disables staggering.
+	param: Set to True to stagger outgoing edges to nodes with one incoming and one outgoing edge too.
+	param: Maximum number of invisible edges per chain of isolated nodes. Zero leaves isolated nodes alone.
 	End Rem
 	Method Unflatten(maxMinlen:Int = 0, doFans:Int = False, chainLimit:Int = 0)
-		If graphPtr
+		If graphPtr Then
 			FreeLayout()
 			bmx_graphviz_unflatten(graphPtr, doFans, maxMinlen, chainLimit)
 		End If
