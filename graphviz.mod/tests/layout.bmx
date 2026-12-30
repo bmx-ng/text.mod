@@ -104,5 +104,14 @@ Local empty:TAGraph = TAGraph.FromString("digraph {}")
 Local finalContext:TGVGraphviz = New TGVGraphviz
 Check(finalContext.Layout(empty, "dot") = 0 And Not empty.Geometry().nodes.Length, "empty graph")
 empty.Free()
+Local wide:TAGraph = TAGraph.FromString("graph { graph [overlap=scale]; node [shape=box fixedsize=true width=3 height=1]; a -- b -- c -- d -- a; a -- c }")
+Check(finalContext.Layout(wide, "sfdp") = 0, "sfdp scale")
+Local boxes:TGVNodeGeometry[] = wide.Geometry().nodes
+For Local i:Int = 0 Until boxes.Length
+	For Local j:Int = 0 Until i
+		Check(Abs(boxes[i].x-boxes[j].x) >= 216 Or Abs(boxes[i].y-boxes[j].y) >= 72, "scale avoids intersecting boxes")
+	Next
+Next
+wide.Free()
 finalContext.Free()
 Print "Graphviz layout checks passed"

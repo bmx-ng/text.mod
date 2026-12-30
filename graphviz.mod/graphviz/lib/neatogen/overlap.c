@@ -589,7 +589,9 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
     (void)dim;
     (void)A;
     (void)x;
-    (void)label_sizes;
+    // Match the full implementation when sfdp delegates adjustment to
+    // another method (e.g. overlap=scale) or disables it altogether.
+    if (!label_sizes) return;
     (void)ntry;
     (void)initial_scaling;
     (void)edge_labeling_scheme;

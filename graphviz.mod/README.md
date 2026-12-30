@@ -79,3 +79,12 @@ context that owns the current layout for output, including `Prettify`.
 Cleanup calls are safe to repeat. Prefer explicit cleanup in a `Finally`
 block. The native handles are borrowed. Closing them directly bypasses
 the binding's ownership tracking. Keep Graphviz calls serialised.
+
+## Reduce overlap
+
+For force-directed layouts, try `graph [overlap=scale]` in the DOT input.
+This expands the layout to separate node boxes while preserving their
+relative arrangement. The bundled build supports this option without a
+triangulation library. Allow enough space when drawing the result.
+Shrinking the distances between centres while keeping labels at their
+original size can introduce overlaps again.
