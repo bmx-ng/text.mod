@@ -102,6 +102,9 @@ graph to be processed. This requires a read of the next graph before processing 
 current graph, which may block if the next graph is only generated in response to
 some action pertaining to the processing of the current graph.
 .TP
+.B \-v
+Enable verbose messages.
+.TP
 .B \-V
 Causes the program to print version information and exit.
 .TP
@@ -406,6 +409,9 @@ returns the outdegree of node \fIn\fP in (sub)graph \fIsg\fP.
 .TP
 \fBdegreeOf\fP(\fIsg\fP : \fBgraph_t\fP, \fIn\fP : \fBnode_t\fP) : \fBint\fP
 returns the degree of node \fIn\fP in (sub)graph \fIsg\fP.
+.TP
+\fBrename\fP(\fIn\fP : \fBnode_t\fP, \fInewname\fP : \fBstring\fP) : \fBint\fP
+changes the name of \fIn\fP to \fInewname\fP and returns 0 on success or -1 if there is an existing node with that name. 
 .SS "Edges"
 .TP
 \fBedge\fP(\fIt\fP : \fBnode_t\fP, \fIh\fP : \fBnode_t\fP, \fIs\fP : \fBstring\fP) : \fBedge_t\fP
@@ -882,7 +888,8 @@ denotes the current object (node, edge, graph) depending on the
 context.  It is not available in \fBBEGIN\fP or \fBEND\fP clauses.
 .TP
 \fB$F\fP : \fBstring\fP
-is the name of the current input file. 
+is the name of the current input file. It is not available in \fBBEGIN\fP or
+\fBEND\fP clauses.
 .TP
 \fB$G\fP : \fBgraph_t\fP
 denotes the current graph being processed. It is not available

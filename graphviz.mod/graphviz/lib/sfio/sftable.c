@@ -1,29 +1,29 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include	<cgraph/gv_ctype.h>
+#include "config.h"
+
 #include	<limits.h>
 #include	<sfio/sfhdr.h>
 #include	<stddef.h>
+#include	<util/gv_ctype.h>
 
 /*	Dealing with $ argument addressing stuffs.
 **
 **	Written by Kiem-Phong Vo.
 */
 
-static char *sffmtint(const char *str, int *v)
-{
-    for (*v = 0; gv_isdigit(*str); ++str)
-	*v = *v * 10 + (*str - '0');
-    *v -= 1;
-    return (char *) str;
+static const char *sffmtint(const char *str) {
+    for (; gv_isdigit(*str); ++str)
+	;
+    return str;
 }
 
 /* table for floating point and integer conversions */

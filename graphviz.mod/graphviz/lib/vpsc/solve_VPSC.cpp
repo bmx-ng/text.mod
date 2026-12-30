@@ -17,6 +17,8 @@
  * Adaptagrams repository.
  */
 
+#include "config.h"
+
 #include <cassert>
 #include <vpsc/constraint.h>
 #include <vpsc/block.h>
@@ -26,6 +28,7 @@
 #include <memory>
 #include <sstream>
 #include <fstream>
+#include <stdexcept>
 using std::ios;
 using std::ofstream;
 
@@ -92,7 +95,7 @@ void VPSC::satisfy() {
 				f<<"Error: Unsatisfied constraint: "<<*cs[i]<<"\n";
 			}
 			//assert(cs[i]->slack()>-0.0000001);
-			throw "Unsatisfied constraint";
+			throw std::runtime_error("Unsatisfied constraint");
 		}
 	}
 }
@@ -124,7 +127,7 @@ void VPSC::refine() {
 	for(unsigned i=0;i<m;i++) {
 		if(cs[i]->slack()<-0.0000001) {
 			assert(cs[i]->slack()>-0.0000001);
-			throw "Unsatisfied constraint";
+			throw std::runtime_error("Unsatisfied constraint");
 		}
 	}
 }
@@ -184,7 +187,7 @@ void IncVPSC::satisfy() {
 			lb->merge(rb,v);
 		} else {
 			if(splitCtr++>10000) {
-				throw "Cycle Error!";
+				throw std::runtime_error("Cycle Error!");
 			}
 			// constraint is within block, need to split first
 			inactive.push_back(lb->splitBetween(v->left,v->right,lb,rb));
@@ -203,7 +206,7 @@ void IncVPSC::satisfy() {
 			//assert(cs[i]->slack()>-0.0000001);
 			ostringstream s;
 			s<<"Unsatisfied constraint: "<<*v;
-			throw s.str().c_str();
+			throw std::runtime_error(s.str());
 		}
 	}
 	if (RECTANGLE_OVERLAP_LOGGING) {
@@ -228,7 +231,6 @@ void IncVPSC::moveBlocks() {
 }
 void IncVPSC::splitBlocks() {
 	moveBlocks();
-	splitCnt=0;
 	// Split each block if necessary on min LM
 	for(Block *b : bs) {
 		Constraint* v=b->findMinLM();
@@ -237,7 +239,6 @@ void IncVPSC::splitBlocks() {
 				ofstream f(LOGFILE,ios::app);
 				f<<"    found split point: "<<*v<<" lm="<<v->lm<<"\n";
 			}
-			splitCnt++;
 			Block *b2 = v->left->block, *l=nullptr, *r=nullptr;
 			assert(v->left->block == v->right->block);
 			double pos = b2->posn;
@@ -288,8 +289,8 @@ double IncVPSC::mostViolated(ConstraintList &l, Constraint* &v) {
 	// downwards.  There is always at least 1 element in the
 	// vector because of search.
 	if(deletePoint != end && minSlack<-0.0000001) {
-		*deletePoint = l[l.size()-1];
-		l.resize(l.size()-1);
+		*deletePoint = l.back();
+		l.pop_back();
 	}
 	if (RECTANGLE_OVERLAP_LOGGING) {
 		ofstream f(LOGFILE,ios::app);

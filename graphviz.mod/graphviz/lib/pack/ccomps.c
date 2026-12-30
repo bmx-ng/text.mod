@@ -1,16 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <cgraph/cgraph.h>
-#include <cgraph/gv_ctype.h>
-#include <cgraph/list.h>
 #include <common/render.h>
 #include <common/utils.h>
 #include <limits.h>
@@ -19,9 +19,11 @@
 #include <stdlib.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
+#include <util/list.h>
 #include <util/prisize_t.h>
 
-DEFINE_LIST(node_stack, Agnode_t *)
+typedef LIST(Agnode_t *) node_stack_t;
 
 typedef struct {
   node_stack_t data;
@@ -38,26 +40,24 @@ static void mark(const stk_t *stk, Agnode_t *n) { stk->markfn(n, 1); }
 /// unset a mark on `n`
 static void unmark(const stk_t *stk, Agnode_t *n) { stk->markfn(n, 0); }
 
-static void initStk(stk_t *sp, void (*actionfn)(Agnode_t *, void *),
-                    bool (*markfn)(Agnode_t *, int)) {
-  sp->data = (node_stack_t){0};
-  sp->actionfn = actionfn;
-  sp->markfn = markfn;
+static stk_t initStk(void (*actionfn)(Agnode_t *, void *),
+                     bool (*markfn)(Agnode_t *, int)) {
+  return (stk_t){.actionfn = actionfn, .markfn = markfn};
 }
 
-static void freeStk(stk_t *sp) { node_stack_free(&sp->data); }
+static void freeStk(stk_t *sp) { LIST_FREE(&sp->data); }
 
 static void push(stk_t *sp, Agnode_t *np) {
   mark(sp, np);
-  node_stack_push_back(&sp->data, np);
+  LIST_PUSH_BACK(&sp->data, np);
 }
 
 static Agnode_t *pop(stk_t *sp) {
-  if (node_stack_is_empty(&sp->data)) {
+  if (LIST_IS_EMPTY(&sp->data)) {
     return NULL;
   }
 
-  return node_stack_pop_back(&sp->data);
+  return LIST_POP_BACK(&sp->data);
 }
 
 static size_t dfs(Agraph_t *g, Agnode_t *n, void *state, stk_t *stk) {
@@ -108,8 +108,6 @@ static void setPrefix(agxbuf *xb, const char *pfx) {
   agxbput(xb, pfx);
 }
 
-DEFINE_LIST(Agraphs, Agraph_t *)
-
 /* pccomps:
  * Return an array of subgraphs consisting of the connected
  * components of graph g. The number of components is returned in ncc.
@@ -127,16 +125,15 @@ Agraph_t **pccomps(Agraph_t *g, size_t *ncc, char *pfx, bool *pinned) {
   Agraph_t *out = NULL;
   Agnode_t *n;
   bool pin = false;
-  stk_t stk;
 
   if (agnnodes(g) == 0) {
     *ncc = 0;
     return NULL;
   }
 
-  Agraphs_t ccs = {0};
+  LIST(Agraph_t *) ccs = {0};
 
-  initStk(&stk, insertFn, markFn);
+  stk_t stk = initStk(insertFn, markFn);
   for (n = agfstnode(g); n; n = agnxtnode(g, n))
     unmark(&stk, n);
 
@@ -146,11 +143,11 @@ Agraph_t **pccomps(Agraph_t *g, size_t *ncc, char *pfx, bool *pinned) {
       continue;
     if (!out) {
       setPrefix(&name, pfx);
-      agxbprint(&name, "%" PRISIZE_T, Agraphs_size(&ccs));
+      agxbprint(&name, "%" PRISIZE_T, LIST_SIZE(&ccs));
       out = agsubg(g, agxbuse(&name), 1);
       agbindrec(out, "Agraphinfo_t", sizeof(Agraphinfo_t),
                 true); // node custom data
-      Agraphs_append(&ccs, out);
+      LIST_APPEND(&ccs, out);
       pin = true;
     }
     dfs(g, n, out, &stk);
@@ -161,18 +158,19 @@ Agraph_t **pccomps(Agraph_t *g, size_t *ncc, char *pfx, bool *pinned) {
     if (marked(&stk, n))
       continue;
     setPrefix(&name, pfx);
-    agxbprint(&name, "%" PRISIZE_T, Agraphs_size(&ccs));
+    agxbprint(&name, "%" PRISIZE_T, LIST_SIZE(&ccs));
     out = agsubg(g, agxbuse(&name), 1);
     agbindrec(out, "Agraphinfo_t", sizeof(Agraphinfo_t),
               true); // node custom data
     dfs(g, n, out, &stk);
-    Agraphs_append(&ccs, out);
+    LIST_APPEND(&ccs, out);
   }
   freeStk(&stk);
   agxbfree(&name);
-  *ncc = Agraphs_size(&ccs);
   *pinned = pin;
-  return Agraphs_detach(&ccs);
+  Agraph_t **ret;
+  LIST_DETACH(&ccs, &ret, ncc);
+  return ret;
 }
 
 /* ccomps:
@@ -188,15 +186,14 @@ Agraph_t **ccomps(Agraph_t *g, size_t *ncc, char *pfx) {
   agxbuf name = {0};
   Agraph_t *out;
   Agnode_t *n;
-  stk_t stk;
 
   if (agnnodes(g) == 0) {
     *ncc = 0;
     return NULL;
   }
 
-  Agraphs_t ccs = {0};
-  initStk(&stk, insertFn, markFn);
+  LIST(Agraph_t *) ccs = {0};
+  stk_t stk = initStk(insertFn, markFn);
   for (n = agfstnode(g); n; n = agnxtnode(g, n))
     unmark(&stk, n);
 
@@ -204,17 +201,18 @@ Agraph_t **ccomps(Agraph_t *g, size_t *ncc, char *pfx) {
     if (marked(&stk, n))
       continue;
     setPrefix(&name, pfx);
-    agxbprint(&name, "%" PRISIZE_T, Agraphs_size(&ccs));
+    agxbprint(&name, "%" PRISIZE_T, LIST_SIZE(&ccs));
     out = agsubg(g, agxbuse(&name), 1);
     agbindrec(out, "Agraphinfo_t", sizeof(Agraphinfo_t),
               true); // node custom data
     dfs(g, n, out, &stk);
-    Agraphs_append(&ccs, out);
+    LIST_APPEND(&ccs, out);
   }
   freeStk(&stk);
   agxbfree(&name);
-  *ncc = Agraphs_size(&ccs);
-  return Agraphs_detach(&ccs);
+  Agraph_t **ret;
+  LIST_DETACH(&ccs, &ret, ncc);
+  return ret;
 }
 
 typedef struct {
@@ -268,7 +266,7 @@ static void deriveClusters(Agraph_t *dg, Agraph_t *g) {
 
   for (subg = agfstsubg(g); subg; subg = agnxtsubg(subg)) {
     if (is_a_cluster(subg)) {
-      dn = agnode(dg, agnameof(subg), 1);
+      dn = agnode(dg, NULL, 1);
       agbindrec(dn, NRECNAME, sizeof(ccgnodeinfo_t), true);
       clustOf(dn) = subg;
       for (n = agfstnode(subg); n; n = agnxtnode(subg, n)) {
@@ -276,7 +274,7 @@ static void deriveClusters(Agraph_t *dg, Agraph_t *g) {
           fprintf(stderr,
                   "Error: node \"%s\" belongs to two non-nested clusters "
                   "\"%s\" and \"%s\"\n",
-                  agnameof(n), agnameof(subg), agnameof(dnodeOf(n)));
+                  agnameof(n), agnameof(subg), agnameof(clustOf(dnodeOf(n))));
         }
         dnodeSet(n, dn);
       }
@@ -443,7 +441,6 @@ Agraph_t **cccomps(Agraph_t *g, size_t *ncc, char *pfx) {
   Agraph_t *out;
   Agraph_t *dout;
   Agnode_t *dn;
-  stk_t stk;
   int sz = (int)sizeof(ccgraphinfo_t);
 
   if (agnnodes(g) == 0) {
@@ -459,16 +456,16 @@ Agraph_t **cccomps(Agraph_t *g, size_t *ncc, char *pfx) {
 
   dg = deriveGraph(g);
 
-  size_t ccs_length = (size_t)agnnodes(dg);
-  Agraphs_t ccs = {0};
-  Agraphs_reserve(&ccs, ccs_length);
-  initStk(&stk, insertFn, clMarkFn);
+  size_t ccs_length = agnnodes_z(dg);
+  LIST(Agraph_t *) ccs = {0};
+  LIST_RESERVE(&ccs, ccs_length);
+  stk_t stk = initStk(insertFn, clMarkFn);
 
   for (dn = agfstnode(dg); dn; dn = agnxtnode(dg, dn)) {
     if (marked(&stk, dn))
       continue;
     setPrefix(&name, pfx);
-    agxbprint(&name, "%" PRISIZE_T, Agraphs_size(&ccs));
+    agxbprint(&name, "%" PRISIZE_T, LIST_SIZE(&ccs));
     char *name_str = agxbuse(&name);
     dout = agsubg(dg, name_str, 1);
     out = agsubg(g, name_str, 1);
@@ -478,26 +475,27 @@ Agraph_t **cccomps(Agraph_t *g, size_t *ncc, char *pfx) {
     unionNodes(dout, out);
     e_cnt = graphviz_node_induce(out, NULL);
     subGInduce(g, out);
-    Agraphs_append(&ccs, out);
+    LIST_APPEND(&ccs, out);
     agdelete(dg, dout);
     if (Verbose)
       fprintf(stderr,
               "(%4" PRISIZE_T ") %7" PRISIZE_T " nodes %7" PRISIZE_T " edges\n",
-              Agraphs_size(&ccs) - 1, n_cnt, e_cnt);
+              LIST_SIZE(&ccs) - 1, n_cnt, e_cnt);
   }
 
   if (Verbose)
     fprintf(stderr,
             "       %7d nodes %7d edges %7" PRISIZE_T " components %s\n",
-            agnnodes(g), agnedges(g), Agraphs_size(&ccs), agnameof(g));
+            agnnodes(g), agnedges(g), LIST_SIZE(&ccs), agnameof(g));
 
   agclose(dg);
   agclean(g, AGRAPH, GRECNAME);
   agclean(g, AGNODE, NRECNAME);
   freeStk(&stk);
   agxbfree(&name);
-  *ncc = Agraphs_size(&ccs);
-  return Agraphs_detach(&ccs);
+  Agraph_t **ret;
+  LIST_DETACH(&ccs, &ret, ncc);
+  return ret;
 }
 
 /* isConnected:
@@ -506,22 +504,16 @@ Agraph_t **cccomps(Agraph_t *g, size_t *ncc, char *pfx) {
  * Returns -1 if the graph is error.
  */
 int isConnected(Agraph_t *g) {
-  Agnode_t *n;
-  int ret = 1;
-  size_t cnt = 0;
-  stk_t stk;
-
   if (agnnodes(g) == 0)
     return 1;
 
-  initStk(&stk, NULL, markFn);
-  for (n = agfstnode(g); n; n = agnxtnode(g, n))
+  stk_t stk = initStk(NULL, markFn);
+  for (Agnode_t *n = agfstnode(g); n; n = agnxtnode(g, n))
     unmark(&stk, n);
 
-  n = agfstnode(g);
-  cnt = dfs(g, agfstnode(g), NULL, &stk);
+  const size_t cnt = dfs(g, agfstnode(g), NULL, &stk);
   freeStk(&stk);
-  if (cnt != (size_t)agnnodes(g))
-    ret = 0;
-  return ret;
+  if (cnt != agnnodes_z(g))
+    return 0;
+  return 1;
 }

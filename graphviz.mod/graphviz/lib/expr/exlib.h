@@ -1,14 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
+
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +27,7 @@ extern "C" {
 #include <sfio/sfio.h>
 #include <stdio.h>
 #include <util/agxbuf.h>
+#include <util/arena.h>
 
 typedef struct Exinput_s		/* input stack			*/
 {
@@ -97,9 +100,8 @@ typedef struct Print_s			/* compiled printf arg node	*/
 	int	subop;		/* operator qualifier		*/
 
 #define _EX_PROG_PRIVATE_ \
-	Vmalloc_t*	ve;		/* eval tmp region		*/ \
+	arena_t		ve;		/* eval tmp region		*/ \
 	Dt_t*		frame;		/* frame symbol table		*/ \
-	Dtdisc_t	symdisc;	/* Expr_t.symbols discipline	*/ \
 	Exdisc_t*	disc;		/* user discipline		*/ \
 	Exinput_t*	input;		/* input stack			*/ \
 	Expr_t*		program;	/* previous program on stack	*/ \
@@ -132,13 +134,13 @@ typedef struct Switch_s			/* switch parse state		*/
 	Exnode_t*	lastcase;	/* last case block		*/
 	Exnode_t*	defcase;	/* default case block		*/
 	Extype_t**	base;		/* label base pointer		*/
-	Extype_t**	cur;		/* current label pointer	*/
-	Extype_t**	last;		/* last label pointer		*/
+	size_t		cur;		/* current label offset         */
+	size_t		cap;		/* total labels allocated       */
 	int		def;		/* default label hit		*/
 	long type; ///< switch test type
 } Switch_t;
 
-typedef struct Exassoc_s		/* associative array bucket	*/
+typedef struct // associative array bucket
 {
 	Dtlink_t	link;		/* table link			*/
 	Extype_t	key;		/* key				*/
@@ -146,7 +148,7 @@ typedef struct Exassoc_s		/* associative array bucket	*/
 	char		name[1];	/* index name			*/
 } Exassoc_t;
 
-typedef struct Exstate_s		/* ex global state		*/
+typedef struct // ex global state
 {
 	Exid_t*		id;		/* current declaration id	*/
 	long declare; ///< current declaration type

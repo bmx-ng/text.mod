@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -12,71 +12,59 @@
  *  Code for main functions in gpr
  */
 
+#include "config.h"
+
 #include <ast/ast.h>
 #include <ast/error.h>
-#include <cgraph/gv_ctype.h>
+#include <cgraph/agstrcanon.h>
 #include <gvpr/actions.h>
 #include <gvpr/compile.h>
 #include <limits.h>
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
+#include <util/list.h>
 #include <util/strcasecmp.h>
 #include <util/unreachable.h>
 #include <util/unused.h>
 
-#define KINDS(p)                                                               \
-  ((AGTYPE(p) == AGRAPH) ? "graph" : (AGTYPE(p) == AGNODE) ? "node" : "edge")
-
-static int iofread(void *chan, char *buf, int bufsize) {
-  FILE *fp = chan;
-
-  return (int)read(fileno(fp), buf, bufsize);
+static const char *kinds(Agobj_t *obj) {
+  if (AGTYPE(obj) == AGRAPH)
+    return "graph";
+  if (AGTYPE(obj) == AGNODE)
+    return "node";
+  return "edge";
 }
 
-static int ioputstr(void *chan, const char *str) { return fputs(str, chan); }
-
-static int ioflush(void *chan) { return fflush(chan); }
-
-static Agiodisc_t gprIoDisc = {iofread, ioputstr, ioflush};
-
-/* sameG:
- * Return common root if objects belong to same root graph.
+/* Return common root if objects belong to same root graph.
  * NULL otherwise
  */
-Agraph_t *sameG(void *p1, void *p2, char *fn, char *msg) {
-  Agobj_t *obj1 = OBJ(p1);
-  Agobj_t *obj2 = OBJ(p2);
-  Agraph_t *root;
-
-  root = agroot(agraphof(obj1));
+Agraph_t *sameG(void *obj1, void *obj2, char *fn, char *msg) {
+  Agraph_t *const root = agroot(agraphof(obj1));
   if (root != agroot(agraphof(obj2))) {
     if (msg)
       error(ERROR_WARNING, "%s in %s() belong to different graphs", msg, fn);
     else
       error(ERROR_WARNING, "%s and %s in %s() belong to different graphs",
-            KINDS(obj1), KINDS(obj2), fn);
+            kinds(obj1), kinds(obj2), fn);
     return 0;
-  } else
-    return root;
+  }
+  return root;
 }
 
-/* indexOf:
- * Return index of leftmost string s2 in string s1, or -1
- */
+/// return index of leftmost string s2 in string s1, or -1
 int indexOf(char *s1, char *s2) {
   char *s = strstr(s1, s2);
   return s == NULL ? -1 : (int)(s - s1);
 }
 
-/* rindexOf:
- * Return index of rightmost string s2 in string s1, or -1
- */
+/// return index of rightmost string s2 in string s1, or -1
 long rindexOf(char *s1, char *s2) {
   char c1 = *s2;
   char *p;
@@ -100,9 +88,7 @@ long rindexOf(char *s1, char *s2) {
   return -1;
 }
 
-/* match:
- * Return index of pattern pat in string str, or SIZE_MAX
- */
+/// return index of pattern pat in string str, or SIZE_MAX
 size_t match(char *str, char *pat) {
   size_t sub[2];
 
@@ -112,41 +98,32 @@ size_t match(char *str, char *pat) {
     return SIZE_MAX;
 }
 
-/* copyAttr:
- * Copy attributes from src to tgt. Overrides currently
+/* Copy attributes from src to tgt. Overrides currently
  * defined values.
- * FIX: we should probably use the default value of the source
- * graph when initializing the attribute, rather than "".
  * NOTE: We do not assume src and tgt have the same kind.
  */
 int copyAttr(Agobj_t *src, Agobj_t *tgt) {
-  Agraph_t *srcg;
-  Agraph_t *tgtg;
-  Agsym_t *sym = 0;
-  Agsym_t *tsym = 0;
-  int skind = AGTYPE(src);
-  int tkind = AGTYPE(tgt);
-  char *val;
+  const int skind = AGTYPE(src);
+  const int tkind = AGTYPE(tgt);
 
-  srcg = agraphof(src);
-  tgtg = agraphof(tgt);
-  while ((sym = agnxtattr(srcg, skind, sym))) {
-    tsym = agattrsym(tgt, sym->name);
+  Agraph_t *const srcg = agraphof(src);
+  Agraph_t *const tgtg = agraphof(tgt);
+  for (Agsym_t *sym = NULL; (sym = agnxtattr(srcg, skind, sym));) {
+    Agsym_t *tsym = agattrsym(tgt, sym->name);
     if (!tsym)
-      tsym = agattr(tgtg, tkind, sym->name, sym->defval);
-    val = agxget(src, sym);
+      tsym = agattr_text(tgtg, tkind, sym->name, sym->defval);
+    char *val = agxget(src, sym);
     if (aghtmlstr(val)) {
       val = agstrdup_html(tgtg, val);
       agxset(tgt, tsym, val);
-      agstrfree(tgtg, val);
+      agstrfree(tgtg, val, true);
     } else
       agxset(tgt, tsym, val);
   }
   return 0;
 }
 
-/* copy:
- * Create new object of type AGTYPE(obj) with all of its
+/* Create new object of type AGTYPE(obj) with all of its
  * attributes.
  * If obj is an edge, only create end nodes if necessary.
  * If obj is a graph, if g is null, create a top-level
@@ -196,23 +173,33 @@ Agobj_t *copy(Agraph_t *g, Agobj_t *obj) {
 }
 
 typedef struct {
-  Dtlink_t link;
   Agedge_t *key;
   Agedge_t *val;
 } edgepair_t;
 
-static Agedge_t *mapEdge(Dt_t *emap, Agedge_t *e) {
-  edgepair_t *ep = dtmatch(emap, &e);
+typedef LIST(edgepair_t) emap_t;
+
+static int cmppair1(const void *key, const void *candidate) {
+  const Agedge_t *const k = key;
+  const edgepair_t *const c = candidate;
+  if ((uintptr_t)k > (uintptr_t)c->key)
+    return 1;
+  if ((uintptr_t)k < (uintptr_t)c->key)
+    return -1;
+  return 0;
+}
+
+static Agedge_t *mapEdge(emap_t *emap, Agedge_t *e) {
+  edgepair_t *ep =
+      bsearch(e, emap->base, LIST_SIZE(emap), sizeof(emap->base[0]), cmppair1);
   if (ep)
     return ep->val;
   else
     return NULL;
 }
 
-/* cloneSubg:
- * Clone subgraph sg in tgt.
- */
-static Agraph_t *cloneSubg(Agraph_t *tgt, Agraph_t *g, Dt_t *emap) {
+/// clone subgraph sg in tgt
+static Agraph_t *cloneSubg(Agraph_t *tgt, Agraph_t *g, emap_t *emap) {
   Agraph_t *ng;
   Agraph_t *sg;
   Agnode_t *t;
@@ -223,13 +210,13 @@ static Agraph_t *cloneSubg(Agraph_t *tgt, Agraph_t *g, Dt_t *emap) {
 
   ng = (Agraph_t *)copy(tgt, OBJ(g));
   if (!ng)
-    return 0;
+    return NULL;
   for (t = agfstnode(g); t; t = agnxtnode(g, t)) {
     newt = agnode(tgt, agnameof(t), 0);
     if (!newt) {
       exerror("node %s not found in cloned graph %s", agnameof(t),
               agnameof(tgt));
-      return 0;
+      return NULL;
     } else
       agsubnode(ng, newt, 1);
   }
@@ -245,7 +232,7 @@ static Agraph_t *cloneSubg(Agraph_t *tgt, Agraph_t *g, Dt_t *emap) {
         else
           exerror("edge (%s,%s) not found in cloned graph %s",
                   agnameof(agtail(e)), agnameof(aghead(e)), agnameof(tgt));
-        return 0;
+        return NULL;
       } else
         agsubedge(ng, newe, 1);
     }
@@ -254,52 +241,37 @@ static Agraph_t *cloneSubg(Agraph_t *tgt, Agraph_t *g, Dt_t *emap) {
     if (!cloneSubg(ng, sg, emap)) {
       exerror("error cloning subgraph %s from graph %s", agnameof(sg),
               agnameof(g));
-      return 0;
+      return NULL;
     }
   }
   return ng;
 }
 
-static int cmppair(void *k1, void *k2) {
-  const Agedge_t **key1 = k1;
-  const Agedge_t **key2 = k2;
-  if (*key1 > *key2)
-    return 1;
-  else if (*key1 < *key2)
-    return -1;
-  else
-    return 0;
+static int cmppair(const void *k1, const void *k2) {
+  const edgepair_t *const key1 = k1;
+  return cmppair1(key1->key, k2);
 }
 
-static Dtdisc_t edgepair = {
-    .key = offsetof(edgepair_t, key),
-    .size = sizeof(Agedge_t *),
-    .link = offsetof(edgepair_t, link),
-    .comparf = cmppair,
-};
-
-/* cloneGraph:
- * Clone node, edge and subgraph structure from src to tgt.
- */
+/// clone node, edge and subgraph structure from src to tgt
 static void cloneGraph(Agraph_t *tgt, Agraph_t *src) {
   Agedge_t *e;
   Agedge_t *ne;
   Agnode_t *t;
   Agraph_t *sg;
   char *name;
-  Dt_t *emap = dtopen(&edgepair, Dtoset);
-  edgepair_t *data = gv_calloc(agnedges(src), sizeof(edgepair_t));
-  edgepair_t *ep = data;
+  const size_t n_edges = (size_t)agnedges(src);
+  emap_t emap = {0};
+  LIST_RESERVE(&emap, n_edges);
 
   for (t = agfstnode(src); t; t = agnxtnode(src, t)) {
-    if (!copy(tgt, OBJ(t))) {
+    if (!copy(tgt, &t->base)) {
       exerror("error cloning node %s from graph %s", agnameof(t),
               agnameof(src));
     }
   }
   for (t = agfstnode(src); t; t = agnxtnode(src, t)) {
     for (e = agfstout(src, t); e; e = agnxtout(src, e)) {
-      if (!(ne = (Agedge_t *)copy(tgt, OBJ(e)))) {
+      if (!(ne = (Agedge_t *)copy(tgt, &e->base))) {
         name = agnameof(AGMKOUT(e));
         if (name)
           exerror("error cloning edge (%s,%s)[%s] from graph %s",
@@ -310,40 +282,33 @@ static void cloneGraph(Agraph_t *tgt, Agraph_t *src) {
                   agnameof(agtail(e)), agnameof(aghead(e)), agnameof(src));
         goto done;
       }
-      ep->key = e;
-      ep->val = ne;
-      dtinsert(emap, ep++);
+      LIST_APPEND(&emap, (edgepair_t){.key = e, .val = ne});
     }
   }
+  LIST_SORT(&emap, cmppair);
   for (sg = agfstsubg(src); sg; sg = agnxtsubg(sg)) {
-    if (!cloneSubg(tgt, sg, emap)) {
+    if (!cloneSubg(tgt, sg, &emap)) {
       exerror("error cloning subgraph %s from graph %s", agnameof(sg),
               agnameof(src));
     }
   }
 
 done:
-  dtclose(emap);
-  free(data);
+  LIST_FREE(&emap);
 }
 
-/* cloneG:
- */
 Agraph_t *cloneG(Agraph_t *g, char *name) {
-  Agraph_t *ng;
-
   if (!name || *name == '\0')
     name = agnameof(g);
-  ng = openG(name, g->desc);
+  Agraph_t *const ng = openG(name, g->desc);
   if (ng) {
-    copyAttr((Agobj_t *)g, (Agobj_t *)ng);
+    copyAttr(&g->base, &ng->base);
     cloneGraph(ng, g);
   }
   return ng;
 }
 
-/* cloneO:
- * Create new object of type AGTYPE(obj) with all of its
+/* Create new object of type AGTYPE(obj) with all of its
  * attributes and substructure.
  * If obj is an edge, end nodes are cloned if necessary.
  * If obj is a graph, if g is null, create a clone top-level
@@ -418,9 +383,7 @@ static void cc_dfs(Agraph_t *g, Agraph_t *comp, Agnode_t *n) {
   }
 }
 
-/* compOf:
- * Return connected component of node.
- */
+/// return connected component of node
 Agraph_t *compOf(Agraph_t *g, Agnode_t *n) {
   Agraph_t *cg;
   Agnode_t *np;
@@ -439,8 +402,7 @@ Agraph_t *compOf(Agraph_t *g, Agnode_t *n) {
   return cg;
 }
 
-/* isEdge:
- * Return edge, if any, between t and h with given key.
+/* Return edge, if any, between t and h with given key.
  * Edge is in g.
  */
 Agedge_t *isEdge(Agraph_t *g, Agnode_t *t, Agnode_t *h, char *key) {
@@ -458,8 +420,7 @@ Agedge_t *isEdge(Agraph_t *g, Agnode_t *t, Agnode_t *h, char *key) {
   return agedge(g, t, h, key, 0);
 }
 
-/* addNode:
- * Insert node n into subgraph g.
+/* Insert node n into subgraph g.
  * Return image of n
  */
 Agnode_t *addNode(Agraph_t *gp, Agnode_t *np, int doAdd) {
@@ -468,8 +429,7 @@ Agnode_t *addNode(Agraph_t *gp, Agnode_t *np, int doAdd) {
   return agsubnode(gp, np, doAdd);
 }
 
-/* addEdge:
- * Insert edge e into subgraph g.
+/* Insert edge e into subgraph g.
  * Return image of e
  */
 Agedge_t *addEdge(Agraph_t *gp, Agedge_t *ep, int doAdd) {
@@ -478,8 +438,7 @@ Agedge_t *addEdge(Agraph_t *gp, Agedge_t *ep, int doAdd) {
   return agsubedge(gp, ep, doAdd);
 }
 
-/* lockGraph:
- * Set lock so that graph g will not be deleted.
+/* Set lock so that graph g will not be deleted.
  * g must be a root graph.
  * If v > 0, set lock
  * If v = 0, unset lock and delete graph is necessary.
@@ -502,13 +461,12 @@ int lockGraph(Agraph_t *g, int v) {
     if (data->lock.zombie)
       agclose(g);
     else
-      data->lock = (lock_t){0};
+      data->lock = (gvlock_t){0};
   }
   return oldv;
 }
 
-/* deleteObj:
- * Remove obj from g.
+/* Remove obj from g.
  * obj may belong to a subgraph of g, so we first must map
  * obj to its version in g.
  * If g is null, remove object from root graph.
@@ -539,23 +497,21 @@ int deleteObj(Agraph_t *g, Agobj_t *obj) {
     return -1;
 }
 
-/* sfioWrite:
- * If the graph is passed in from a library, its output discipline
- * might not use sfio. In this case, we push an sfio discipline on
+/* If the graph is passed in from a library, its output discipline
+ * might not use stdio. In this case, we push a stdio discipline on
  * the graph, write it, and then pop it off.
  */
 int sfioWrite(Agraph_t *g, FILE *fp) {
   int rv;
 
   Agiodisc_t *saveio = g->clos->disc.io;
-  g->clos->disc.io = &gprIoDisc;
+  g->clos->disc.io = &AgIoDisc;
   rv = agwrite(g, fp);
   g->clos->disc.io = saveio;
   return rv;
 }
 
-/* writeFile:
- * Write graph into file f.
+/* Write graph into file f.
  * Return 0 on success
  */
 int writeFile(Agraph_t *g, char *f) {
@@ -575,8 +531,7 @@ int writeFile(Agraph_t *g, char *f) {
   return rv;
 }
 
-/* readFile:
- * Read graph from file f.
+/* Read graph from file f.
  * Return 0 on failure
  */
 Agraph_t *readFile(char *f) {
@@ -621,10 +576,10 @@ int openFile(Expr_t *ex, const char *fname, const char *mode) {
   int idx;
 
   /* find open index */
-  for (idx = 3; idx < elementsof(ex->file); idx++)
+  for (idx = 3; (size_t)idx < elementsof(ex->file); idx++)
     if (!ex->file[idx])
       break;
-  if (idx == elementsof(ex->file)) {
+  if ((size_t)idx == elementsof(ex->file)) {
     exerror("openF: no available descriptors");
     return -1;
   }
@@ -680,9 +635,7 @@ char *readLine(Expr_t *ex, long long fd) {
   return line;
 }
 
-/* compare:
- * Lexicographic ordering of objects.
- */
+/// lexicographic ordering of objects
 int compare(Agobj_t *l, Agobj_t *r) {
   char lkind, rkind;
   if (l == NULL) {
@@ -711,9 +664,7 @@ int compare(Agobj_t *l, Agobj_t *r) {
     return 1;
 }
 
-/* toLower:
- * Convert characters to lowercase
- */
+/// convert characters to lowercase
 char *toLower(Expr_t *pgm, char *src) {
 
   const size_t len = strlen(src);
@@ -730,9 +681,7 @@ char *toLower(Expr_t *pgm, char *src) {
   return dst;
 }
 
-/* toUpper:
- * Convert characters to uppercase
- */
+/// convert characters to uppercase
 char *toUpper(Expr_t *pgm, char *src) {
 
   const size_t len = strlen(src);
@@ -749,22 +698,13 @@ char *toUpper(Expr_t *pgm, char *src) {
   return dst;
 }
 
-/* toHtml:
- * Create a string marked as HTML
- */
+/// create a string marked as HTML
 char *toHtml(Agraph_t *g, char *arg) { return agstrdup_html(g, arg); }
 
-/* canon:
- * Canonicalize a string for printing.
- */
+/// canonicalize a string for printing
 char *canon(Expr_t *pgm, char *arg) {
-  char *p;
-
-  p = agcanonStr(arg);
-  if (p != arg)
-    p = exstring(pgm, p);
-
-  return p;
+  char *const buffer = exstralloc(pgm, agstrcanon_bytes(arg));
+  return agstrcanon(arg, buffer);
 }
 
 #undef S
@@ -783,9 +723,7 @@ char *canon(Expr_t *pgm, char *arg) {
 
 #include "../common/colxlate.c"
 
-/* colorx:
- * RGB, RGBA, HSV, HSVA
- */
+/// RGB, RGBA, HSV, HSVA
 char *colorx(Expr_t *ex, const char *incolor, char *fmt) {
   gvcolor_t color = {{{0}}, 0};
   color_type_t type;
@@ -835,42 +773,4 @@ char *colorx(Expr_t *ex, const char *incolor, char *fmt) {
   char *result = exstring(ex, agxbuse(&fp));
   agxbfree(&fp);
   return result;
-}
-
-#ifndef _WIN32
-
-#include <sys/param.h>
-#include <sys/times.h>
-#include <sys/types.h>
-#include <unistd.h>
-
-#ifndef HZ
-#define HZ 60
-#endif
-typedef struct tms mytime_t;
-#define GET_TIME(S) times(&(S))
-#define DIFF_IN_SECS(S, T)                                                     \
-  ((S.tms_utime + S.tms_stime - T.tms_utime - T.tms_stime) / (double)HZ)
-
-#else
-
-#include <time.h>
-
-typedef clock_t mytime_t;
-#define GET_TIME(S) S = clock()
-#define DIFF_IN_SECS(S, T) ((S - T) / (double)CLOCKS_PER_SEC)
-
-#endif
-
-static mytime_t T;
-
-void gvstart_timer(void) { GET_TIME(T); }
-
-double gvelapsed_sec(void) {
-  mytime_t S;
-  double rv;
-
-  GET_TIME(S);
-  rv = DIFF_IN_SECS(S, T);
-  return rv;
 }

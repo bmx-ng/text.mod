@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <util/api.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -30,15 +32,16 @@ extern "C" {
 #include <neatogen/defs.h>
 #include <neatogen/digcola.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 typedef struct CMajEnvVPSC {
 	float **A;
-	int nv;   /* number of actual vars */
-	int nldv; /* number of dummy nodes included in lap matrix */
-	int ndv;  /* number of dummy nodes not included in lap matrix */
+	size_t nv; ///< number of actual vars
+	size_t nldv; ///< number of dummy nodes included in lap matrix
+	size_t ndv; ///< number of dummy nodes not included in lap matrix
 	Variable **vs;
-	int m; /* total number of constraints for next iteration */
-	int gm; /* number of global constraints */
+	size_t m; ///< total number of constraints for next iteration
+	size_t gm; ///< number of global constraints
 	Constraint **cs;
 	/* global constraints are persistent throughout optimisation process */
 	Constraint **gcs;
@@ -48,12 +51,12 @@ typedef struct CMajEnvVPSC {
 	float *fArray3;
 } CMajEnvVPSC;
 
-extern CMajEnvVPSC* initCMajVPSC(int n, float *packedMat, vtx_data* graph, ipsep_options *opt, int diredges);
+PRIVATE CMajEnvVPSC* initCMajVPSC(int n, float *packedMat, vtx_data* graph, ipsep_options *opt, int diredges);
 
-extern int constrained_majorization_vpsc(CMajEnvVPSC*, float*, float*, int);
+PRIVATE int constrained_majorization_vpsc(CMajEnvVPSC*, float*, float*, int);
 
-extern void deleteCMajEnvVPSC(CMajEnvVPSC *e);
-extern void generateNonoverlapConstraints(
+PRIVATE void deleteCMajEnvVPSC(CMajEnvVPSC *e);
+PRIVATE void generateNonoverlapConstraints(
         CMajEnvVPSC* e,
         float nsizeScale,
         float** coords,
@@ -62,18 +65,16 @@ extern void generateNonoverlapConstraints(
 	ipsep_options* opt
 );
 
-extern void removeoverlaps(int,float**,ipsep_options*);
+PRIVATE void removeoverlaps(int,float**,ipsep_options*);
 
 typedef struct {
 	int *nodes;
 	int num_nodes;
 } DigColaLevel;
 
-/*
- * unpack the "ordering" array into an array of DigColaLevel (as defined above)
- */
-extern DigColaLevel* assign_digcola_levels(int *ordering, int n, int *level_inds, int num_divisions);
-int get_num_digcola_constraints(DigColaLevel *levels, int num_levels);
+PRIVATE int get_num_digcola_constraints(DigColaLevel *levels,
+                                        size_t num_levels);
+
 #endif 
 
 #ifdef __cplusplus

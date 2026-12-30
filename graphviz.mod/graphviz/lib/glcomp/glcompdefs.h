@@ -1,16 +1,15 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
 
-#include <cgraph/list.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -24,6 +23,7 @@
 #include <tchar.h>
 #endif
 #include <glcomp/opengl.h>
+#include <util/list.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -75,22 +75,12 @@ extern "C" {
     typedef void (*glcompdrawfunc_t) (void *obj);
     typedef void (*glcompclickfunc_t)(glCompObj *obj, float x,
 				       float y, glMouseButtonType t);
-    typedef void (*glcompdoubleclickfunc_t) (glCompObj * obj, float x,
-					     float y,
-					     glMouseButtonType t);
     typedef void (*glcompmouseoverfunc_t) (glCompObj * obj, float x,
 					   float y);
-    typedef void (*glcompmouseinfunc_t) (glCompObj * obj, float x,
-					 float y);
-    typedef void (*glcompmouseoutfunc_t) (glCompObj * obj, float x,
-					  float y);
     typedef void (*glcompmousedownfunc_t) (glCompObj * obj, float x,
 					   float y, glMouseButtonType t);
     typedef void (*glcompmouseupfunc_t) (glCompObj * obj, float x,
 					 float y, glMouseButtonType t);
-    typedef void (*glcompmousedragfunct_t) (glCompObj * obj, float dx,
-					    float dy,
-					    glMouseButtonType t);
 
     typedef struct {
 	int topAnchor;		/*anchor booleans */
@@ -115,13 +105,13 @@ extern "C" {
 	float x, y, z;
     } glCompPoint;
 
-DEFINE_LIST(glCompPoly, glCompPoint)
+typedef LIST(glCompPoint) glCompPoly_t;
 
     typedef struct {
-	float R;
-	float G;
-	float B;
-	float A;		//Alpha
+	double R;
+	double G;
+	double B;
+	double A;		//Alpha
     } glCompColor;
 
     typedef struct {
@@ -139,7 +129,7 @@ DEFINE_LIST(glCompPoly, glCompPoint)
 	glCompTexType type;
 	int userCount;
 	int fontSize;
-	unsigned char *data;	/*data */
+	unsigned char *data;
     } glCompTex;
 
 
@@ -159,14 +149,9 @@ DEFINE_LIST(glCompPoly, glCompPoint)
     typedef struct {
 	glcompdrawfunc_t draw;
 	glcompclickfunc_t click;
-	glcompdoubleclickfunc_t doubleclick;
 	glcompmouseoverfunc_t mouseover;
-	glcompmouseinfunc_t mousein;
-	glcompmouseoutfunc_t mouseout;
 	glcompmousedownfunc_t mousedown;
 	glcompmouseupfunc_t mouseup;
-	glcompmousedragfunct_t mousedrag;
-
     } glCompCallBacks;
 
 typedef struct glCompSet_ glCompSet;
@@ -183,7 +168,7 @@ typedef struct glCompSet_ glCompSet;
 	glCompColor color;
 	int enabled;
 	int visible;
-	glCompSet *compset; ///< compset
+	glCompSet *compset;
 	void *parent;		/*parent widget */
 	int data;
 	glCompFont font; ///< font to use
@@ -212,7 +197,6 @@ struct glCompObj_ {
 	glCompObj base;
 	float shadowwidth;
 	char *text;
-	glCompImage *image;
     } glCompPanel;
 
 /*label*/
@@ -246,9 +230,7 @@ struct glCompObj_ {
 	glCompObj *clickedObj;
 	glCompCallBacks callbacks;
 	glCompCallBacks functions;
-	int down;
-
-
+	bool down;
     } glCompMouse;
 
 

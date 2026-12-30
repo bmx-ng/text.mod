@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -11,6 +11,7 @@
 #include "config.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,29 +55,34 @@ typedef struct {
     int idx;
 } GVertex;
 
+/// convert a `GtsVertex` pointer to a pointer to its derived class
+static GVertex *downcast(GtsVertex *base) {
+  return (GVertex *)((char *)base - offsetof(GVertex, v));
+}
+
+/// convert a `GVertex` pointer to a pointer to its base class
+static GtsVertex *upcast(GVertex *derived) {
+  return &derived->v;
+}
+
 typedef struct {
     GtsVertexClass parent_class;
 } GVertexClass;
 
-static GVertexClass *g_vertex_class(void)
-{
+static GtsVertexClass *g_vertex_class(void) {
     static GVertexClass *klass = NULL;
 
     if (klass == NULL) {
 	GtsObjectClassInfo vertex_info = {
-	    "GVertex",
-	    sizeof(GVertex),
-	    sizeof(GVertexClass),
-	    (GtsObjectClassInitFunc) NULL,
-	    (GtsObjectInitFunc) NULL,
-	    (GtsArgSetFunc) NULL,
-	    (GtsArgGetFunc) NULL
+	    .name = "GVertex",
+	    .object_size = sizeof(GVertex),
+	    .class_size = sizeof(GVertexClass),
 	};
 	klass = gts_object_class_new(GTS_OBJECT_CLASS(gts_vertex_class()),
 				     &vertex_info);
     }
 
-    return klass;
+    return &klass->parent_class;
 }
 
 typedef struct {
@@ -88,30 +94,23 @@ typedef struct {
     GtsFaceClass parent_class;
 } GFaceClass;
 
-static GFaceClass *g_face_class(void)
-{
+static GtsFaceClass *g_face_class(void) {
     static GFaceClass *klass = NULL;
 
     if (klass == NULL) {
 	GtsObjectClassInfo face_info = {
-	    "GFace",
-	    sizeof(GFace),
-	    sizeof(GFaceClass),
-	    (GtsObjectClassInitFunc) NULL,
-	    (GtsObjectInitFunc) NULL,
-	    (GtsArgSetFunc) NULL,
-	    (GtsArgGetFunc) NULL
+	    .name = "GFace",
+	    .object_size = sizeof(GFace),
+	    .class_size = sizeof(GFaceClass),
 	};
 	klass = gts_object_class_new(GTS_OBJECT_CLASS(gts_face_class()),
 				     &face_info);
     }
 
-    return klass;
+    return &klass->parent_class;
 }
 
-/* destroy:
- * Destroy each edge using v, then destroy v
- */
+/// destroy each edge using v, then destroy v
 static void
 destroy (GtsVertex* v)
 {
@@ -127,8 +126,7 @@ destroy (GtsVertex* v)
     gts_object_destroy(GTS_OBJECT(v));
 }
 
-/* tri:
- * Main entry point to using GTS for triangulation.
+/* Main entry point to using GTS for triangulation.
  * Input is npt points with x and y coordinates stored either separately
  * in x[] and y[] (sepArr != 0) or consecutively in x[] (sepArr == 0).
  * Optionally, the input can include nsegs line segments, whose endpoint
@@ -148,19 +146,19 @@ tri(double *x, double *y, int npt, int *segs, int nsegs, int sepArr)
     GSList *list = NULL;
     GtsVertex *v1, *v2, *v3;
     GtsTriangle *t;
-    GtsVertexClass *vcl = (GtsVertexClass *) g_vertex_class();
+    GtsVertexClass *vcl = g_vertex_class();
     GtsEdgeClass *ecl = GTS_EDGE_CLASS (gts_constraint_class ());
 
     if (sepArr) {
 	for (i = 0; i < npt; i++) {
-	    GVertex *p = (GVertex *) gts_vertex_new(vcl, x[i], y[i], 0);
+	    GVertex *p = downcast(gts_vertex_new(vcl, x[i], y[i], 0));
 	    p->idx = i;
 	    vertices[i] = p;
 	}
     }
     else {
 	for (i = 0; i < npt; i++) {
-	    GVertex *p = (GVertex *) gts_vertex_new(vcl, x[2*i], x[2*i+1], 0);
+	    GVertex *p = downcast(gts_vertex_new(vcl, x[2*i], x[2*i+1], 0));
 	    p->idx = i;
 	    vertices[i] = p;
 	}
@@ -172,8 +170,8 @@ tri(double *x, double *y, int npt, int *segs, int nsegs, int sepArr)
      */
     for (i = 0; i < nsegs; i++) {
 	edges[i] = gts_edge_new(ecl,
-		 (GtsVertex *)vertices[segs[2 * i]],
-		 (GtsVertex *)vertices[segs[2 * i + 1]]);
+		 upcast(vertices[segs[2 * i]]),
+		 upcast(vertices[segs[2 * i + 1]]));
     }
 
     for (i = 0; i < npt; i++)
@@ -183,15 +181,13 @@ tri(double *x, double *y, int npt, int *segs, int nsegs, int sepArr)
 
     gts_triangle_vertices(t, &v1, &v2, &v3);
 
-    surface = gts_surface_new(gts_surface_class(),
-				  (GtsFaceClass *) g_face_class(),
-				  gts_edge_class(),
-				  gts_vertex_class());
+    surface = gts_surface_new(gts_surface_class(), g_face_class(),
+                              gts_edge_class(), gts_vertex_class());
     gts_surface_add_face(surface, gts_face_new(gts_face_class(),
 					       t->e1, t->e2, t->e3));
 
     for (i = 0; i < npt; i++) {
-	GtsVertex *v4 = (GtsVertex *)vertices[i];
+	GtsVertex *v4 = upcast(vertices[i]);
 	GtsVertex *v = gts_delaunay_add_vertex(surface, v4, NULL);
 
 	/* if v != NULL, it is a previously added pt with the same
@@ -234,8 +230,8 @@ static int cnt_edge(void *edge, void *stats) {
 
     sp->n++;
     if (sp->delaunay) {
-	sp->delaunay[((GVertex*)e->v1)->idx].nedges++;
-	sp->delaunay[((GVertex*)e->v2)->idx].nedges++;
+	sp->delaunay[downcast(e->v1)->idx].nedges++;
+	sp->delaunay[downcast(e->v2)->idx].nedges++;
     }
 
     return 0;
@@ -251,8 +247,8 @@ static int add_edge(void *edge, void *data) {
     GtsSegment *e = edge;
     v_data *delaunay = data;
 
-    int source = ((GVertex*)e->v1)->idx;
-    int dest = ((GVertex*)e->v2)->idx;
+    int source = downcast(e->v1)->idx;
+    int dest = downcast(e->v2)->idx;
 
     delaunay[source].edges[delaunay[source].nedges++] = dest;
     delaunay[dest].edges[delaunay[dest].nedges++] = source;
@@ -302,8 +298,8 @@ static int addEdge(void *edge, void *state) {
     GtsSegment *e = edge;
     estate *es = state;
 
-    int source = ((GVertex*)e->v1)->idx;
-    int dest = ((GVertex*)e->v2)->idx;
+    int source = downcast(e->v1)->idx;
+    int dest = downcast(e->v2)->idx;
 
     es->edges[2 * es->n] = source;
     es->edges[2 * es->n + 1] = dest;
@@ -319,13 +315,12 @@ static int vcmp(const void *x, const void *y, void *values) {
     double va = _vals[*a];
     double vb = _vals[*b];
 
-    if (va < vb) return -1; 
-    else if (va > vb) return 1; 
-    else return 0;
+    if (va < vb) return -1;
+    if (va > vb) return 1;
+    return 0;
 }
 
-/* delaunay_tri:
- * Given n points whose coordinates are in the x[] and y[]
+/* Given n points whose coordinates are in the x[] and y[]
  * arrays, compute a Delaunay triangulation of the points.
  * The number of edges in the triangulation is returned in pnedges.
  * The return value itself is an array e of 2*(*pnedges) integers,
@@ -339,40 +334,32 @@ static int vcmp(const void *x, const void *y, void *values) {
 int *delaunay_tri(double *x, double *y, int n, int* pnedges)
 {
     GtsSurface* s = tri(x, y, n, NULL, 0, 1);
-    int nedges;
     int* edges;
-    estats stats;
-    estate state;
 
     if (!s) return NULL;
 
-    stats.n = 0;
-    stats.delaunay = NULL;
+    estats stats = {0};
     edgeStats (s, &stats);
-    *pnedges = nedges = stats.n;
+    int nedges = *pnedges = stats.n;
 
     if (nedges) {
 	edges = gv_calloc(2 * nedges, sizeof(int));
-	state.n = 0;
-	state.edges = edges;
-	gts_surface_foreach_edge(s, addEdge, &state);
+	gts_surface_foreach_edge(s, addEdge, &(estate){.edges = edges});
     }
     else {
 	int* vs = gv_calloc(n, sizeof(int));
-	int* ip;
-	int i, hd, tl;
 
 	*pnedges = nedges = n-1;
-	ip = edges = gv_calloc(2 * nedges, sizeof(int));
+	int *ip = edges = gv_calloc(2 * nedges, sizeof(int));
 
-	for (i = 0; i < n; i++)
+	for (int i = 0; i < n; i++)
 	    vs[i] = i;
 
 	gv_sort(vs, n, sizeof(int), vcmp, x[0] == x[1] /* vertical line? */ ? y : x);
 
-	tl = vs[0];
-	for (i = 1; i < n; i++) {
-	    hd = vs[i];
+	int tl = vs[0];
+	for (int i = 1; i < n; i++) {
+	    const int hd = vs[i];
 	    *ip++ = tl;
 	    *ip++ = hd;
 	    tl = hd;
@@ -428,9 +415,9 @@ static int addFace(void *face, void *state) {
     GtsVertex *v1, *v2, *v3;
 
     gts_triangle_vertices (&f->v.triangle, &v1, &v2, &v3);
-    *ip++ = ((GVertex*)v1)->idx;
-    *ip++ = ((GVertex*)v2)->idx;
-    *ip++ = ((GVertex*)v3)->idx;
+    *ip++ = downcast(v1)->idx;
+    *ip++ = downcast(v2)->idx;
+    *ip++ = downcast(v3)->idx;
 
     ni.nneigh = 0;
     ni.neigh = neigh;
@@ -450,15 +437,14 @@ static int addTri(void *face, void *state) {
     GtsVertex *v1, *v2, *v3;
 
     gts_triangle_vertices (&f->v.triangle, &v1, &v2, &v3);
-    *ip++ = ((GVertex*)v1)->idx;
-    *ip++ = ((GVertex*)v2)->idx;
-    *ip++ = ((GVertex*)v3)->idx;
+    *ip++ = downcast(v1)->idx;
+    *ip++ = downcast(v2)->idx;
+    *ip++ = downcast(v3)->idx;
 
     return 0;
 }
 
-/* mkSurface:
- * Given n points whose coordinates are in x[] and y[], and nsegs line
+/* Given n points whose coordinates are in x[] and y[], and nsegs line
  * segments whose end point indices are given in segs, return a surface
  * corresponding the constrained Delaunay triangulation.
  * The surface records the line segments, the triangles, and the neighboring
@@ -468,23 +454,12 @@ surface_t*
 mkSurface (double *x, double *y, int n, int* segs, int nsegs)
 {
     GtsSurface* s = tri(x, y, n, segs, nsegs, 1);
-    estats stats;
-    estate state;
     fstate statf;
     int nfaces = 0;
 
     if (!s) return NULL;
 
     surface_t *sf = gv_alloc(sizeof(surface_t));
-    stats.n = 0;
-    stats.delaunay = NULL;
-    edgeStats (s, &stats);
-    nsegs = stats.n;
-    segs = gv_calloc(2 * nsegs, sizeof(int));
-
-    state.n = 0;
-    state.edges = segs;
-    gts_surface_foreach_edge(s, addEdge, &state);
 
     gts_surface_foreach_face(s, cntFace, &nfaces);
 
@@ -495,8 +470,6 @@ mkSurface (double *x, double *y, int n, int* segs, int nsegs)
     statf.neigh = neigh;
     gts_surface_foreach_face(s, addFace, &statf);
 
-    sf->nedges = nsegs;
-    sf->edges = segs;
     sf->nfaces = nfaces;
     sf->faces = faces;
     sf->neigh = neigh;
@@ -506,8 +479,7 @@ mkSurface (double *x, double *y, int n, int* segs, int nsegs)
     return sf;
 }
 
-/* get_triangles:
- * Given n points whose coordinates are stored as (x[2*i],x[2*i+1]),
+/* Given n points whose coordinates are stored as (x[2*i],x[2*i+1]),
  * compute a Delaunay triangulation of the points.
  * The number of triangles in the triangulation is returned in tris.
  * The return value t is an array of 3*(*tris) integers,
@@ -538,233 +510,56 @@ get_triangles (double *x, int n, int* tris)
 void 
 freeSurface (surface_t* s)
 {
-    free (s->edges);
     free (s->faces);
     free (s->neigh);
-}
-#elif defined(HAVE_TRIANGLE)
-#define TRILIBRARY
-#include <triangle.c>
-#include <assert.h>
-#include <sparse/general.h>
-
-int*
-get_triangles (double *x, int n, int* tris)
-{
-    struct triangulateio in, mid, vorout;
-    int i;
-
-    if (n <= 2) return NULL;
-
-    in.numberofpoints = n;
-    in.numberofpointattributes = 0;
-    in.pointlist = gv_calloc(in.numberofpoints * 2, sizeof(REAL));
-
-    for (i = 0; i < n; i++){
-	in.pointlist[i*2] = x[i*2];
-	in.pointlist[i*2 + 1] = x[i*2 + 1];
-    }
-    in.pointattributelist = NULL;
-    in.pointmarkerlist = NULL;
-    in.numberofsegments = 0;
-    in.numberofholes = 0;
-    in.numberofregions = 0;
-    in.regionlist = NULL;
-    mid.pointlist = NULL; // Not needed if -N switch used.
-    mid.pointattributelist = NULL;
-    mid.pointmarkerlist = NULL; /* Not needed if -N or -B switch used. */
-    mid.trianglelist = NULL; // Not needed if -E switch used.
-    mid.triangleattributelist = NULL;
-    mid.neighborlist = NULL; // Needed only if -n switch used.
-    mid.segmentlist = NULL;
-    mid.segmentmarkerlist = NULL;
-    mid.edgelist = NULL; // Needed only if -e switch used.
-    mid.edgemarkerlist = NULL; // Needed if -e used and -B not used.
-    vorout.pointlist = NULL; // Needed only if -v switch used.
-    vorout.pointattributelist = NULL;
-    vorout.edgelist = NULL; // Needed only if -v switch used.
-    vorout.normlist = NULL; // Needed only if -v switch used.
-
-    /* Triangulate the points.  Switches are chosen to read and write a  */
-    /*   PSLG (p), preserve the convex hull (c), number everything from  */
-    /*   zero (z), assign a regional attribute to each element (A), and  */
-    /*   produce an edge list (e), a Voronoi diagram (v), and a triangle */
-    /*   neighbor list (n).                                              */
-
-    triangulate("Qenv", &in, &mid, &vorout);
-    assert (mid.numberofcorners == 3);
-
-    *tris = mid.numberoftriangles;
-    
-    free(in.pointlist);
-    free(in.pointattributelist);
-    free(in.pointmarkerlist);
-    free(in.regionlist);
-    free(mid.pointlist);
-    free(mid.pointattributelist);
-    free(mid.pointmarkerlist);
-    free(mid.triangleattributelist);
-    free(mid.neighborlist);
-    free(mid.segmentlist);
-    free(mid.segmentmarkerlist);
-    free(mid.edgelist);
-    free(mid.edgemarkerlist);
-    free(vorout.pointlist);
-    free(vorout.pointattributelist);
-    free(vorout.edgelist);
-    free(vorout.normlist);
-
-    return mid.trianglelist;
-}
-
-// maybe it should be replaced by RNG - relative neighborhood graph, or by GG - gabriel graph
-int* 
-delaunay_tri (double *x, double *y, int n, int* nedges)
-{
-    struct triangulateio in, out;
-    int i;
-
-    in.pointlist = gv_calloc(2 * n, sizeof(REAL));
-    for (i = 0; i < n; i++) {
-	in.pointlist[2 * i] = x[i];
-	in.pointlist[2 * i + 1] = y[i];
-    }
-
-    in.pointattributelist = NULL;
-    in.pointmarkerlist = NULL;
-    in.numberofpoints = n;
-    in.numberofpointattributes = 0;
-    in.trianglearealist = NULL;
-    in.triangleattributelist = NULL;
-    in.numberoftriangleattributes = 0;
-    in.neighborlist = NULL;
-    in.segmentlist = NULL;
-    in.segmentmarkerlist = NULL;
-    in.holelist = NULL;
-    in.numberofholes = 0;
-    in.regionlist = NULL;
-    in.edgelist = NULL;
-    in.edgemarkerlist = NULL;
-    in.normlist = NULL;
-
-    out.pointattributelist = NULL;
-    out.pointmarkerlist = NULL;
-    out.numberofpoints = n;
-    out.numberofpointattributes = 0;
-    out.trianglearealist = NULL;
-    out.triangleattributelist = NULL;
-    out.numberoftriangleattributes = 0;
-    out.neighborlist = NULL;
-    out.segmentlist = NULL;
-    out.segmentmarkerlist = NULL;
-    out.holelist = NULL;
-    out.numberofholes = 0;
-    out.regionlist = NULL;
-    out.edgelist = NULL;
-    out.edgemarkerlist = NULL;
-    out.normlist = NULL;
-
-    triangulate("zQNEeB", &in, &out, NULL);
-
-    *nedges = out.numberofedges;
-    free (in.pointlist);
-    free (in.pointattributelist);
-    free (in.pointmarkerlist);
-    free (in.trianglearealist);
-    free (in.triangleattributelist);
-    free (in.neighborlist);
-    free (in.segmentlist);
-    free (in.segmentmarkerlist);
-    free (in.holelist);
-    free (in.regionlist);
-    free (in.edgemarkerlist);
-    free (in.normlist);
-    free (out.pointattributelist);
-    free (out.pointmarkerlist);
-    free (out.trianglearealist);
-    free (out.triangleattributelist);
-    free (out.neighborlist);
-    free (out.segmentlist);
-    free (out.segmentmarkerlist);
-    free (out.holelist);
-    free (out.regionlist);
-    free (out.edgemarkerlist);
-    free (out.normlist);
-    return out.edgelist;
-}
-
-static v_data *delaunay_triangulation(double *x, double *y, int n) {
-    int nedges;
-    int source, dest;
-    int* edgelist = delaunay_tri (x, y, n, &nedges);
-    int i;
-
-    v_data *delaunay = gv_calloc(n, sizeof(v_data));
-    int *edges = gv_calloc(2 * nedges + n, sizeof(int));
-
-    for (i = 0; i < n; i++) {
-	delaunay[i].ewgts = NULL;
-	delaunay[i].nedges = 1;
-    }
-
-    for (i = 0; i < 2 * nedges; i++)
-	delaunay[edgelist[i]].nedges++;
-
-    for (i = 0; i < n; i++) {
-	delaunay[i].edges = edges;
-	edges += delaunay[i].nedges;
-	delaunay[i].edges[0] = i;
-	delaunay[i].nedges = 1;
-    }
-    for (i = 0; i < nedges; i++) {
-	source = edgelist[2 * i];
-	dest = edgelist[2 * i + 1];
-	delaunay[source].edges[delaunay[source].nedges++] = dest;
-	delaunay[dest].edges[delaunay[dest].nedges++] = source;
-    }
-
-    free(edgelist);
-    return delaunay;
-}
-
-surface_t* 
-mkSurface (double *x, double *y, int n, int* segs, int nsegs)
-{
-    agerrorf("mkSurface not yet implemented using Triangle library\n");
-    assert (0);
-    return 0;
-}
-void 
-freeSurface (surface_t* s)
-{
-    agerrorf("freeSurface not yet implemented using Triangle library\n");
-    assert (0);
+    free(s);
 }
 #else
 static char* err = "Graphviz built without any triangulation library\n";
 int* get_triangles (double *x, int n, int* tris)
 {
+    (void)x;
+    (void)n;
+    (void)tris;
+
     agerrorf("get_triangles: %s\n", err);
     return 0;
 }
 static v_data *delaunay_triangulation(double *x, double *y, int n) {
+    (void)x;
+    (void)y;
+    (void)n;
+
     agerrorf("delaunay_triangulation: %s\n", err);
     return 0;
 }
 int *delaunay_tri(double *x, double *y, int n, int* nedges)
 {
+    (void)x;
+    (void)y;
+    (void)n;
+    (void)nedges;
+
     agerrorf("delaunay_tri: %s\n", err);
     return 0;
 }
 surface_t* 
 mkSurface (double *x, double *y, int n, int* segs, int nsegs)
 {
+    (void)x;
+    (void)y;
+    (void)n;
+    (void)segs;
+    (void)nsegs;
+
     agerrorf("mkSurface: %s\n", err);
     return 0;
 }
 void 
 freeSurface (surface_t* s)
 {
+    (void)s;
+
     agerrorf("freeSurface: %s\n", err);
 }
 #endif
@@ -832,7 +627,7 @@ v_data *UG_graph(double *x, double *y, int n) {
                     dist_jk = (x[neighbor_k] - x_j) * (x[neighbor_k] - x_j) +
                         (y[neighbor_k] - y_j) * (y[neighbor_k] - y_j);
                     if (dist_jk < dist_ij) {
-                        // remove the edge beteween i and neighbor j
+                        // remove the edge between i and neighbor j
                         delaunay[i].edges[j] = delaunay[i].edges[--delaunay[i].nedges];
                         remove_edge(delaunay, neighbor_j, i);
                         removed = true;

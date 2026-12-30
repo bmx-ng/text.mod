@@ -1,15 +1,19 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include	<limits.h>
 #include	<sfio/sfhdr.h>
+#include	<stdio.h>
+#include	<string.h>
 
 /*	Convert a floating point value to ASCII
 **
@@ -63,12 +67,12 @@ char *_sfcvt(void * dv, int n_digit, int *decpt, int *sign, int format)
 	if ((v = (int) dval) != 0) {	/* translate the integer part */
 	    dval -= (double) v;
 
-	    sfucvt(v, sp, n, ep, long, ulong);
+	    n = snprintf(Buf, sizeof(Buf), "%ld", v);
+	    memmove(Buf + SF_INTPART - n, Buf, n);
 
-	    n = buf - sp;
 	    if ((*decpt += (int) n) >= SF_IDIGITS)
 		return SF_INFINITE;
-	    buf = sp;
+	    buf = Buf + SF_INTPART - n;
 	    sp = Buf + SF_INTPART;
 	} else
 	    n = 0;

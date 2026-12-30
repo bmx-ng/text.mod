@@ -57,6 +57,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <util/api.h>
 
 #define RK_STATE_LEN 624
 
@@ -78,17 +79,17 @@ extern "C" {
 /*
  * Initialize the RNG state using the given seed.
  */
-extern void rk_seed(unsigned long seed, rk_state *state);
+PRIVATE void rk_seed(unsigned long seed, rk_state *state);
 
 /*
  * Returns a random unsigned long between 0 and RK_MAX inclusive
  */
-extern unsigned long rk_random(rk_state *state);
+PRIVATE unsigned long rk_random(rk_state *state);
 
 /*
  * Returns a random unsigned long between 0 and max inclusive.
  */
-extern unsigned long rk_interval(unsigned long max, rk_state *state);
+PRIVATE unsigned long rk_interval(unsigned long max, rk_state *state);
 
 #ifdef __cplusplus
 }

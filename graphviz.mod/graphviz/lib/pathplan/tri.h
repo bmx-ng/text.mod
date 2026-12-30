@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -46,17 +46,10 @@ enum {
 /// are the given points counter-clockwise, clockwise, or co-linear?
 int ccw(Ppoint_t p1, Ppoint_t p2, Ppoint_t p3);
 
-/// is pb between pa and pc?
-bool between(Ppoint_t pa, Ppoint_t pb, Ppoint_t pc);
-
-/// line to line intersection
-bool intersects(Ppoint_t pa, Ppoint_t pb, Ppoint_t pc, Ppoint_t pd);
-
 typedef Ppoint_t (*indexer_t)(void *base, size_t index);
 
 /// is (i, i + 2) a diagonal?
-bool isdiagonal(size_t i, size_t ip2, void *pointp, size_t pointn,
-                indexer_t indexer);
+bool isdiagonal(size_t i, void *pointp, size_t pointn, indexer_t indexer);
 
 #ifdef __cplusplus
 }

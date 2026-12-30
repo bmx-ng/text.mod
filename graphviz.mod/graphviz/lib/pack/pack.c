@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,7 +13,11 @@
  * K. Freivalds et al., GD0'01, LNCS 2265, pp. 378-391.
  */
 
+#include "config.h"
+
 #include <assert.h>
+#include <cgraph/cgraph.h>
+#include <common/geomprocs.h>
 #include <common/pointset.h>
 #include <common/render.h>
 #include <math.h>
@@ -59,7 +63,7 @@ typedef struct {
  * quadratic equation a×l² + b×l + c, where a, b and
  * c are defined below.
  */
-static int computeStep(size_t ng, boxf *bbs, unsigned int margin) {
+static int computeStep(size_t ng, const boxf *bbs, unsigned int margin) {
   double l1, l2;
   double a, b, c, d, r;
   double W, H; /* width and height of graph, with margin */
@@ -176,8 +180,7 @@ static void fillEdge(Agedge_t *e, pointf p, PointSet *ps, double dx, double dy,
   /* If doS is false or the edge has not splines, use line segment */
   if (!doS || !ED_spl(e)) {
     h = aghead(e);
-    hpt = coord(h);
-    MOVEPT(hpt);
+    hpt = add_pointf(coord(h), (pointf){.x = dx, .y = dy});
     CELL(hpt, ssize);
     fillLine(pt, hpt, ps);
     return;
@@ -194,24 +197,22 @@ static void fillEdge(Agedge_t *e, pointf p, PointSet *ps, double dx, double dy,
       hpt = bz.list[1];
       k = 2;
     }
-    MOVEPT(pt);
+    pt = add_pointf(pt, (pointf){.x = dx, .y = dy});
     CELL(pt, ssize);
-    MOVEPT(hpt);
+    hpt = add_pointf(hpt, (pointf){.x = dx, .y = dy});
     CELL(hpt, ssize);
     fillLine(pt, hpt, ps);
 
     for (; k < bz.size; k++) {
       pt = hpt;
-      hpt = bz.list[k];
-      MOVEPT(hpt);
+      hpt = add_pointf(bz.list[k], (pointf){.x = dx, .y = dy});
       CELL(hpt, ssize);
       fillLine(pt, hpt, ps);
     }
 
     if (bz.eflag) {
       pt = hpt;
-      hpt = bz.ep;
-      MOVEPT(hpt);
+      hpt = add_pointf(bz.ep, (pointf){.x = dx, .y = dy});
       CELL(hpt, ssize);
       fillLine(pt, hpt, ps);
     }
@@ -294,7 +295,7 @@ static int genPoly(Agraph_t *root, Agraph_t *g, ginfo *info, int ssize,
     int i;
 
     /* backup the alg data */
-    void **alg = gv_calloc(agnnodes(g), sizeof(void *));
+    void **alg = gv_calloc(agnnodes_z(g), sizeof(void *));
     for (i = 0, n = agfstnode(g); n; n = agnxtnode(g, n)) {
       alg[i++] = ND_alg(n);
       ND_alg(n) = 0;
@@ -415,7 +416,7 @@ static int genPoly(Agraph_t *root, Agraph_t *g, ginfo *info, int ssize,
  * If so, add cells to pointset, store point in place and return true.
  */
 static int fits(int x, int y, ginfo *info, PointSet *ps, pointf *place,
-                int step, boxf *bbs) {
+                int step, const boxf *bbs) {
   pointf *cells = info->cells;
   int n = info->nc;
   int i;
@@ -476,7 +477,7 @@ static void placeFixed(ginfo *info, PointSet *ps, pointf *place,
  * First graph (i == 0) is centered on the origin if possible.
  */
 static void placeGraph(size_t i, ginfo *info, PointSet *ps, pointf *place,
-                       int step, unsigned int margin, boxf *bbs) {
+                       int step, unsigned int margin, const boxf *bbs) {
   int x, y;
   int bnd;
   boxf bb = bbs[info->index];
@@ -578,8 +579,8 @@ static int acmpf(const void *X, const void *Y) {
 /// step to the next iteration of a matrix cell loop
 ///
 /// @param m Is the matrix in row-major order?
-/// @param c [inout] Column index
-/// @param r [inout] Row index
+/// @param c [in,out] Column index
+/// @param r [in,out] Row index
 /// @param nc Total column count
 /// @param nr Total row count
 static void INC(bool m, size_t *c, size_t *r, size_t nc, size_t nr) {
@@ -598,7 +599,7 @@ static void INC(bool m, size_t *c, size_t *r, size_t nc, size_t nr) {
   }
 }
 
-static pointf *arrayRects(size_t ng, boxf *gs, pack_info *pinfo) {
+static pointf *arrayRects(size_t ng, const boxf *gs, pack_info *pinfo) {
   size_t nr = 0, nc;
   size_t r, c;
   ainfo *info;
@@ -710,7 +711,7 @@ static pointf *arrayRects(size_t ng, boxf *gs, pack_info *pinfo) {
   return places;
 }
 
-static pointf *polyRects(size_t ng, boxf *gs, pack_info *pinfo) {
+static pointf *polyRects(size_t ng, const boxf *gs, pack_info *pinfo) {
   int stepSize;
   Dict_t *ps;
 
@@ -886,10 +887,7 @@ static pointf *polyGraphs(size_t ng, Agraph_t **gs, Agraph_t *root,
 }
 
 pointf *putGraphs(size_t ng, Agraph_t **gs, Agraph_t *root, pack_info *pinfo) {
-  int v;
-  Agraph_t *g;
   pointf *pts = NULL;
-  char *s;
 
   if (ng == 0)
     return NULL;
@@ -900,7 +898,7 @@ pointf *putGraphs(size_t ng, Agraph_t **gs, Agraph_t *root, pack_info *pinfo) {
   boxf *bbs = gv_calloc(ng, sizeof(boxf));
 
   for (size_t i = 0; i < ng; i++) {
-    g = gs[i];
+    Agraph_t *const g = gs[i];
     compute_bb(g);
     bbs[i] = GD_bb(g);
   }
@@ -909,8 +907,9 @@ pointf *putGraphs(size_t ng, Agraph_t **gs, Agraph_t *root, pack_info *pinfo) {
     if (pinfo->flags & PK_USER_VALS) {
       pinfo->vals = gv_calloc(ng, sizeof(packval_t));
       for (size_t i = 0; i < ng; i++) {
-        s = agget(gs[i], "sortv");
-        if (s && sscanf(s, "%d", &v) > 0 && v >= 0)
+        const char *const s = agget(gs[i], "sortv");
+        unsigned v;
+        if (s && sscanf(s, "%u", &v) > 0)
           pinfo->vals[i] = v;
       }
     }
@@ -1115,7 +1114,7 @@ int packSubgraphs(size_t ng, Agraph_t **gs, Agraph_t *root, pack_info *info) {
     for (size_t i = 0; i < ng; i++) {
       g = gs[i];
       for (j = 1; j <= GD_n_cluster(g); j++) {
-        EXPANDBB(bb, GD_bb(GD_clust(g)[j]));
+        EXPANDBB(&bb, GD_bb(GD_clust(g)[j]));
       }
     }
     GD_bb(root) = bb;

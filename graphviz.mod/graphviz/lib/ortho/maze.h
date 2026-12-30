@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -16,6 +16,7 @@
 #pragma once
 
 #include <ortho/sgraph.h>
+#include <stddef.h>
 
 enum {M_RIGHT=0, M_TOP, M_LEFT, M_BOTTOM};
 
@@ -50,7 +51,7 @@ typedef struct cell {
                             5. │ top — bottom
                             6. ─ left — right
                     */
-  int nsides;
+  size_t nsides;
   snode** sides; ///< @brief up to four sides: @ref M_RIGHT, @ref M_TOP, @ref M_LEFT, @ref M_BOTTOM
   boxf  bb;
 } cell;
@@ -63,7 +64,8 @@ typedef struct cell {
  */
 
 typedef struct {
-  int ncells, ngcells;
+  size_t ncells;
+  size_t ngcells;
   cell* cells;     ///< @brief cells not corresponding to graph nodes
   cell* gcells;    ///< @brief cells corresponding to graph nodes
   sgraph* sg;      ///< @brief search graph
@@ -71,8 +73,8 @@ typedef struct {
   Dt_t* vchans;    ///< @brief set of vertical @ref channel "channels", created by @ref extractVChans
 } maze;
 
-extern maze* mkMaze(graph_t*);
-extern void freeMaze (maze*);
+maze *mkMaze(graph_t *);
+void freeMaze(maze *);
 void updateWts (sgraph* g, cell* cp, sedge* ep);
 #ifdef DEBUG
 extern int odb_flags;

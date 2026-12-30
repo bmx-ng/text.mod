@@ -2,11 +2,11 @@
 /// @brief @ref fdp_parms
 /// @ingroup common_render
 /*************************************************************************
- * Copyright (c) 2011 AT&T Intellectual Property 
+ * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,20 +14,25 @@
 #include "config.h"
 
 #define EXTERN
-#include <common/types.h>
 #include <common/globals.h>
+#include <common/types.h>
 #include <fdpgen/fdp.h>
+#include <math.h>
+#include <util/list.h>
 
-/* Default layout values, possibly set via command line; -1 indicates unset */
+show_boxes_t Show_boxes = {.dtor = LIST_DTOR_FREE};
+
+/// Default layout values, possibly set via command line; -1 indicates unset
 static fdpParms_t fdpParms = {
-    1,                          /* useGrid */
-    1,                          /* useNew */
-    -1,                         /* numIters */
-    50,                         /* unscaled */
-    0.0,                        /* C */
-    1.0,                        /* Tfact */
-    -1.0,                       /* K - set in initParams; used in init_edge */
-    -1.0,                       /* T0 */
+    1,        ///< useGrid
+    1,        ///< useNew
+    -1,       ///< numIters
+    50,       ///< unscaled
+    0.0,      ///< C
+    1.0,      ///< Tfact
+    -1.0,     ///< K - set in initParams; used in init_edge
+    -1.0,     ///< T0
+    HUGE_VAL, ///< Mlimit
 };
 
-struct fdpParms_s* fdp_parms = &fdpParms;
+struct fdpParms_s *fdp_parms = &fdpParms;

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -16,11 +16,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <gvc/gvplugin_render.h>
-#include <cgraph/gv_math.h>
 #include <common/utils.h>
 #include <gvc/gvplugin_textlayout.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
+#include <util/xml.h>
 
 #include <pango/pangocairo.h>
 #include "gvgetfontlist.h"
@@ -54,7 +55,7 @@ static char* pango_psfontResolve (PostscriptAlias* pa)
 #define ENABLE_PANGO_MARKUP
 
 // wrapper to handle difference in calling conventions between `agxbput` and
-// `xml_escape`’s `cb`
+// `gv_xml_escape`’s `cb`
 static int agxbput_int(void *buffer, const char *s) {
   size_t len = agxbput(buffer, s);
   assert(len <= INT_MAX);
@@ -77,6 +78,7 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
     GError *error = NULL;
     int flags;
 #endif
+    bool text_needs_free = false;
     char *text;
 
     if (!context) {
@@ -98,7 +100,7 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
         !is_exactly_equal(fontsize, span->font->size)) {
 
 	/* check if the conversion to Pango units below will overflow */
-	if (INT_MAX / PANGO_SCALE < span->font->size) {
+	if ((double)INT_MAX / PANGO_SCALE < span->font->size) {
 	    return false;
 	}
 
@@ -120,7 +122,7 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
 	    fnt = fontname;
 
 	desc = pango_font_description_from_string(fnt);
-        /* all text layout is done at a scale of FONT_DPI (nominaly 96.) */
+        // all text layout is done at a scale of FONT_DPI (nominally 96.)
         pango_font_description_set_size (desc, (int)(fontsize * PANGO_SCALE));
 
         if (fontpath && (font = pango_font_map_load_font(fontmap, context, desc))) {  /* -v support */
@@ -134,7 +136,20 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
 #ifdef HAVE_PANGO_FC_FONT_LOCK_FACE
 	    if (strcmp(fontclass, "PangoCairoFcFont") == 0) {
 	        PangoFcFont *fcfont = PANGO_FC_FONT(font);
+// `pango_fc_font_lock_face` arrived in Pango 1.4 and then was deprecated in
+// 1.44. Its replacement is `pango_font_get_hb_font`. However this replacement
+// does not seem to provide access to the underlying FreeType font information
+// we want. Since this code path is only enabled when `pango_fc_font_lock_face`
+// is available, suppress deprecation warnings and we will have to deal with the
+// loss of this informational output altogether when Pango finally removes it.
+#if __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 	        FT_Face face = pango_fc_font_lock_face(fcfont);
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 	        if (face) {
 		    agxbprint(&buf, "\"%s, %s\" ", face->family_name, face->style_name);
 
@@ -149,7 +164,14 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
 		    else
 			agxbput(&buf, "*no stream available*");
 		}
+#if __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 	        pango_fc_font_unlock_face(fcfont);
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 	    }
 	    else
 #endif
@@ -167,7 +189,7 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
     }
 
 #ifdef ENABLE_PANGO_MARKUP
-    if ((span->font) && (flags = span->font->flags)) {
+    if (span->font && (flags = span->font->flags)) {
 	agxbuf xb = {0};
 
 	agxbput(&xb,"<span");
@@ -188,7 +210,7 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
 	    agxbput(&xb,"<sub>");
 
 	const xml_flags_t xml_flags = {.raw = 1, .dash = 1, .nbsp = 1};
-	xml_escape(span->str, xml_flags, agxbput_int, &xb);
+	gv_xml_escape(span->str, xml_flags, agxbput_int, &xb);
 
 	if (flags & HTML_SUB)
 	    agxbput(&xb,"</sub>");
@@ -200,6 +222,8 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
 	    fprintf (stderr, "Error - pango_parse_markup: %s\n", error->message);
 	    text = span->str;
 	    attrs = NULL;
+	} else {
+	    text_needs_free = true;
 	}
 	agxbfree (&xb);
     }
@@ -239,7 +263,11 @@ static bool pango_textlayout(textspan_t * span, char **fontpath)
     /* The distance below midline for y centering of text strings */
     span->yoffset_centerline = 0.05 * span->font->size;
 
-    return logical_rect.width != 0 || strcmp(text, "") == 0;
+    const bool rc = logical_rect.width != 0 || strcmp(text, "") == 0;
+    if (text_needs_free) {
+	g_free(text);
+    }
+    return rc;
 }
 
 static gvtextlayout_engine_t pango_textlayout_engine = {

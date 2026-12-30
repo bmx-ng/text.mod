@@ -838,6 +838,7 @@ char *yytext;
 #include <gml2gv.h>
 #include <gmlparse.h>
 #include <util/alloc.h>
+#include <util/agxbuf.h>
 #include "config.h"
 
 #define GRAPH_EOF_TOKEN     '@'     /* lex class must be defined below */
@@ -861,38 +862,25 @@ void initgmlscan(FILE *ifile)
                 YY_FATAL_ERROR( "input in flex scanner failed" )
 #endif
 
-/* buffer for arbitrary length strings (longer than BUFSIZ) */
-static char *Sbuf;
+/// buffer for arbitrary length strings
+static agxbuf Sbuf;
 
 static void beginstr(void) {
-  assert(Sbuf == NULL && "leaking memory");
-  Sbuf = gv_strdup("");
+  assert(agxblen(&Sbuf) == 0 && "leaking memory");
 }
 
 static void addstr(const char *src) {
-  assert(Sbuf != NULL && "missing beginstr()");
-
-  // enlarge the buffer to make room for the suffix
-  {
-    size_t old_size = strlen(Sbuf) + 1;
-    size_t new_size = old_size + strlen(src);
-    Sbuf = gv_realloc(Sbuf, old_size, new_size);
-  }
-
-  strcat(Sbuf, src);
+  agxbput(&Sbuf, src);
 }
 
 static void endstr(void) {
-  assert(Sbuf != NULL && "missing beginstr()");
-
   // take ownership of the Sbuf backing memory
-  gmllval.str = Sbuf;
-  Sbuf = NULL;
+  gmllval.str = agxbdisown(&Sbuf);
 }
 
-#line 894 "gmlscan.c"
+#line 882 "gmlscan.c"
 
-#line 896 "gmlscan.c"
+#line 884 "gmlscan.c"
 
 #define INITIAL 0
 #define qstring 1
@@ -1113,9 +1101,9 @@ YY_DECL
 		}
 
 	{
-#line 80 "../../cmd/tools/gmlscan.l"
+#line 68 "../../cmd/tools/gmlscan.l"
 
-#line 1119 "gmlscan.c"
+#line 1107 "gmlscan.c"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -1175,202 +1163,202 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 81 "../../cmd/tools/gmlscan.l"
+#line 69 "../../cmd/tools/gmlscan.l"
 return(EOF);
 	YY_BREAK
 case 2:
 /* rule 2 can match eol */
 YY_RULE_SETUP
-#line 82 "../../cmd/tools/gmlscan.l"
+#line 70 "../../cmd/tools/gmlscan.l"
 line_num++;
 	YY_BREAK
 case 3:
 YY_RULE_SETUP
-#line 83 "../../cmd/tools/gmlscan.l"
+#line 71 "../../cmd/tools/gmlscan.l"
 /* ignore # line */
 	YY_BREAK
 case 4:
 YY_RULE_SETUP
-#line 84 "../../cmd/tools/gmlscan.l"
+#line 72 "../../cmd/tools/gmlscan.l"
 /* ignore whitespace */
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 86 "../../cmd/tools/gmlscan.l"
+#line 74 "../../cmd/tools/gmlscan.l"
 return (GRAPH);
 	YY_BREAK
 case 6:
 YY_RULE_SETUP
-#line 87 "../../cmd/tools/gmlscan.l"
+#line 75 "../../cmd/tools/gmlscan.l"
 return (NODE);
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 88 "../../cmd/tools/gmlscan.l"
+#line 76 "../../cmd/tools/gmlscan.l"
 return (EDGE);
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 89 "../../cmd/tools/gmlscan.l"
+#line 77 "../../cmd/tools/gmlscan.l"
 return (DIRECTED);
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 90 "../../cmd/tools/gmlscan.l"
+#line 78 "../../cmd/tools/gmlscan.l"
 return (ID);
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 91 "../../cmd/tools/gmlscan.l"
+#line 79 "../../cmd/tools/gmlscan.l"
 return (SOURCE);
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 92 "../../cmd/tools/gmlscan.l"
+#line 80 "../../cmd/tools/gmlscan.l"
 return (TARGET);
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 93 "../../cmd/tools/gmlscan.l"
+#line 81 "../../cmd/tools/gmlscan.l"
 return (XVAL);
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 94 "../../cmd/tools/gmlscan.l"
+#line 82 "../../cmd/tools/gmlscan.l"
 return (YVAL);
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 95 "../../cmd/tools/gmlscan.l"
+#line 83 "../../cmd/tools/gmlscan.l"
 return (WVAL);
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 96 "../../cmd/tools/gmlscan.l"
+#line 84 "../../cmd/tools/gmlscan.l"
 return (HVAL);
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 97 "../../cmd/tools/gmlscan.l"
+#line 85 "../../cmd/tools/gmlscan.l"
 return (LABEL);
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 98 "../../cmd/tools/gmlscan.l"
+#line 86 "../../cmd/tools/gmlscan.l"
 return (GRAPHICS);;
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 99 "../../cmd/tools/gmlscan.l"
+#line 87 "../../cmd/tools/gmlscan.l"
 return (LABELGRAPHICS);
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 100 "../../cmd/tools/gmlscan.l"
+#line 88 "../../cmd/tools/gmlscan.l"
 return (TYPE);
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 101 "../../cmd/tools/gmlscan.l"
+#line 89 "../../cmd/tools/gmlscan.l"
 return (FILL);
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 102 "../../cmd/tools/gmlscan.l"
+#line 90 "../../cmd/tools/gmlscan.l"
 return (OUTLINE);
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 103 "../../cmd/tools/gmlscan.l"
+#line 91 "../../cmd/tools/gmlscan.l"
 return (OUTLINESTYLE);
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 104 "../../cmd/tools/gmlscan.l"
+#line 92 "../../cmd/tools/gmlscan.l"
 return (OUTLINEWIDTH);
 	YY_BREAK
 case 24:
 YY_RULE_SETUP
-#line 105 "../../cmd/tools/gmlscan.l"
+#line 93 "../../cmd/tools/gmlscan.l"
 return (WIDTH);
 	YY_BREAK
 case 25:
 YY_RULE_SETUP
-#line 106 "../../cmd/tools/gmlscan.l"
+#line 94 "../../cmd/tools/gmlscan.l"
 return (STYLE);
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 107 "../../cmd/tools/gmlscan.l"
+#line 95 "../../cmd/tools/gmlscan.l"
 return (LINE);
 	YY_BREAK
 case 27:
 YY_RULE_SETUP
-#line 108 "../../cmd/tools/gmlscan.l"
+#line 96 "../../cmd/tools/gmlscan.l"
 return (POINT);
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 109 "../../cmd/tools/gmlscan.l"
+#line 97 "../../cmd/tools/gmlscan.l"
 return (TEXT);
 	YY_BREAK
 case 29:
 YY_RULE_SETUP
-#line 110 "../../cmd/tools/gmlscan.l"
+#line 98 "../../cmd/tools/gmlscan.l"
 return (FONTSIZE);
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 111 "../../cmd/tools/gmlscan.l"
+#line 99 "../../cmd/tools/gmlscan.l"
 return (FONTNAME);
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
-#line 112 "../../cmd/tools/gmlscan.l"
+#line 100 "../../cmd/tools/gmlscan.l"
 return (COLOR);
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 113 "../../cmd/tools/gmlscan.l"
+#line 101 "../../cmd/tools/gmlscan.l"
 { gmllval.str = gv_strdup(yytext); return (INTEGER); }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 114 "../../cmd/tools/gmlscan.l"
+#line 102 "../../cmd/tools/gmlscan.l"
 { gmllval.str = gv_strdup(yytext); return (REAL); }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 115 "../../cmd/tools/gmlscan.l"
+#line 103 "../../cmd/tools/gmlscan.l"
 { gmllval.str = gv_strdup(yytext); return (NAME); }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 116 "../../cmd/tools/gmlscan.l"
+#line 104 "../../cmd/tools/gmlscan.l"
 BEGIN(qstring); beginstr();
 	YY_BREAK
 case 36:
 YY_RULE_SETUP
-#line 118 "../../cmd/tools/gmlscan.l"
+#line 106 "../../cmd/tools/gmlscan.l"
 BEGIN(INITIAL); endstr(); return (STRING);
 	YY_BREAK
 case 37:
 /* rule 37 can match eol */
 YY_RULE_SETUP
-#line 119 "../../cmd/tools/gmlscan.l"
+#line 107 "../../cmd/tools/gmlscan.l"
 addstr(yytext);
 	YY_BREAK
 case 38:
 YY_RULE_SETUP
-#line 121 "../../cmd/tools/gmlscan.l"
+#line 109 "../../cmd/tools/gmlscan.l"
 return (yytext[0]);
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
-#line 123 "../../cmd/tools/gmlscan.l"
+#line 111 "../../cmd/tools/gmlscan.l"
 ECHO;
 	YY_BREAK
-#line 1374 "gmlscan.c"
+#line 1362 "gmlscan.c"
 case YY_STATE_EOF(INITIAL):
 case YY_STATE_EOF(qstring):
 	yyterminate();
@@ -2379,7 +2367,7 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 123 "../../cmd/tools/gmlscan.l"
+#line 111 "../../cmd/tools/gmlscan.l"
 
 
 void gmlerror(const char *str)

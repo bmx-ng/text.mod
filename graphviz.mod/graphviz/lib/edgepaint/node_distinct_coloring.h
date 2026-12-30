@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2014 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -11,6 +11,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 enum { COLOR_RGB, COLOR_GRAY, COLOR_LAB };
 enum { ERROR_BAD_COLOR_SCHEME = -9 };
@@ -39,4 +40,4 @@ enum { ERROR_BAD_COLOR_SCHEME = -9 };
 ///   RGB (between 0 to 1)
 int node_distinct_coloring(const char *color_scheme, int *lightness,
                            bool weightedQ, SparseMatrix A, double accuracy,
-                           int seed, int *cdim, double **colors);
+                           int seed, size_t *cdim, double **colors);

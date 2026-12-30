@@ -50,7 +50,8 @@ libtcldot_la_LIBADD = $(GDTCLFT_LIBS) \
 	$(top_builddir)/lib/gvc/libgvc.la \
 	$(top_builddir)/lib/pathplan/libpathplan_C.la \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
-	$(top_builddir)/lib/cdt/libcdt.la
+	$(top_builddir)/lib/cdt/libcdt.la \
+	$(top_builddir)/lib/util/libutil_C.la
 
 # GDTCLFT requires gd libs to be builtin
 if WITH_LIBGD
@@ -80,7 +81,6 @@ libtcldot_builtin_la_LIBADD = $(GDTCLFT_LIBS) \
 	$(top_builddir)/lib/pathplan/libpathplan_C.la \
 	$(top_builddir)/lib/cgraph/libcgraph_C.la \
 	$(top_builddir)/lib/cdt/libcdt_C.la \
-	$(top_builddir)/lib/util/libutil_C.la \
 	$(GTS_LIBS)
 
 if WITH_PANGOCAIRO
@@ -99,7 +99,7 @@ BUILT_SOURCES = pkgIndex.tcl
 all-local: pkgIndex.tcl
 
 pkgIndex.tcl:
-	python3 $(top_srcdir)/tclpkg/mkpkgindex.py \
+	$(PYTHON3) $(top_srcdir)/tclpkg/mkpkgindex.py \
 	  --file libtcldot$(SHARED_LIBRARY_SUFFIX) \
 	  --name Tcldot \
 	  --version $(VERSION)

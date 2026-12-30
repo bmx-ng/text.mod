@@ -1,58 +1,48 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
+
+#include <assert.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <util/alloc.h>
 #include <util/agxbuf.h>
+#include <util/gv_ftell.h>
 
 #include <gvc/gvplugin_loadimage.h>
 #include <gvc/gvio.h>
 
-#ifdef HAVE_PANGOCAIRO
 #include <cairo.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <gdk/gdk.h>
 
-#ifdef _MSC_VER //*dependencies
-    #pragma comment( lib, "gvc.lib" )
-    #pragma comment( lib, "glib-2.0.lib" )
-    #pragma comment( lib, "cairo.lib" )
-    #pragma comment( lib, "gobject-2.0.lib" )
-    #pragma comment( lib, "graph.lib" )
-    #pragma comment( lib, "gdk-pixbuf.lib" )
-#endif
-
-typedef enum {
+enum {
     FORMAT_BMP_CAIRO,
     FORMAT_JPEG_CAIRO,
     FORMAT_PNG_CAIRO,
     FORMAT_ICO_CAIRO,
-} format_type;
+};
 
 static void gdk_set_mimedata_from_file (cairo_surface_t *image, const char *mime_type, const char *file)
 {
-    FILE *fp;
     unsigned char *data = NULL;
-    long len;
-    const char *id_prefix = "gvloadimage_gdk-";
 
-    fp = fopen (file, "rb");
+    FILE *const fp = fopen(file, "rb");
     if (fp == NULL)
         return;
-    fseek (fp, 0, SEEK_END);
-    len = ftell(fp);
-    rewind(fp);
-    if (len > 0)
-        data = malloc ((size_t)len);
+    const int64_t len = fseek(fp, 0, SEEK_END) < 0 ? -1 : gv_ftell(fp);
+    if (fseek(fp, 0, SEEK_SET) == 0 && len > 0)
+        data = malloc((size_t)len);
     if (data) {
         if (fread(data, (size_t)len, 1, fp) != 1) {
             free (data);
@@ -62,13 +52,21 @@ static void gdk_set_mimedata_from_file (cairo_surface_t *image, const char *mime
     fclose(fp);
 
     if (data) {
-        cairo_surface_set_mime_data (image, mime_type, data, (unsigned long)len, free, data);
+        if (cairo_surface_set_mime_data(image, mime_type, data,
+                                        (unsigned long)len, free, data) !=
+            CAIRO_STATUS_SUCCESS) {
+            free(data);
+            return;
+        }
         agxbuf id = {0};
-        agxbprint(&id, "%s%s", id_prefix, file);
-        char *unique_id = agxbdisown(&id);
-        cairo_surface_set_mime_data(image, CAIRO_MIME_TYPE_UNIQUE_ID,
-                                    (unsigned char*)unique_id,
-                                    strlen(unique_id), free, unique_id);
+        agxbprint(&id, "gvloadimage_gdk-%s", file);
+        char *const unique_id = agxbdisown(&id);
+        if (cairo_surface_set_mime_data(image, CAIRO_MIME_TYPE_UNIQUE_ID,
+                                        (unsigned char *)unique_id,
+                                        strlen(unique_id), free, unique_id) !=
+            CAIRO_STATUS_SUCCESS) {
+            free(unique_id);
+        }
     }
 }
 
@@ -86,9 +84,22 @@ static void gdk_set_mimedata(cairo_surface_t *image, usershape_t *us)
     }
 }
 
+/// resources allocated for loaded images
+typedef struct {
+  cairo_surface_t *surface;
+  GdkPixbuf *origin;
+} data_t;
+
 static void gdk_freeimage(usershape_t *us)
 {
-    cairo_surface_destroy(us->data);
+    assert(us->data != NULL);
+    data_t *const data = us->data;
+    const bool is_last = cairo_surface_get_reference_count(data->surface) == 1;
+    cairo_surface_destroy(data->surface);
+    if (is_last) {
+        free(data->origin);
+        free(data);
+    }
 }
 
 static cairo_surface_t* gdk_loadimage(GVJ_t * job, usershape_t *us)
@@ -96,7 +107,6 @@ static cairo_surface_t* gdk_loadimage(GVJ_t * job, usershape_t *us)
     cairo_t *cr = job->context; /* target context */
     GdkPixbuf *image = NULL;
     cairo_surface_t *cairo_image = NULL;
-    cairo_pattern_t *pattern;
 
     assert(job);
     assert(us);
@@ -104,7 +114,9 @@ static cairo_surface_t* gdk_loadimage(GVJ_t * job, usershape_t *us)
 
     if (us->data) {
         if (us->datafree == gdk_freeimage) {
-	    cairo_image = cairo_surface_reference(us->data); /* use cached data */
+	    // use cached data
+	    data_t *const data = us->data;
+	    cairo_image = cairo_surface_reference(data->surface);
 	} else {
 	    us->datafree(us);        /* free incompatible cache data */
 	    us->datafree = NULL;
@@ -129,13 +141,16 @@ static cairo_surface_t* gdk_loadimage(GVJ_t * job, usershape_t *us)
         if (image) {
             cairo_save (cr);
             gdk_cairo_set_source_pixbuf (cr, image, 0, 0);
-            pattern = cairo_get_source (cr);
+            cairo_pattern_t *const pattern = cairo_get_source(cr);
             assert(cairo_pattern_get_type (pattern) == CAIRO_PATTERN_TYPE_SURFACE);
             cairo_pattern_get_surface (pattern, &cairo_image);
             cairo_image = cairo_surface_reference (cairo_image);
             cairo_restore (cr);
             gdk_set_mimedata (cairo_image, us);
-            us->data = cairo_surface_reference(cairo_image);
+            data_t *const data = gv_alloc(sizeof(data_t));
+            *data = (data_t){.surface = cairo_surface_reference(cairo_image),
+                             .origin = image};
+            us->data = data;
             us->datafree = gdk_freeimage;
         }
         gvusershape_file_release(us);
@@ -148,13 +163,11 @@ static void gdk_loadimage_cairo(GVJ_t * job, usershape_t *us, boxf b, bool fille
     (void)filled;
 
     cairo_t *cr = job->context; /* target context */
-    cairo_surface_t *image;
-
-    image = gdk_loadimage(job, us);
+    cairo_surface_t *const image = gdk_loadimage(job, us);
     if (image) {
         cairo_save(cr);
 	cairo_translate(cr, b.LL.x, -b.UR.y);
-	cairo_scale(cr, (b.UR.x - b.LL.x)/(us->w), (b.UR.y - b.LL.y)/(us->h)); 
+	cairo_scale(cr, (b.UR.x - b.LL.x) / us->w, (b.UR.y - b.LL.y) / us->h);
         cairo_set_source_surface (cr, image, 0, 0);
         cairo_paint (cr);
         cairo_restore(cr);
@@ -166,16 +179,12 @@ static gvloadimage_engine_t engine_gdk = {
     gdk_loadimage_cairo
 };
 
-#endif
-
 gvplugin_installed_t gvloadimage_gdk_types[] = {
-#ifdef HAVE_PANGOCAIRO
     {FORMAT_BMP_CAIRO,  "bmp:cairo", 1, &engine_gdk, NULL},
     {FORMAT_JPEG_CAIRO, "jpe:cairo", 2, &engine_gdk, NULL},
     {FORMAT_JPEG_CAIRO, "jpg:cairo", 2, &engine_gdk, NULL},
     {FORMAT_JPEG_CAIRO, "jpeg:cairo", 2, &engine_gdk, NULL},
     {FORMAT_PNG_CAIRO,  "png:cairo", -1, &engine_gdk, NULL},
     {FORMAT_ICO_CAIRO,  "ico:cairo", 1, &engine_gdk, NULL},
-#endif
     {0, NULL, 0, NULL, NULL}
 };

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -21,10 +21,10 @@
 #include <neatogen/overlap.h>
 #include <sfdpgen/stress_model.h>
 #include <cgraph/cgraph.h>
-#include <cgraph/gv_ctype.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
 #include <util/strcasecmp.h>
 
 static void sfdp_init_edge(edge_t * e)
@@ -64,7 +64,7 @@ static void sfdp_init_graph(Agraph_t * g)
 static double *getPos(Agraph_t * g)
 {
     Agnode_t *n;
-    double *pos = gv_calloc(Ndim * agnnodes(g), sizeof(double));
+    double *pos = gv_calloc(Ndim * agnnodes_z(g), sizeof(double));
     int ix, i;
 
     if (agfindnodeattr(g, "pos") == NULL)
@@ -82,7 +82,7 @@ static double *getPos(Agraph_t * g)
     return pos;
 }
 
-static void sfdpLayout(graph_t * g, spring_electrical_control ctrl,
+static void sfdpLayout(graph_t * g, spring_electrical_control *ctrl,
                        pointf pad) {
     double *sizes;
     double *pos;
@@ -126,7 +126,7 @@ late_smooth (graph_t* g, Agsym_t* sym, int dflt)
     if (!sym) return dflt;
     s = agxget (g, sym);
     if (gv_isdigit(*s)) {
-#if (defined(HAVE_GTS) || defined(HAVE_TRIANGLE))
+#if defined(HAVE_GTS)
 	if ((v = atoi (s)) <= SMOOTHING_RNG)
 #else
 	if ((v = atoi (s)) <= SMOOTHING_SPRING)
@@ -144,13 +144,13 @@ late_smooth (graph_t* g, Agsym_t* sym, int dflt)
 	    rv = SMOOTHING_NONE;
 	else if (!strcasecmp(s, "power_dist"))
 	    rv = SMOOTHING_STRESS_MAJORIZATION_POWER_DIST;
-#if (defined(HAVE_GTS) || defined(HAVE_TRIANGLE))
+#if defined(HAVE_GTS)
 	else if (!strcasecmp(s, "rng"))
 	    rv = SMOOTHING_RNG;
 #endif
 	else if (!strcasecmp(s, "spring"))
 	    rv = SMOOTHING_SPRING;
-#if (defined(HAVE_GTS) || defined(HAVE_TRIANGLE))
+#if defined(HAVE_GTS)
 	else if (!strcasecmp(s, "triangle"))
 	    rv = SMOOTHING_TRIANGLE;
 #endif
@@ -197,9 +197,7 @@ late_quadtree_scheme (graph_t* g, Agsym_t* sym, int dflt)
 /* tuneControl:
  * Use user values to reset control
  */
-static void
-tuneControl (graph_t* g, spring_electrical_control ctrl)
-{
+static void tuneControl(graph_t *g, spring_electrical_control *ctrl) {
     long seed;
     int init;
 
@@ -227,10 +225,9 @@ tuneControl (graph_t* g, spring_electrical_control ctrl)
 
 void sfdp_layout(graph_t * g)
 {
-    int doAdjust;
     adjust_data am;
     sfdp_init_graph(g);
-    doAdjust = (Ndim == 2);
+    int doAdjust = Ndim == 2;
 
     if (agnnodes(g)) {
 	Agraph_t **ccs;
@@ -239,8 +236,8 @@ void sfdp_layout(graph_t * g)
 	pointf pad;
 	spring_electrical_control ctrl = spring_electrical_control_new();
 
-	tuneControl (g, ctrl);
-#if (defined(HAVE_GTS) || defined(HAVE_TRIANGLE))
+	tuneControl(g, &ctrl);
+#if defined(HAVE_GTS)
 	graphAdjustMode(g, &am, "prism0");
 #else
 	graphAdjustMode(g, &am, 0);
@@ -249,10 +246,10 @@ void sfdp_layout(graph_t * g)
 	pad.x = PS2INCH(DFLT_MARGIN);
 	pad.y = PS2INCH(DFLT_MARGIN);
 
-	if ((am.mode == AM_PRISM) && doAdjust) {
+	if (am.mode == AM_PRISM && doAdjust) {
 	    doAdjust = 0;  /* overlap removal done in sfdp */
-	    ctrl->overlap = am.value;
-    	    ctrl->initial_scaling = am.scaling;
+	    ctrl.overlap = am.value;
+    	    ctrl.initial_scaling = am.scaling;
 	    sep = sepFactor(g);
 	    if (sep.doAdd) {
 		pad.x = PS2INCH(sep.x);
@@ -261,7 +258,7 @@ void sfdp_layout(graph_t * g)
 	}
 	else {
    		/* Turn off overlap removal in sfdp if prism not used */
-	    ctrl->overlap = -1;
+	    ctrl.overlap = -1;
 	}
 
 	if (Verbose)
@@ -270,7 +267,7 @@ void sfdp_layout(graph_t * g)
 	size_t ncc;
 	ccs = ccomps(g, &ncc, 0);
 	if (ncc == 1) {
-	    sfdpLayout(g, ctrl, pad);
+	    sfdpLayout(g, &ctrl, pad);
 	    if (doAdjust) removeOverlapWith(g, &am);
 	    spline_edges(g);
 	} else {
@@ -281,7 +278,7 @@ void sfdp_layout(graph_t * g)
 	    for (size_t i = 0; i < ncc; i++) {
 		sg = ccs[i];
 		(void)graphviz_node_induce(sg, NULL);
-		sfdpLayout(sg, ctrl, pad);
+		sfdpLayout(sg, &ctrl, pad);
 		if (doAdjust) removeOverlapWith(sg, &am);
 		setEdgeType(sg, EDGETYPE_LINE);
 		spline_edges(sg);
@@ -292,7 +289,6 @@ void sfdp_layout(graph_t * g)
 	    agdelete(g, ccs[i]);
 	}
 	free(ccs);
-	spring_electrical_control_delete(ctrl);
     }
 
     dotneato_postprocess(g);

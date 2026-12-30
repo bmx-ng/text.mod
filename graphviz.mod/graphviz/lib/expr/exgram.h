@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -22,19 +22,17 @@ extern "C" {
 #if !defined(_EXGRAM_H) && ( defined(MINTOKEN) || defined(YYTOKENTYPE) )
 #define _EXGRAM_H
 
-#include <cgraph/gv_ctype.h>
 #include <expr/exlib.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <util/agxbuf.h>
+#include <util/arena.h>
+#include <util/gv_ctype.h>
 
 #define ex_lex()		extoken_fn(expr.program)
 
-#define ALLOCATE(p,x)	exalloc(p,sizeof(x))
-
 static int		a2t[] = { 0, FLOATING, INTEGER, STRING };
-static Switch_t		swstate;
 
 Exstate_t		expr;
 
@@ -53,8 +51,7 @@ Exnode_t *exnewnode(Expr_t *p, long op, bool binary, long type, Exnode_t *left,
                     Exnode_t *right) {
 	Exnode_t*	x;
 
-	x = ALLOCATE(p, Exnode_t);
-	*x = (Exnode_t){0};
+	x = ARENA_NEW(&p->vm, Exnode_t);
 	x->op = op;
 	x->type = type;
 	x->binary = binary;
@@ -121,7 +118,7 @@ exfreenode(Expr_t* p, Exnode_t* x)
 		while ((r = rn))
 		{
 			rn = r->next;
-			vmfree(p->vm, r);
+			gv_arena_free(&p->vm, r, sizeof(*r));
 		}
 		if (x->data.variable.index)
 			exfreenode(p, x->data.variable.index);
@@ -160,8 +157,14 @@ exfreenode(Expr_t* p, Exnode_t* x)
 			if (pr->arg)
 				exfreenode(p, pr->arg);
 			pn = pr->next;
-			vmfree(p->vm, pr);
+			gv_arena_free(&p->vm, pr, sizeof(*pr));
 		}
+		break;
+	case PROCEDURE:
+		if (x->data.procedure.args)
+			exfreenode(p, x->data.procedure.args);
+		if (x->data.procedure.body)
+			exfreenode(p, x->data.procedure.body);
 		break;
 	default:
 		if (x->data.operand.left)
@@ -170,7 +173,7 @@ exfreenode(Expr_t* p, Exnode_t* x)
 			exfreenode(p, x->data.operand.right);
 		break;
 	}
-	vmfree(p->vm, x);
+	gv_arena_free(&p->vm, x, sizeof(*x));
 }
 
 /* extract:
@@ -282,6 +285,37 @@ static Exnode_t *exnewsubstr(Expr_t * p, Exnode_t * args) {
 	return ss;
 }
 
+/*
+ * cast x to type
+ */
+
+static char*	typename[] =
+{
+	"external", "integer", "unsigned", "char", "float", "string"
+};
+
+static int	typecast[6][6] =
+{
+	{X2X,	X2I,	X2I,	X2I,	X2F,	X2S},
+	{I2X,	0,	0,	0,	I2F,	I2S},
+	{I2X,	0,	0,	0,	I2F,	I2S},
+	{I2X,	0,	0,	0,	I2F,	I2S},
+	{F2X,	F2I,	F2I,	F2I,	0,	F2S},
+	{S2X,	S2I,	S2I,	S2I,	S2F,	0},
+};
+
+#define TYPEINDEX(t)	(((t)>=INTEGER&&(t)<=STRING)?((t)-INTEGER+1):0)
+#define TYPENAME(t)	typename[TYPEINDEX(t)]
+#define TYPECAST(f,t)	typecast[TYPEINDEX(f)][TYPEINDEX(t)]
+
+#define EXTERNAL(t)	((t)>=F2X)
+
+char *extypename(Expr_t *p, long type) {
+	if (BUILTIN(type))
+	    return TYPENAME(type);
+	return p->disc->typename(type);
+}
+
 /* exstringOf:
  * Cast x to type STRING
  * Assume x->type != STRING
@@ -303,15 +337,9 @@ static Exnode_t *exstringOf(Expr_t * p, Exnode_t * x) {
 			    extypename(p, type));
 		}
 		cvt = XPRINT;
-	    } else
-		switch (type) {
-		case FLOATING:
-		    cvt = F2S;
-		    break;
-		case INTEGER:
-		    cvt = I2S;
-		    break;
-		}
+	    } else if (TYPEINDEX(type) != 0) {
+		cvt = TYPECAST(type, STRING);
+	    }
 	    x = exnewnode(p, cvt, false, STRING, x, 0);
 	} else if (!BUILTIN(type)) {
 	    if (p->disc->stringof(p, x, 0) < 0)
@@ -321,11 +349,11 @@ static Exnode_t *exstringOf(Expr_t * p, Exnode_t * x) {
 	    switch (type) {
 	    case FLOATING:
 		x->data.constant.value.string =
-		  exprintf(p->vm, "%g", x->data.constant.value.floating);
+		  exprintf(&p->vm, "%g", x->data.constant.value.floating);
 		break;
 	    case INTEGER:
 		x->data.constant.value.string =
-		  exprintf(p->vm, "%lld", x->data.constant.value.integer);
+		  exprintf(&p->vm, "%lld", x->data.constant.value.integer);
 		break;
 	    default:
 		exerror("internal error: %ld: unknown type", type);
@@ -390,37 +418,6 @@ static Exnode_t *makeVar(Expr_t * prog, Exid_t * s, Exnode_t * idx,
 	    expr.program->disc->reff(prog, nn, nn->data.variable.symbol, refs);
 
 	return nn;
-}
-
-/*
- * cast x to type
- */
-
-static char*	typename[] =
-{
-	"external", "integer", "unsigned", "char", "float", "string"
-};
-
-static int	typecast[6][6] =
-{
-	{X2X,	X2I,	X2I,	X2I,	X2F,	X2S},
-	{I2X,	0,	0,	0,	I2F,	I2S},
-	{I2X,	0,	0,	0,	I2F,	I2S},
-	{I2X,	0,	0,	0,	I2F,	I2S},
-	{F2X,	F2I,	F2I,	F2I,	0,	F2S},
-	{S2X,	S2I,	S2I,	S2I,	S2F,	0},
-};
-
-#define TYPEINDEX(t)	(((t)>=INTEGER&&(t)<=STRING)?((t)-INTEGER+1):0)
-#define TYPENAME(t)	typename[TYPEINDEX(t)]
-#define TYPECAST(f,t)	typecast[TYPEINDEX(f)][TYPEINDEX(t)]
-
-#define EXTERNAL(t)	((t)>=F2X)
-
-char *extypename(Expr_t *p, long type) {
-	if (BUILTIN(type))
-	    return TYPENAME(type);
-	return p->disc->typename(type);
 }
 
 /* exnoncast:
@@ -492,14 +489,14 @@ Exnode_t *excast(Expr_t *p, Exnode_t *x, long type, Exnode_t *xref, int arg) {
 			break;
 		case F2S:
 			x->data.constant.value.string =
-			  exprintf(p->vm, "%g", x->data.constant.value.floating);
+			  exprintf(&p->vm, "%g", x->data.constant.value.floating);
 			break;
 		case I2F:
 			x->data.constant.value.floating = x->data.constant.value.integer;
 			break;
 		case I2S:
 			x->data.constant.value.string =
-			  exprintf(p->vm, "%lld", x->data.constant.value.integer);
+			  exprintf(&p->vm, "%lld", x->data.constant.value.integer);
 			break;
 		case S2F:
 			s =  x->data.constant.value.string;
@@ -580,8 +577,7 @@ preprint(Exnode_t* args)
 		exerror("format string argument expected");
 	if (args->data.operand.left->op != CONSTANT)
 	{
-		x = ALLOCATE(expr.program, Print_t);
-		*x = (Print_t){0};
+		x = ARENA_NEW(&expr.program->vm, Print_t);
 		x->arg = args;
 		return x;
 	}
@@ -603,7 +599,7 @@ preprint(Exnode_t* args)
 	x = 0;
 	for (;;)
 	{
-		q = ALLOCATE(expr.program, Print_t);
+		q = ARENA_NEW(&expr.program->vm, Print_t);
 		if (x)
 			x->next = q;
 		else
@@ -743,7 +739,7 @@ preprint(Exnode_t* args)
 					{
 						if (expr.program->disc->convertf(x->arg, STRING, 0) < 0)
 							exerror("cannot convert string format argument");
-						else x->arg->data.constant.value.string = vmstrdup(expr.program->vm, x->arg->data.constant.value.string);
+						else x->arg->data.constant.value.string = gv_arena_strdup(&expr.program->vm, x->arg->data.constant.value.string);
 					}
 					else if (!expr.program->disc->convertf || (x->arg->op != ID && x->arg->op != DYNAMIC && x->arg->op != F2X && x->arg->op != I2X && x->arg->op != S2X))
 						exerror("string format argument expected");
@@ -757,10 +753,7 @@ preprint(Exnode_t* args)
 			}
 			args = args->data.operand.right;
 		}
-		x->format = vmstrdup(expr.program->vm, agxbuse(&expr.program->tmp));
-		if (x->format == NULL) {
-			x->format = exnospace();
-		}
+		x->format = gv_arena_strdup(&expr.program->vm, agxbuse(&expr.program->tmp));
 		if (!*s)
 			break;
 		f = s;
@@ -796,7 +789,7 @@ int expush(Expr_t *p, const char *name, int line, FILE *fp) {
 		}
 		else
 		{
-			name = vmstrdup(p->vm, name);
+			name = gv_arena_strdup(&p->vm, name);
 			in->close = 1;
 		}
 	}
@@ -887,41 +880,29 @@ int excomp(Expr_t *p, const char *name, int line, FILE *fp, char *prefix) {
  * free the program p
  */
 
-void
-exclose(Expr_t* p, int all)
-{
+void exclose(Expr_t *p) {
 	Exinput_t*	in;
 
 	if (p)
 	{
-		if (all)
+		size_t i;
+		for (i = 3; i < elementsof(p->file); i++)
+			if (p->file[i])
+				fclose(p->file[i]);
+		if (p->symbols)
+			dtclose(p->symbols);
+		gv_arena_reset(&p->vm);
+		gv_arena_reset(&p->ve);
+		agxbfree(&p->tmp);
+		while ((in = p->input))
 		{
-			size_t i;
-			for (i = 3; i < elementsof(p->file); i++)
-				if (p->file[i])
-					fclose(p->file[i]);
-			if (p->vm)
-				vmclose(p->vm);
-			if (p->ve)
-				vmclose(p->ve);
-			if (p->symbols)
-				dtclose(p->symbols);
-			agxbfree(&p->tmp);
-			while ((in = p->input))
-			{
-				free(in->pushback);
-				if (in->fp && in->close)
-					fclose(in->fp);
-				if ((p->input = in->next))
-					free(in);
-			}
-			free(p);
+			free(in->pushback);
+			if (in->fp && in->close)
+				fclose(in->fp);
+			if ((p->input = in->next))
+				free(in);
 		}
-		else
-		{
-			vmclear(p->ve);
-			p->main.value = 0;
-		}
+		free(p);
 	}
 }
 
@@ -951,8 +932,7 @@ checkBinary(Expr_t * p, Exnode_t * l, Exnode_t * ex, Exnode_t * r)
  * order to check that the name is undeclared and give a better
  * error message if it isn't.
  */
-static void checkName(Exid_t * id) 
-{
+static void checkName(const Exid_t *id) {
 	switch (id->lex) {
 	case DYNAMIC:
 	    exerror("Variable \"%s\" already declared", id->name);

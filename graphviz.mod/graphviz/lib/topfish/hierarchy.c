@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -16,6 +16,9 @@
 //                                   // 
 ///////////////////////////////////////
 
+#include "config.h"
+
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +28,8 @@
 #include <common/arith.h>
 #include <topfish/hierarchy.h>
 #include <util/alloc.h>
+#include <util/list.h>
+#include <util/sort.h>
 
 /////////////////////////
 // Some utilities for  //
@@ -127,14 +132,12 @@ static double ddist(ex_vtx_data * geom_graph, int v, int u)
     return hypot(x_v - x_u, y_v - y_u);
 }
 
-extern void quicksort_place(double *, int *, size_t size);
-
 static int 
 maxmatch(v_data * graph,	/* array of vtx data for graph */
 	ex_vtx_data * geom_graph,	/* array of vtx data for graph */
 	int nvtxs,	/* number of vertices in graph */
 	int *mflag,	/* flag indicating vtx selected or not */
-	int dist2_limit
+	bool dist2_limit
     )
 /* 
     Compute a matching of the nodes set. 
@@ -225,7 +228,7 @@ maxmatch(v_data * graph,	/* array of vtx data for graph */
 	matchability[vtx] += min_edge_len;	// we less want to match distant nodes
 	matchability[vtx] += ((double) rand()) / RAND_MAX;	// add some randomness 
     }
-    quicksort_place(matchability, order, nvtxs);
+    sort_place(matchability, order, (size_t)nvtxs);
     free(matchability);
 
     // Start determining the matched pairs
@@ -571,7 +574,7 @@ coarsen_match (
     int *cgeom_nedges,	/* number of edges in coarsened geom_graph */
     int **v2cvp,	/* reference from vertices to coarse vertices */
     int **cv2vp,	/* reference from vertices to coarse vertices */
-    int dist2_limit
+    bool dist2_limit
 )
 
 /*
@@ -662,70 +665,52 @@ static ex_vtx_data *cpExGraph(ex_vtx_data * graph, int n, int nedges)
     return cpGraph;
 }
 
-Hierarchy *create_hierarchy(v_data * graph, int nvtxs, int nedges,
-			    ex_vtx_data * geom_graph, int ngeom_edges,
-			    hierparms_t* parms)
-{
+Hierarchy *create_hierarchy(v_data *graph, int nvtxs, int nedges,
+                            ex_vtx_data *geom_graph, int ngeom_edges,
+                            bool dist2_limit) {
     int cur_level;
     Hierarchy *hierarchy = gv_alloc(sizeof(Hierarchy));
     int cngeom_edges = ngeom_edges;
-    ex_vtx_data *geom_graph_level;
-    int nodeIndex = 0;
-    int i, j;
     static const int min_nvtxs = 20;
     int nlevels = MAX(5, 10 * (int) log((float) (nvtxs / min_nvtxs)));	// just an estimate
 
-    hierarchy->graphs = gv_calloc(nlevels, sizeof(v_data*));
-    hierarchy->geom_graphs = gv_calloc(nlevels, sizeof(ex_vtx_data*));
-    hierarchy->nvtxs = gv_calloc(nlevels, sizeof(int));
-    hierarchy->nedges = gv_calloc(nlevels, sizeof(int));
-    hierarchy->v2cv = gv_calloc(nlevels, sizeof(int*));
-    hierarchy->cv2v = gv_calloc(nlevels, sizeof(int*));
+    int *nedge = gv_calloc(nlevels, sizeof(int));
 
-    hierarchy->graphs[0] = cpGraph(graph, nvtxs, nedges);
-    hierarchy->geom_graphs[0] = cpExGraph(geom_graph, nvtxs, ngeom_edges);
-    hierarchy->nvtxs[0] = nvtxs;
-    hierarchy->nedges[0] = nedges;
+    LIST_APPEND(&hierarchy->graphs, cpGraph(graph, nvtxs, nedges));
+    LIST_APPEND(&hierarchy->geom_graphs, cpExGraph(geom_graph, nvtxs, ngeom_edges));
+    LIST_APPEND(&hierarchy->nvtxs, nvtxs);
+    LIST_APPEND(&hierarchy->cv2v, NULL);
+    nedge[0] = nedges;
 
     for (cur_level = 0;
-	 hierarchy->nvtxs[cur_level] > min_nvtxs
+	 LIST_GET(&hierarchy->nvtxs, (size_t)cur_level) > min_nvtxs
 	 && cur_level < 50 /*nvtxs/10 */ ; cur_level++) {
 	if (cur_level == nlevels - 1) {	// we have to allocate more space
-	    hierarchy->graphs =
-		gv_recalloc(hierarchy->graphs, nlevels, nlevels * 2, sizeof(v_data*));
-	    hierarchy->geom_graphs =
-		gv_recalloc(hierarchy->geom_graphs, nlevels, nlevels * 2, sizeof(ex_vtx_data*));
-	    hierarchy->nvtxs = gv_recalloc(hierarchy->nvtxs, nlevels, nlevels * 2, sizeof(int));
-	    hierarchy->nedges = gv_recalloc(hierarchy->nedges, nlevels, nlevels * 2, sizeof(int));
-	    hierarchy->v2cv = gv_recalloc(hierarchy->v2cv, nlevels, nlevels * 2, sizeof(int*));
-	    hierarchy->cv2v = gv_recalloc(hierarchy->cv2v, nlevels, nlevels * 2, sizeof(int*));
+	    nedge = gv_recalloc(nedge, nlevels, nlevels * 2, sizeof(int));
 	    nlevels *= 2;
 	}
 
 	ngeom_edges = cngeom_edges;
+	LIST_APPEND(&hierarchy->graphs, NULL);
+	LIST_APPEND(&hierarchy->geom_graphs, NULL);
+	LIST_APPEND(&hierarchy->nvtxs, 0);
+	LIST_APPEND(&hierarchy->v2cv, NULL);
+	LIST_APPEND(&hierarchy->cv2v, NULL);
 	coarsen_match
-	    (hierarchy->graphs[cur_level],
-	     hierarchy->geom_graphs[cur_level],
-	     hierarchy->nvtxs[cur_level], hierarchy->nedges[cur_level],
-	     ngeom_edges, &hierarchy->graphs[cur_level + 1],
-	     &hierarchy->geom_graphs[cur_level + 1],
-	     &hierarchy->nvtxs[cur_level + 1],
-	     &hierarchy->nedges[cur_level + 1], &cngeom_edges,
-	     &hierarchy->v2cv[cur_level], &hierarchy->cv2v[cur_level + 1],
-             parms->dist2_limit);
+	    (LIST_GET(&hierarchy->graphs, (size_t)cur_level),
+	     LIST_GET(&hierarchy->geom_graphs, (size_t)cur_level),
+	     LIST_GET(&hierarchy->nvtxs, (size_t)cur_level), nedge[cur_level],
+	     ngeom_edges, LIST_AT(&hierarchy->graphs, (size_t)cur_level + 1),
+	     LIST_AT(&hierarchy->geom_graphs, (size_t)cur_level + 1),
+	     LIST_AT(&hierarchy->nvtxs, (size_t)cur_level + 1),
+	     &nedge[cur_level + 1], &cngeom_edges,
+	     LIST_AT(&hierarchy->v2cv, (size_t)cur_level), LIST_AT(&hierarchy->cv2v, (size_t)cur_level + 1),
+	     dist2_limit);
     }
 
     hierarchy->nlevels = cur_level + 1;
 
-    // assign consecutive global identifiers to all nodes on hierarchy
-    for (i = 0; i < hierarchy->nlevels; i++) {
-	geom_graph_level = hierarchy->geom_graphs[i];
-	for (j = 0; j < hierarchy->nvtxs[i]; j++) {
-	    geom_graph_level[j].globalIndex = nodeIndex;
-	    nodeIndex++;
-	}
-    }
-    hierarchy->maxNodeIndex = nodeIndex;
+    free(nedge);
     return hierarchy;
 }
 
@@ -753,42 +738,31 @@ void
 set_active_levels(Hierarchy * hierarchy, int *foci_nodes, int num_foci,
     levelparms_t* parms)
 {
-    int n, i;
-    int *nodes;
-    double *distances;
-    ex_vtx_data *graph;
-    int level;
-    int group_size;
-    int thresh;
-    int vtx;
-    ex_vtx_data *cgraph;
-    int *cv2v;
-    int v, u;
     int min_level = 0;
 
-    graph = hierarchy->geom_graphs[min_level];	// finest graph
-    n = hierarchy->nvtxs[min_level];
+    ex_vtx_data *graph = LIST_GET(&hierarchy->geom_graphs, (size_t)min_level); // finest graph
+    int n = LIST_GET(&hierarchy->nvtxs, (size_t)min_level);
 
     // compute distances from foci nodes
-    nodes = gv_calloc(n, sizeof(int));
-    distances = gv_calloc(n, sizeof(double));
-    for (i = 0; i < n; i++) {
+    int *nodes = gv_calloc(n, sizeof(int));
+    double *distances = gv_calloc(n, sizeof(double));
+    for (int i = 0; i < n; i++) {
 	nodes[i] = i;
 	distances[i] = dist_from_foci(graph, i, foci_nodes, num_foci);
     }
 
     // sort nodes according to their distance from foci
-    quicksort_place(distances, nodes, n);
+    sort_place(distances, nodes, (size_t)n);
 
     /* compute *desired* levels of fine nodes by distributing them into buckets
      * The sizes of the buckets is a geometric series with 
      * factor: 'coarsening_rate'
      */
-    level = min_level;
-    group_size = parms->num_fine_nodes * num_foci;
-    thresh = group_size;
-    for (i = 0; i < n; i++) {
-	vtx = nodes[i];
+    int level = min_level;
+    int group_size = parms->num_fine_nodes * num_foci;
+    int thresh = group_size;
+    for (int i = 0; i < n; i++) {
+	const int vtx = nodes[i];
 	if (i > thresh && level < hierarchy->nlevels - 1) {
 	    level++;
 	    group_size = (int) (group_size * parms->coarsening_rate);
@@ -805,13 +779,13 @@ set_active_levels(Hierarchy * hierarchy, int *foci_nodes, int num_foci,
     // and 'v' are merged, than the active level of '{u,v}' will be 
     // the minimum of the active levels of 'u' and 'v'
     for (level = min_level + 1; level < hierarchy->nlevels; level++) {
-	cgraph = hierarchy->geom_graphs[level];
-	graph = hierarchy->geom_graphs[level - 1];
-	cv2v = hierarchy->cv2v[level];
-	n = hierarchy->nvtxs[level];
-	for (i = 0; i < n; i++) {
-	    v = cv2v[2 * i];
-	    u = cv2v[2 * i + 1];
+	ex_vtx_data *const cgraph = LIST_GET(&hierarchy->geom_graphs, (size_t)level);
+	graph = LIST_GET(&hierarchy->geom_graphs, (size_t)level - 1);
+	const int *const cv2v = LIST_GET(&hierarchy->cv2v, (size_t)level);
+	n = LIST_GET(&hierarchy->nvtxs, (size_t)level);
+	for (int i = 0; i < n; i++) {
+	    const int v = cv2v[2 * i];
+	    const int u = cv2v[2 * i + 1];
 	    if (u >= 0) {	// cv is decomposed from 2 fine nodes
 		if (graph[v].active_level < level
 		    || graph[u].active_level < level) {
@@ -836,17 +810,17 @@ set_active_levels(Hierarchy * hierarchy, int *foci_nodes, int num_foci,
     //----------------------
     // Propagate final levels all the way to fine nodes
     for (level = hierarchy->nlevels - 1; level > 0; level--) {
-	cgraph = hierarchy->geom_graphs[level];
-	graph = hierarchy->geom_graphs[level - 1];
-	cv2v = hierarchy->cv2v[level];
-	n = hierarchy->nvtxs[level];
-	for (i = 0; i < n; i++) {
+	ex_vtx_data *const cgraph = LIST_GET(&hierarchy->geom_graphs, (size_t)level);
+	graph = LIST_GET(&hierarchy->geom_graphs, (size_t)level - 1);
+	const int *const cv2v = LIST_GET(&hierarchy->cv2v, (size_t)level);
+	n = LIST_GET(&hierarchy->nvtxs, (size_t)level);
+	for (int i = 0; i < n; i++) {
 	    if (cgraph[i].active_level < level) {
 		continue;
 	    }
 	    // active level has been already reached, copy level to children
-	    v = cv2v[2 * i];
-	    u = cv2v[2 * i + 1];
+	    const int v = cv2v[2 * i];
+	    const int u = cv2v[2 * i + 1];
 	    graph[v].active_level = cgraph[i].active_level;
 	    if (u >= 0) {
 		graph[u].active_level = cgraph[i].active_level;
@@ -869,9 +843,7 @@ findClosestActiveNode(Hierarchy * hierarchy, int node,
 		      double closest_dist, int *closest_node,
 		      int *closest_node_level)
 {
-    ex_vtx_data *graph;
-
-    graph = hierarchy->geom_graphs[level];
+    ex_vtx_data *const graph = LIST_GET(&hierarchy->geom_graphs, (size_t)level);
 
     if (graph[node].active_level == level)
 	{	// node is active
@@ -891,14 +863,14 @@ findClosestActiveNode(Hierarchy * hierarchy, int node,
     }
 
     closest_dist =
-	findClosestActiveNode(hierarchy, hierarchy->cv2v[level][2 * node],
+	findClosestActiveNode(hierarchy, LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node],
 			      level - 1, x, y, closest_dist, closest_node,
 			      closest_node_level);
 
-    if (hierarchy->cv2v[level][2 * node + 1] >= 0) {
+    if (LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node + 1] >= 0) {
 	closest_dist =
 	    findClosestActiveNode(hierarchy,
-				  hierarchy->cv2v[level][2 * node + 1],
+				  LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node + 1],
 				  level - 1, x, y, closest_dist,
 				  closest_node, closest_node_level);
     }
@@ -907,25 +879,23 @@ findClosestActiveNode(Hierarchy * hierarchy, int node,
 
 /* find_leftmost_descendant:
  * Given coarse node in given level, return representative node
- * in lower level cur_level.
+ * in lower level
  */
 static int
-find_leftmost_descendant(Hierarchy * hierarchy, int node, int level,
-			 int cur_level)
+find_leftmost_descendant(Hierarchy * hierarchy, int node, int level)
 {
-    while (level > cur_level) 
+    while (level > 0) 
 	{
-		node = hierarchy->cv2v[level--][2 * node];
+		node = LIST_GET(&hierarchy->cv2v, (size_t)(level--))[2 * node];
     }
     return node;
 }
 
 /* find_closest_active_node:
  * Given x and y in physical coordinate system, determine closest
- * actual node in graph. Store this in closest_fine_node, and return
- * distance squared.
+ * actual node in graph. Store this in closest_fine_node.
  */
-double
+void
 find_closest_active_node(Hierarchy * hierarchy, double x, double y,
 			 int *closest_fine_node)
 {
@@ -933,13 +903,11 @@ find_closest_active_node(Hierarchy * hierarchy, double x, double y,
     int top_level = hierarchy->nlevels - 1;
     double min_dist = 1e20;
 
-    for (i = 0; i < hierarchy->nvtxs[top_level]; i++) 
+    for (i = 0; i < LIST_GET(&hierarchy->nvtxs, (size_t)top_level); i++) 
 	{
 		min_dist = findClosestActiveNode(hierarchy, i, top_level, x, y,min_dist, &closest_node, &closest_node_level);
     }
-    *closest_fine_node =find_leftmost_descendant(hierarchy, closest_node,closest_node_level, 0);
-
-    return min_dist;
+    *closest_fine_node =find_leftmost_descendant(hierarchy, closest_node,closest_node_level);
 }
 
 int
@@ -1000,7 +968,7 @@ size_t extract_active_logical_coords(Hierarchy *hierarchy, int node, int level,
                                      double *x_coords, double *y_coords,
                                      size_t counter) {
 
-    ex_vtx_data *graph = hierarchy->geom_graphs[level];
+    ex_vtx_data *graph = LIST_GET(&hierarchy->geom_graphs, (size_t)level);
 
     if (graph[node].active_level == level) {	// node is active
 	x_coords[counter] = graph[node].x_coord;
@@ -1010,14 +978,14 @@ size_t extract_active_logical_coords(Hierarchy *hierarchy, int node, int level,
 
     counter =
 	extract_active_logical_coords(hierarchy,
-				      hierarchy->cv2v[level][2 * node],
+				      LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node],
 				      level - 1, x_coords, y_coords,
 				      counter);
 
-    if (hierarchy->cv2v[level][2 * node + 1] >= 0) {
+    if (LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node + 1] >= 0) {
 	counter =
 	    extract_active_logical_coords(hierarchy,
-					  hierarchy->cv2v[level][2 * node +
+					  LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node +
 								 1],
 					  level - 1, x_coords, y_coords,
 					  counter);
@@ -1034,7 +1002,7 @@ set_active_physical_coords(Hierarchy * hierarchy, int node, int level,
 			   double *x_coords, double *y_coords, int counter)
 {
 
-    ex_vtx_data *graph = hierarchy->geom_graphs[level];
+    ex_vtx_data *graph = LIST_GET(&hierarchy->geom_graphs, (size_t)level);
 
     if (graph[node].active_level == level) {	// node is active
 	graph[node].physical_x_coord = (float) x_coords[counter];
@@ -1044,13 +1012,13 @@ set_active_physical_coords(Hierarchy * hierarchy, int node, int level,
 
     counter =
 	set_active_physical_coords(hierarchy,
-				   hierarchy->cv2v[level][2*node],
+				   LIST_GET(&hierarchy->cv2v, (size_t)level)[2*node],
 				   level - 1, x_coords, y_coords, counter);
 
-    if (hierarchy->cv2v[level][2 * node + 1] >= 0) {
+    if (LIST_GET(&hierarchy->cv2v, (size_t)level)[2 * node + 1] >= 0) {
 	counter =
 	    set_active_physical_coords(hierarchy,
-				       hierarchy->cv2v[level][2*node + 1],
+				       LIST_GET(&hierarchy->cv2v, (size_t)level)[2*node + 1],
 				       level - 1, x_coords, y_coords,
 				       counter);
     }
@@ -1060,26 +1028,24 @@ set_active_physical_coords(Hierarchy * hierarchy, int node, int level,
 /* find_physical_coords:
  * find the 'physical_coords' of the active-ancestor of 'node'
  */
-void
-find_physical_coords(Hierarchy * hierarchy, int level, int node, double *x,
-		     double *y)
-{
-    int active_level = hierarchy->geom_graphs[level][node].active_level;
+void find_physical_coords(Hierarchy *hierarchy, int level, int node, float *x,
+                          float *y) {
+    int active_level = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].active_level;
     while (active_level > level) {
-	node = hierarchy->v2cv[level][node];
+	node = LIST_GET(&hierarchy->v2cv, (size_t)level)[node];
 	level++;
     }
 
-    *x = hierarchy->geom_graphs[level][node].physical_x_coord;
-    *y = hierarchy->geom_graphs[level][node].physical_y_coord;
+    *x = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].physical_x_coord;
+    *y = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].physical_y_coord;
 }
 
 void
 find_active_ancestor_info(Hierarchy * hierarchy, int level, int node, int *levell,int *nodee)
 {
-    int active_level = hierarchy->geom_graphs[level][node].active_level;
+    int active_level = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].active_level;
     while (active_level > level) {
-	node = hierarchy->v2cv[level][node];
+	node = LIST_GET(&hierarchy->v2cv, (size_t)level)[node];
 	level++;
     }
 
@@ -1093,47 +1059,26 @@ find_active_ancestor_info(Hierarchy * hierarchy, int level, int node, int *level
 /* find_old_physical_coords:
  * find the 'old_physical_coords' of the old active-ancestor of 'node'
  */
-void
-find_old_physical_coords(Hierarchy * hierarchy, int level, int node, double *x,
-		     double *y)
-{
-    int active_level = hierarchy->geom_graphs[level][node].old_active_level;
+void find_old_physical_coords(Hierarchy *hierarchy, int level, int node,
+                              float *x, float *y) {
+    int active_level = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].old_active_level;
     while (active_level > level) {
-	node = hierarchy->v2cv[level][node];
+	node = LIST_GET(&hierarchy->v2cv, (size_t)level)[node];
 	level++;
     }
 
-    *x = hierarchy->geom_graphs[level][node].old_physical_x_coord;
-    *y = hierarchy->geom_graphs[level][node].old_physical_y_coord;
+    *x = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].old_physical_x_coord;
+    *y = LIST_GET(&hierarchy->geom_graphs, (size_t)level)[node].old_physical_y_coord;
 }
 
-/* find_active_ancestor:
- * find the 'ancestorIndex' of the active-ancestor of 'node'
- * Return negative if node's active_level < level.
- */
-int
-find_active_ancestor(Hierarchy * hierarchy, int level, int node)
+void init_active_level(Hierarchy* hierarchy) 
 {
-    int active_level = hierarchy->geom_graphs[level][node].active_level;
-    while (active_level > level) {
-	node = hierarchy->v2cv[level][node];
-	level++;
-    }
-
-    if (active_level == level) 
-	return hierarchy->geom_graphs[level][node].globalIndex;
-    else
-	return -1;
-}
-
-void init_active_level(Hierarchy* hierarchy, int level) 
-{
-    int i,j;
+    int i;
     ex_vtx_data* graph;
     for (i=0; i<hierarchy->nlevels; i++) {
-        graph = hierarchy->geom_graphs[i];
-        for (j=0; j<hierarchy->nvtxs[i]; j++) {
-            graph->active_level = level;
+        graph = LIST_GET(&hierarchy->geom_graphs, (size_t)i);
+        for (int j = 0; j < LIST_GET(&hierarchy->nvtxs, (size_t)i); j++) {
+            graph->active_level = 0;
 	    graph++;
         }
     }

@@ -2,7 +2,725 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [16.1.3] – 2026-12-06
+
+### Changed
+
+- Some dependencies in the Windows installers have been upgraded:
+    - getopt 0#3
+    - gettext 0.22.5#4
+    - libgd 2.3.3#4
+    - Pango 1.58.0
+    - tcl 9.0.3#2
+
+### Fixed
+
+- Floating-point values to attributes like `page` and `size` no longer pass
+  through an `int` conversion, avoiding Undefined Behavior. #2875
+- `ranksep` values that exceed `[INT_MIN, INT_MAX]` no longer cause Undefined
+  Behavior. #2875
+- An integer overflow when supplying impractically large `weight` attributes has
+  been avoided. #2750
+- Using the `_background` attribute with an xdot text clause (`T …`) no longer
+  crashes.
+- xdot text operations (`T …`) with no preceding font operation (`F …`) have the
+  default font name and size applied.
+- xdot text operations containing adjacent escaped backslashes (`\\\\`) are no
+  longer misparsed.
+- fdp layout, when given a fixed seed, is deterministic. #2879
+- A crash when rendering multiple graphs containing labels with blank lines has
+  been fixed. #2869
+- The SVG output no longer reads freed memory when a graph with a gradient
+  `bgcolor` also has a `_background` drawing whose first filled shape sets no
+  fill color. Such a shape was printed with an empty or garbage fill. #2884
+- Combining clusters, subgraphs, and `nslimit1=0` no longer leads to crashes.
+  \#2753, #2754
+
+## [16.1.2] – 2026-11-20
+
+### Fixed
+
+- A dot layout crash when dealing with empty node lists has been fixed. #2762
+- A dot layout crash when dealing with slopes on non-existent edges has been
+  fixed. #2764
+- rank-0 nodes with a labeled self-loop no longer cause a crash. #2870
+- A crash during spline routing has been fixed. #2746
+- The fdp layout now understands a cluster to be indicated by the common rules,
+  including the “cluster” prefix being case insensitive and the `cluster=true`
+  attribute as an alternative. #2717, #2187
+- Using `lhead` on an edge without arrowheads (e.g. `dir=none`) no longer causes
+  an assertion failure. #2874
+- When layout fails, `dot` no longer attempts rendering. Previously this could
+  result in crashes as rendering operated on data structures in inconsistent
+  states. #2761
+
+## [16.1.1] – 2026-11-08
+
+### Changed
+
+- MinGW installers are no longer provided in Graphviz releases.
+- `pkgconf` is no longer included in the Windows installers. If you need
+  `pkgconf` or are building Graphviz from source, you are expected to install it
+  yourself by e.g. `vcpkg install pkgconf`.
+- The CMake build system no longer sets `PKG_CONFIG_EXECUTABLE`.
+
+### Fixed
+
+- The Autotools build installs into `lib64` on 64-bit LoongArch Linux
+  (`loongarch64`), like the other 64-bit architectures.
+- `nop` no longer reorders edges. #2855
+- The canonical format (`-Tcanon`) produces output that is stable across
+  multiple invocations. #2193
+- Cluster representatives in the derived graph are now anonymous nodes,
+  preventing a potential heap overrun by name collision with ordinary nodes.
+  \#2768, #2769
+- A crash when setting an excessively large minimum node height has been fixed.
+  \#2781
+- gvpr no longer crashes when encountering `$F` in a `BEGIN` or `END` clause.
+  Using `$F` in these clauses is rejected. #2858
+- Inducing a labeled non-adjacent flat edge to/from a rank 0 node no longer
+  causes `dot` to crash. #2756
+- If routing produces bounding boxes that all have close-to-zero area, `dot`
+  exits with an error message instead of crashing. #2773, #2774, #2776, #2778
+- A crash when using cluster subgraphs has been fixed. #2368, #2854
+- The effect of a negative argument to `gvmap -r …` has been documented in the
+  man page. #2844
+- The GDI+ plugin no longer reads memory out of bounds when doing font lookups.
+  This was a regression in Graphviz 16.0.0. #2867
+- A typo in the libpathplan man page has been corrected.
+- An ortho crash involving long vertex chains has been fixed. #2783
+- In [HTML-like labels](https://graphviz.org/doc/info/shapes.html#html), white
+  space around `IMG` tags is now ignored. #2621
+- `gvpack` exits when parsing of an input graph fails instead of trying to
+  continue packing it. #2841
+- A `circo` crash has been fixed. #2866
+- Using invalid ports no longer causes crashes in dot routing. #2765
+- A dot layout crash when dealing with empty ranks has been fixed. #2759
+- When using SVG images in `image="….svg"`, Graphviz understands the SVG’s
+  dimensions even if whitespace or single quotes (`'`) are involved in `width`
+  and `height` attribute definitions. !5107
+- There is now a limit on how many times control points for bounding boxes are
+  refined, fixing what could previously be an infinite loop. #2780
+
+## [16.1.0] – 2026-09-03
+
+### Added
+
+- Graph attribute `svgid` sets the id property of the &lt;svg&gt; of a graph.
+  \#2850
+
+### Fixed
+
+- An `sfdp` crash has been fixed. This was a regression in Graphviz 15.1.1.
+  \#2852
+- Graphs that induce invalid trapezoids during ortho routing no longer cause
+  Graphviz crashes on non-Windows platforms. These scenarios now exit with
+  failure gracefully. #2784
+- `edgepaint` no longer crashes when passed the illegal option `-s`. #2857
+- `cluster` no longer crashes when passed single character command-line options
+  without arguments (e.g. `cluster -C`). #2857
+- `cluster` of trivial graphs with no nodes no longer crashes. #2857
+- `cluster` on large chains of nodes no longer references out-of-bounds memory.
+  This was a regression in Graphviz 7.1.0. #2857
+
+## [16.0.0] – 2026-08-14
+
+### Added
+
+- A new `agnnodes_z` function is available as an alternative to `agnnodes`. This
+  new function should be preferred in new code.
+
+### Changed
+
+- The core plugin’s JSON renderer no longer overwrites the graph’s IO
+  discipline. This will only be relevant to users writing their own plugin-using
+  code.
+- **Breaking**: The `agmemconcat` function has been removed.
+- **Breaking**: Support for the undocumented `postaction` attribute has been
+  removed.
+- `gvmap` discards `cluster` attribute information if any `cluster` attribute
+  has a negative value. This should never occur in normal operation (the
+  `cluster` program only attaches non-negative `cluster` attributes), but only
+  if a user has incorrectly edited dot source.
+- **Breaking**: The `gvmap` options `-g`, `-l`,  and `-p` have been removed.
+  Their functionality was never implemented and passing these had no effect.
+- **Breaking**: `xdot_linear_grad.n_stops` and `xdot_radial_grad.n_stops` are
+  now of type `unsigned`.
+
+### Fixed
+
+- Rendering multiple graphs with the core plugin’s FIG renderer no longer
+  results in later outputs referring to colors defined in earlier outputs.
+- libxdot rejects parsing of linear and radial gradients that claim a negative
+  number of stops.
+- Graphs that require “top sorting” during crossing minimization no longer cause
+  Graphviz to crash. This was a regression in Graphviz 14.1.3. #2851
+- Fixed infinite loop in gvpr #2849 by making object traversals skip newly
+  created objects in mutable graphs. To do this, added API to get current object
+  sequence numbers.
+
+## [15.1.1] – 2026-08-05
+
+### Changed
+
+- When using `dl_iterate_phdr` to discover the plugin directory, the default
+  compiled-in plugin directory is only overridden if `dl_iterate_phdr`
+  successfully discovers the plugin directory. Previously if the
+  `dl_iterate_phdr` search failed, the plugin directory would be considered the
+  empty string.
+- The cells of an HTML table are now emitted _after_ the table border and rules.
+  The main effect of this is, when post-styling a table with CSS, cell content
+  remains visible. I.e. Z-ordering is more intuitive.
+
+## [15.1.0] – 2026-06-17
+
+### Added
+
+- When using the fdp layout algorithm (`dot -Kfdp …` or `fdp …`), a new command
+  line option `-Lm…` is supported for controlling the “m-limit”. See the man
+  page for details about this option. #954
+- The vt plugin has a new option for using Unicode octant characters to render
+  8-pixels-per-cell output, `-Tvt-8up2`.
+
+### Fixed
+
+- When building from source from a Git checkout, builds with
+  `--disable-python`/`--disable-python3` once again work. This was a regression
+  in Graphviz 14.1.3. #2839
+- Gvedit no longer leaves temporary files on disk when previewing.
+
+## [15.0.0] – 2026-05-23
+
+### Changed
+
+- The MinGW packages no longer have libgd-dependent components enabled.
+- **Breaking**: The `diffimg` utility has been removed.
+
+## [14.1.5] – 2026-04-12
+
+### Fixed
+
+- The JSON renderer of the core plugin now understands a cluster to be indicated
+  by the common rules, including the “cluster” prefix being case insensitive and
+  the `cluster=true` attribute as an alternative. #2187
+- The description of what defines a cluster subgraph in the `gc` man page has
+  been updated. #2187
+- When rendering multiple files at once (e.g.
+  `dot -Tsvg -O file1.dot file2.dot`), page numbering state from previous jobs
+  no longer leaks into the current job. This was a regression in
+  Graphviz 2.40.0. #2827
+- Logic to determine whether a rendered page is non-first has been corrected.
+- gvpr modulo expressions with an out-of-range modulo operand are now detected
+  and result in an error message.
+- When gvpr dumps switch statements as text, they are now printed as switch
+  statements instead of an if-else ladder. This avoids incorrect interpretation
+  of `break` statements in error messages. #2822
+- An out-of-bounds read access during gvpr type checking has been fixed.
+- A null pointer dereference when freeing xdot objects has been fixed.
+
+## [14.1.4] – 2026-03-20
+
+### Changed
+
+- Enable ascii plugin to be built using autotools. #2828
+
+### Fixed
+
+- Processing `concentrate=true` graphs no longer crashes Graphviz. Processing of
+  `concentrate=true` graphs still often errors out. #2825
+
+## [14.1.3] – 2026-03-02
+
+### Changed
+
+- Using long node names in combination with the fdp layout algorithm no longer
+  results in truncated generated names.
+- Vertical centering of text within HTML-like table cells has been improved.
+- The existing ability to provide a numeric parameter to `-v`
+  to specify verbosity level are newly documented in `dot --help`.
+
+### Fixed
+
+- `gvmap` no longer dereferences a null pointer when reading position-less
+  graphs.
+- `gvmap` no longer crashes when adding coordinate data.
+- `mm2gv` no longer accepts input matrices with non-`real` element type.
+  Previously these would be accepted but processed incorrectly leading to
+  out-of-bounds memory reads and writes.
+- The `Tcldot_Init`, `Tcldot_builtin_Init`, and `Tcldot_SafeInit` symbols in
+  `tcldot.dll` are externally visible on Windows. #2809
+- The `Tclpathplan_Init` and `Tclpathplan_SafeInit` symbols in `tclpathplan.dll`
+  are externally visible on Windows. #2809
+- The Autotools build system more consistently uses `$PYTHON3` instead of
+  `python3` when invoking Python. This ensures developers are more easily able
+  to control the Python installation in use from the top level.
+- The Autotools build system explicitly links against libglu libraries when
+  linking against libglut.
+- Corrected time formatting in verbose info/debug messages (enabled by -v).
+  Previously, minutes was missing, showing HH:SS instead of HH:MM:SS.
+- Further parts of the network simplex algorithm have been rewritten in a
+  non-recursive style. This allows processing larger graphs that previously
+  caused stack overflows. #2782
+- Canonicalizing an empty string or a string entirely made up of characters
+  needing escaping no longer triggers an out-of-bounds memory write. This was a
+  regression in Graphviz 13.0.1. #2743
+- An off-by-one error in the network simplex algorithm has been corrected. This
+  could have led to suboptimal layout in some edge cases. This was a regression
+  in Graphviz 13.0.0.
+
+## [14.1.2] – 2026-01-24
+
+### Changed
+
+- Support for HP-UX has been removed.
+
+### Fixed
+
+- On MinGW, Smyrna consistently uses `/` as a path separator.
+- In the CMake build system, building a statically linked `dot` with the Quartz
+  plugin enabled has been repaired.
+- The configuration files exported by the CMake build system have an additional
+  install interface of `include`, adding to the existing `include/graphviz`. The
+  effect of this is that code using these files to access Graphviz headers can
+  now prefix their include paths, e.g. `#include <graphviz/gvc.h>` instead of
+  `#include <gvc.h>`. #2798
+- The `colorscheme` attribute when applied to edge labels works once again. This
+  was a regression in Graphviz 11.0.0. #2801
+- The `dpi` and `resolution` graph attributes are now constrained to a minimum
+  value of `0.0`. This was already stated in the documentation but not enforced
+  by the code.
+- Compilation from source no longer fails on Solaris with symbol conflicts due
+  to `lock_t` usage. #2802
+- When compiling Graphviz from source, `_FILE_OFFSET_BITS` is set consistently
+  in all compilation jobs. #2803
+
+## [14.1.1] – 2025-12-13
+
+### Changed
+
+- When seeding random number generators with `time(NULL)`, the result of
+  `getpid()` is no longer also mixed in. Previously this was the case on
+  non-Windows platforms, impeding reproducibility and portability.
+
+### Fixed
+
+- In the CMake build system, when `WITH_SMYRNA` is `AUTO` or unset, Smyrna
+  enabling depends on the presence of Pangocairo.
+- In the CMake build system, versions of `dot` with plugins built in are only
+  linked against enabled plugins. #2795
+
+## [14.1.0] – 2025-12-06
+
+### Added
+
+- Added option `neato -n3` for fit ends of edges to nodes' borders when edge
+  trajectory is set. #2736
+- Orthogonal edges now support rounded corners via the `radius` edge attribute.
+  When `splines=ortho` is set and an edge has `radius > 0`, corners are rendered
+  as smooth arcs instead of sharp angles. The radius value controls the size of
+  the corner arc. Default is 0 (square corners).
+
+### Fixed
+
+- Some Undefined Behavior in sparse matrix calculations has been removed.
+- In the Autotools build system, when the PHP interpreter (`php`) is available
+  but `php-config` is not, building the PHP bindings is no longer enabled. This
+  was a regression in Graphviz 2.42.0. #2788
+
+## [14.0.5] – 2025-11-28
+
+### Fixed
+
+- When filtering attribute lists, Smyrna no longer accesses out of bounds memory
+  or misses results.
+- osage should now handle clusters that become empty when nodes are incorrectly
+  assigned to sibling clusters. #2721
+
+## [14.0.4] – 2025-11-15
+
+### Changed
+
+- Internal timing operations now use `clock()` on all platforms (previously this
+  was only used on Windows). This should result in more accurate timing in
+  verbose informational messages.
+- Building Graphviz with expat &lt; 2.2.8 is no longer supported on MinGW.
+
+### Fixed
+
+- `diffimg` now notices failures when calling Ghostscript to convert PS images
+  to PNG and exits instead of continuing.
+- `dtstat` no longer reads/writes out of bounds memory on platforms where
+  `sizeof(int) < sizeof(size_t)`. This was a regression in Graphviz 7.0.1.
+- Some incorrect variable types in the libcdt man page have been corrected.
+- `gvgen` no longer triggers Undefined Behavior when asked to generate a binary
+  tree with depth ≥ 32 (e.g. `gvgen -t32`).
+- `gvgen` no longer triggers Undefined Behavior when asked to generate a
+  hypercube with depth ≥ 32 (e.g. `gvgen -h32`).
+- A null pointer dereference in edge pair analysis within the circo algorithm
+  has been fixed.
+
+## [14.0.2] – 2025-10-19
+
+### Changed
+
+- Quartz plugin code paths to support older macOS and iOS versions have been
+  restored. Their removal was a regression in Graphviz 13.0.0.
+- In the CMake build system, whether Quartz-dependent components are built or
+  not can now be controlled by the `-DWITH_QUARTZ={AUTO|ON|OFF}` option.
+- `dot_builtins`, when compiled with the CMake build system, now supports the
+  Quartz plugin if it is enabled at build time.
+
+### Fixed
+
+- Memory corruption when using the Java bindings to render to a string has been
+  corrected. This was a regression in Graphviz 2.49.0.
+- A minor typo in the `gvpr(3)` man page has been fixed.
+- Calling `gvpr(…, NULL)` no longer causes null pointer dereferences.
+
+## [14.0.1] – 2025-10-05
+
+### Changed
+
+- The pre-built macOS package for Autotools is now a .pkg file instead of a
+  tarball of binaries. #2726, !4348
+- In the CMake build system, whether Ghostscript-dependent components are built
+  or not can now be controlled by the `-DWITH_GHOSTSCRIPT={AUTO|ON|OFF}` option.
+  \#2735
+
+### Fixed
+
+- Points generated as curves by the dot layout algorithm are once again placed
+  correctly. This was a regression in Graphviz 14.0.0. #2734
+
+## [14.0.0] – 2025-09-21
+
+### Changed
+
+- In the CMake build system, whether GTK-dependent components are built or not
+  can now be controlled by the `-DWITH_GTK={AUTO|ON|OFF}` option. #2714
+- The CMake build system now includes man pages for the `circo`, `dot2gxl`,
+  `fdp`, `gv2gml`, `gv2gxl`, `gvmap.sh`, `gxl2dot`, `neato`, `sfdp`, and `twopi`
+  aliases. #1753, #2530
+- In the CMake build system, whether Poppler-dependent components are built or
+  not can now be controlled by the `-DWITH_POPPLER={AUTO|ON|OFF}` option. #2714
+- The gvpr `-a` option is no longer limited to 100 arguments. It is limited now
+  only by available memory.
+- In the CMake build system, whether librsvg-dependent components are built or
+  not can now be controlled by the `-DWITH_RSVG={AUTO|ON|OFF}` option. #2714
+- In the CMake build system, whether libwebp-dependent components are built or
+  not can now be controlled by the `-DWITH_WEBP={AUTO|ON|OFF}` option. #2714
+- **Breaking**: The `CDT_VERSION` macro has been updated to reflect the last
+  time an API-breaking change was made. This should have happened in Graphviz
+  9.0.0 and then multiple other releases since then. #2722
+- In the CMake build system, whether X11-dependent components are built or not
+  can now be controlled by the `-DWITH_X={AUTO|ON|OFF}` option. #2714
+- The graphviz_version.h header includes macros `GRAPHVIZ_VERSION_MAJOR`,
+  `GRAPHVIZ_VERSION_MINOR`, `GRAPHVIZ_VERSION_PATCH` for compile-time
+  discrimination based on the Graphviz version. #2716
+- The CMake build system no longer allows overriding the Graphviz version with
+  `-DVERSION=…`.
+- **Breaking**: The `agcanonStr` function has been removed.
+
+### Fixed
+
+- The CMake build system no longer installs an `sfdp` alias when SFDP is
+  disabled (`-Dwith_sfdp=OFF`).
+- The plugin version in pre-built Fedora and Rocky Linux packages has been
+  corrected 6 → 8. This change should have happened in Graphviz 13.0.0.
+- Empty HTML-like labels (`<>`) are once again processed successfully. This was
+  a regression in Graphviz 13.0.0. #2727
+- Some typos in the cgraph man page have been fixed.
+
+## [13.1.2] – 2025-08-09
+
+### Changed
+
+- `DFLT_GVPRPATH`, a `$PATH`-like variable that gvpr uses to locate
+  user-referenced files, is now computed at runtime instead of build time. This
+  removes a barrier to relocating a Graphviz installation from one directory to
+  another.
+- In the CMake build system, whether GDK-dependent components are built or not
+  can now be controlled by the `-DWITH_GDK={AUTO|ON|OFF}` option. #2714
+
+### Fixed
+
+- Gvedit and Smyrna on MinGW can now correctly locate their supporting runtime
+  data directories.
+- The gvpr options `-v` for printing verbose messages is documented. This has
+  been supported since Graphviz 2.30 but undocumented.
+- When using the CMake build system, `DFLT_GVPRPATH` is no longer incorrectly
+  missing a ".:" prefix.
+- On macOS, processing graphs involving URLs with the Quartz plugin is once
+  again possible. Previously this would crash. This was a regression in Graphviz
+  13.0.1. #2712
+- In gvpr, updating a map or deleting items from the map no longer triggers a
+  use-after-free. #2707
+
+## [13.1.1] – 2025-07-20
+
+### Changed
+
+- When built with PangoCairo, the Kitty plugin is now available in Graphviz
+  static builds. Previously it was only available in shared library (on-demand
+  plugin loading) builds.
+- The distributed Fedora and Rocky Linux packages now include the Kitty plugin.
+  \#2704
+- On Windows, the GDI+ plugin is now available in Graphviz static builds.
+  Previously it was only available in shared library (on-demand plugin loading)
+  builds.
+- Processing a graph with GVPR no longer makes explicit the default `"\N"` label
+  for nodes. This undoes a change from Graphviz 13.0.1. #2705
+- `nop` no longer preserves empty string labels. This undoes a change from
+  Graphviz 13.0.1. #2436, #2705
+- The order of programmatic calls to `gvContext`/`gvContextPlugin` and
+  `agmemread` once again affects default node labels. This undoes a change from
+  Graphviz 13.0.1. #2434, #2705
+
+### Fixed
+
+- Spline routing can now deal with horizontal and vertical lines. This removes
+  some instances of the “Something is probably seriously wrong” warning. #241
+- Using `layerselect` beyond layer 1 no longer causes crashes. #1648
+- Correct parsing of a PDF file’s `/MediaBox` section no longer depends on the
+  internal `BUFSIZ` constant.
+- Round tripping a graph through a file no longer causes it to acquire a default
+  node label `\N`. #2705
+
+## [13.1.0] – 2025-07-01
+
+### Added
+
+- A new command line option, `-Afoo=bar`, serves as a shorthand way of writing
+  `-Gfoo=bar -Nfoo=bar -Efoo=bar`. #2278
+
+### Fixed
+
+- Inter-cluster edges are no longer spuriously duplicated. #162, #258, #2615
+- When using the CMake build system, configuration no longer fails with syntax
+  errors when PangoCairo is unavailable. This was a regression in Graphviz
+  13.0.0. #2697
+
+## [13.0.1] – 2025-06-15
+
+### Changed
+
+- When using the CMake build system, the minimum required version of CMake has
+  been upgraded 3.14.1 → 3.21.
+- Building Graphviz from source now requires a C compiler with ISO C17 support.
+- Processing a graph with GVPR now makes explicit the default `"\N"` label for
+  nodes.
+
+### Fixed
+
+- Graphs with large weights no longer trigger double `free`s. #1494, #2331
+- `nop` preserves empty string labels. #2436
+- The order of programmatic calls to `gvContext`/`gvContextPlugin` and
+  `agmemread` no longer affects default node labels. #2434
+- Adjacency matrices are sparse and expanded on demand, removing out-of-bounds
+  accesses when computing these for some graphs. #1472
+
+## [13.0.0] – 2025-06-08
+
+### Added
+
+- Support for building the SWIG-generated Ruby language bindings has been
+  integrated into the CMake build system. This is controllable by the
+  `-DENABLE_RUBY={AUTO|ON|OFF}` option.
+- A new plugin for outputting ASCII art has been implemented, `-Tascii`. This
+  relies on [AA-lib](https://aa-project.sourceforge.net/aalib/) and is only
+  supported in the CMake build system. #2421
+- In gvpr, a new function `rename()` has been added for nodes. See `man gvpr`
+  for more information.
+
+### Changed
+
+- If Quartz is enabled on macOS, the autotools build will include support for it
+  as a built-in plugin for static builds, for dependency free i.e. PDF support.
+- Improved `agwrite` so it is much faster (linear not quadratic) when there are
+  many small subgraphs. #2593
+- **Breaking**: `rank_t.cache_nc` is now a `int64_t`.
+- **Breaking**: The `agreadline` function has been removed. #2558
+- **Breaking**: `gvRenderData` takes its `length` parameter as a `size_t *`. The
+  `GVJ_t` fields `output_data_allocated` and `output_data_position` have type
+  `size_t`.
+- The `GRAPHVIZ_CLI` variable in the CMake build system now additionally
+  controls whether the utilities `diffimg` and `prune` are built.
+- **Breaking**: The cgraph macros `agnew` and `agnnew` have been removed.
+- **Breaking**: The cgraph functions `agalloc`, `agrealloc`, and `agfree` have
+  been removed.
+- **Breaking**: The cdt queue types, `DT_QUEUE`, `Dtqueue`, `_Dtqueue` have been
+  removed.
+- **Breaking**: The cdt aliases `struct _dthold_s`, `struct _dtdata_s`,
+  `struct _dtmethod_s`, `struct _dtstat_s` have been removed.
+- **Breaking**: The cdt type `_Dttree` has been removed.
+- **Breaking**: The cdt aliases `struct _dtlink_s`, `struct _dtdisc_s`, and
+  `struct _dt_s` have been renamed to `struct dtlink_s_`, `struct dtdisc_s_`,
+  and `struct dt_s_` respectively.
+- **Breaking**: The cdt macro `DT_PRIME` has been removed.
+- **Breaking**: The cdt field `Dt_t.data` is now a `Dtdata_t` instead of
+  `Dtdata_t *`.
+- **Breaking**: `GVJ_t.imagedata` is now an `unsigned char *`.
+- The sandboxer implemented in Graphviz 12.2.1, `dot_sandbox`, supports macOS.
+- The baseline version of Autoconf required to build Graphviz from source has
+  been upgraded 2.61 → 2.69.
+- Building Graphviz from source now requires a C compiler with ISO C11 support.
+- GVPR programs are now able to print `char` and `unsigned` variables. #2587
+- CMake projects using Graphviz as a subproject (`add_subdirectory`) can now
+  link against and use `cgraph`, `pathplan`, and `xdot`.
+- CMake projects using Graphviz as an installed third-party dependency can now
+  discover its libraries with `find_package(graphviz)` and then use them as e.g.
+  `target_link_libraries(myapp PRIVATE graphviz::cgraph)`. #2598
+- Verbose `checkpath` warnings about ports not lying in their expected boxes
+  have been removed.
+- In verbose mode (`-v`) the dot layout algorithm now notes when it is entering
+  each layout phase. #2540
+- **Breaking**: The `EXPANDBP` macro has been removed.
+- **Breaking**: The `EXPANDBB` macro has been removed.
+- **Breaking**: `Agclos_t.strdict` is now an opaque pointer.
+- **Breaking**: `agstrfree` takes an extra parameter indicating whether the
+  string being freed is an HTML-like string.
+- **Breaking**: The `agcanon` function has been removed.
+- **Breaking**: The `Agiddisc_t.alloc` member has been removed.
+- **Breaking**: The `cflag` parameter to `agidsubg` has been removed.
+- The CMake build system now installs libgvpr.
+- The CMake build system now sets `DFLT_GVPRPATH` when compiling libgvpr.
+- The CMake build system now installs the included library of gvpr programs.
+- **Breaking**: The `all` parameter to `exclose` has been removed.
+- MinGW on 32-bit x86 (“mingw32”) is no longer supported as a platform.
+  Installers and release archives for this platform are no longer provided.
+  \#2649
+- `gvgen` supports a new option, `-u<seed>`, for specifying the initial state of
+  the random number generator (RNG). The way in which the RNG is seeded has
+  slightly changed.
+- **Breaking**: libcgraph’s SO name has been updated 6 → 7.
+- The core plugin’s SVG output (`-Tsvg`, `-Tsvg_inline`) now sets
+  `xml:space="preserve"` on text elements for more accurate display.
+- **Breaking**: To duplicate strings, you now should distinguish between regular
+  text strings and HTML-like strings. Regular text strings are handled through
+  `agstrdup_text` and HTML-like strings are handled through `agstrdup_html`. The
+  The `agstrdup` function has been retained for backwards compatibility, but
+  should be avoided where possible due to its ambiguity with respect to the
+  caller’s intent. Similarly for string binding, `agstrbind` has gained two
+  variants `agstrbind_text` and `agstrbind_html`. These should be used in
+  preference to `agstrbind` whenever possible. Similarly for attribute
+  creation/lookup, `agattr` has gained two variants `agattr_text` and
+  `agattr_html`. These should be used in preference to `agattr` whenever
+  possible. Similarly for safe attribute creation/lookup, `agsafeset` has gained
+  two variants `agsafeset_text` and `agsafeset_html`. These should be used in
+  preference to `agsafeset` whenever possible. Similarly, `agxset` has gained
+  two variants `agxset_text` and `agxset_html`. These should be used in
+  preference to `agxset` whenever possible. Similarly, `agset` has gained two
+  variants `agset_text` and `agset_html`. These should be used in preference to
+  `agset` whenever possible. #2089, #2641
+- **Breaking**: The `EDGEOF` macro has been removed.
+- The Autotools build system enables large file support on 32-bit platforms.
+- **Breaking**: The Graphviz plugin version has been updated 6 → 8. A side
+  effect of this is the config6 file becoming config8.
+- The core plugin’s SVG output (`-Tsvg`, `-Tsvg_inline`) uses a `viewBox` that
+  matches the image’s dimensions. This reverts behavior introduced in Graphviz
+  2.38.0 to the behavior Graphviz 2.36.0 and prior had. The difference is most
+  apparent when using a non-default `dpi` setting. #2669
+- The Tcl bindings have been updated for compatibility with Tcl 9. #2668
+- The SVG output format (`-Tsvg`, `-Tsvg_inline`) no longer duplicates font
+  families.
+- **Breaking**: The function `aginternalmapclearlocalnames` has been removed.
+  \#2664
+- In gvpr programs, the `#` and `in` operators now work on `ARGV`. #2582
+- **Breaking**: `xdot_color_stop.frac` is now a `double`.
+- The GD plugin’s PNG output (`-Tpng:cairo:gd`) now sets DPI in the written PNG.
+  \#1617
+- The GDI+ plugin’s output (`-T*:cairo:gdiplus`) now sets DPI in the written
+  output. #1617
+- The Quartz plugin’s PNG output (`-Tpng:cairo:quartz`) now sets DPI in the
+  written PNG. #1617
+- **Breaking**: The `agconcat` function now takes an extra `filename` parameter.
+  If you are updating calling code, passing `NULL` for this parameter is a
+  reasonable migration strategy.
+- **Breaking**: The `agsetfile` function has been removed.
+- The GDK plugin’s output (`-T*:cairo:gdk`) now sets DPI in written JPEGs and
+  PNGs. #1617
+- **Breaking**: The `Agsym_t` struct has gained a new member, `owner`.
+
+### Fixed
+
+- Numeric overflows when computing the total crossings in a graph with a large
+  number of crossings have been avoided. #2621
+- A `free` of an invalid pointer has been fixed in the GD plugin. This was a
+  regression in Graphviz 12.1.1.
+- A double-`free` when using rotated images was fixed in the GD plugin. This was
+  a regression in Graphviz 2.26.0.
+- Guile 2.2 discovery has been restored in the Autotools build system. This was
+  a regression in Graphviz 12.2.0. #2624
+- Legacy information about memory disciplines has been removed from the cgraph
+  man page.
+- Some information in the gvc.3 man page that contradicted the gvc.h public
+  header has been corrected.
+- Smyrna is once again compilable on macOS. This was a regression in Graphviz
+  10.0.1. #2631
+- non-HTML (regular) strings and HTML-like strings are no longer considered
+  equivalent internally. This allows you to have a non-HTML string and an
+  HTML-like string with the same textual content. #2089
+- Smyrna no longer crashes when selecting `Edit→Attributes` with no open graph.
+  \#2635
+- A bug in point map handling, where comparison of integer points were accessed
+  as doubles, has been corrected. The user facing consequences of this is
+  unknown, but could potentially lead to crashes, at least on 32-bit platforms.
+  Point maps are used by the neato layout engine. This was a regression in
+  Graphviz 12.0.0.
+- The executables in the Windows 64-bit Debug release artifacts were statically
+  linked, not dynamically linked like the 64-bit Release and all the 32-bit
+  executables. This has now been corrected. This was a regression in Graphviz
+  12.0.0. #2630
+- The `viewBox` attribute of an included SVG image no longer overrides the
+  `height` and `width` attributes, even when it precedes them. This was a
+  regression in Graphviz 2.30. #2636
+- The interpretation of `viewBox` attributes in included SVG images has been
+  corrected. #2636
+- Parsing of JPEG images used as node shapes has been corrected. This fixes a
+  problem where no or incorrectly sized images appeared in the output. Please
+  note that a bug in the GD plugin, which causes Graphviz to crash in Windows
+  Debug builds, now unfortunately seems to always occur when using the GD
+  plugin and JPEG images as node shapes. See
+  https://graphviz.org/docs/outputs/#image-formats for details. #2619
+- `twopi` no longer crashes when processing graphs with `splines="ortho"`. #2643
+- Network simplex functions have been refactored to avoid recursion. Now graphs
+  with deep node chains that previously caused stack overflows can be processed.
+  \#2646
+- Calling the GVPR function `lock` with a second argument `> 2³¹ - 1` is no
+  longer misinterpreted as a negative number.
+- Out-of-bounds accesses during `gvgen` random tree generation have been fixed.
+  \#2640
+- `gvmap` no longer reads out-of-bounds memory when processing the
+  `-c_opacity=…` command line option. This was a regression in Graphviz 2.49.0.
+- Using `rankdir=LR` in combination with `ltail` no longer causes crashes in
+  edge cases. #1949
+- Using `splines=curved` no longer causes crashes when cut points unexpectedly
+  do not intersect bounding boxes. #1453
+- In the CMake build system, the configuration step during installation
+  (`dot -c`) now anticipates that `$LD_LIBRARY_PATH` and `$DYLD_LIBRARY_PATH`
+  may be non-empty. #2676
+- Failures during installing nodes into ranks now results in a graceful exit
+  rather than referencing invalid memory. #1581
+- When using the Tcl bindings, deleting a graph no longer triggers a
+  use-after-free. This was a regression in Graphviz 2.30. #2618
+- The `layout` command in the Tcl bindings works once again. This was a
+  regression in Graphviz 2.42.0. #2618
+- In the CMake build system, configuring with
+  `-DENABLE_PYTHON=ON -DENABLE_SWIG=ON` no longer spuriously fails. #2675
+- An assertion failure when processing graphs with empty ranks has been fixed.
+  \#1514
+- Using GVPR to set a default attribute on a subgraph whose root graph has no
+  default for that attribute no longer incorrectly sets the default on the root
+  graph. #2639
+- Mingle no longer crashes when doing Y coordinate search. This was a regression
+  in Graphviz 2.47.0. #2599
+- Smyrna no longer frees invalid pointers when processing xdot input. This was a
+  regression in Graphviz 2.50.0. #2687
+- Smyrna no longer crashes when processing xdot gradient colors or font
+  characters. This was a regression in Graphviz 2.34.0.
 
 ## [12.2.1] – 2024-12-07
 
@@ -21,6 +739,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JPEG images without an `APP0` leading segment are supported for use in `src`
   fields and friends. Previously Graphviz was overly strict with the types of
   JPEGs it would recognize. #2619
+- The CMake build system now discovers and uses `pango_fc_font_lock_face` if
+  possible, for the Pango plugin to provide more information about used fonts.
 
 ### Fixed
 
@@ -37,7 +757,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `\n"`) are once again correctly escaped in dot or canonical output. This was a
   regression in Graphviz 9.0.0. #2614
 - `dot_builtins` no longer lists duplicate format options in its error messages.
-  #2604
+  \#2604
 - A precision error that resulted in truncated edge lines has been corrected.
   This was a regression in Graphviz 12.0.0. #2620
 - The xlib plugin (`-Tx11`) resets its initialization state during finalization.
@@ -75,7 +795,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Autotools release artifacts for macOS (`Darwin_*_graphviz-*.tar.gz`) now
   use relative paths in links to dependent libraries and plugins. This should
   make the tree relocatable instead of having to live at /Users/gitlab/builds.
-  #2501
+  \#2501
 - `gml2gv` no longer maps GML `label` attributes to Graphviz `name` attributes.
   These are now mapped to Graphviz `label` attributes. #2586
 
@@ -105,7 +825,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a string ending in a trailing `%` (e.g. `vgpane0 bind triangle %`) no longer
   causes later out-of-bounds reads during triangulation. Like the previous
   entries, this bug seems to have existed since the first revision of Graphviz.
-  #2596
+  \#2596
 - Mouse right-clicks in Smyrna are no longer sticky. In some contexts,
   right-clicking the mouse would register a mouse down event but no mouse up
   event, leading Smyrna to believe the user was dragging with the right button
@@ -263,7 +983,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was masked by the bug discussed in the prior CHANGELOG entry that made it not
   possible to select `overlap=ortho_xy` or `overlap=porthoxy`.
 - `splines = true` merging multiedges together when using the neato engine.
-  #2241 (fixed on Windows by enabling GTS)
+  \#2241 (fixed on Windows by enabling GTS)
 - The GVC output writing APIs handle writes of compressed data `> UINT_MAX` more
   correctly.
 - GVPR casts of strings to floats now produce the expected values. This was a
@@ -424,7 +1144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The core PostScript output format (`-Tps`) warns if using an
   out-of-specification font name. To avoid this, use a more sophisticated output
   format like Cairo (`-Tps:cairo`) that does font name lookup and translation.
-  #218
+  \#218
 - **Breaking**: The libpack functions `putRects`, `packRects`, `putGraphs`,
   `packGraphs`, `packSubgraphs`, `pack_graph`, `shiftGraphs`, `ccomps`,
   `cccomps`, and `pccomps` now take the number of items they are operating on
@@ -451,8 +1171,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not be the case, so in future side-effecting changes to any of the three build
   systems will be included here. #2527, #2528
 - The precision of `sep`- and `esep`-based calculations has been improved.
-- **Breaking**: Defines `AGRAPH`, `AGNODE`, `AGOUTEDGE`, `AGINEDGE`, and `AGEDGE` are
-  replaced with `enum`.
+- **Breaking**: Defines `AGRAPH`, `AGNODE`, `AGOUTEDGE`, `AGINEDGE`, and
+  `AGEDGE` are replaced with `enum`.
 - **Breaking**: The `obj_state_t.url_bsplinemap_poly_n` field is now a `size_t`
   and the `obj_state_t.url_bsplinemap_n` field is now a `size_t *`.
 - **Breaking**: The `Ppoly_t.pn` (`Ppolyline_t.pn`) field is now a `size_t`.
@@ -520,7 +1240,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   algorithm has been corrected. This would previously cause certain runs to
   infer incorrect ordering or subtrees. This was a regression in Graphviz
   2.40.0. #2391, #2529
-- Compass points may be more accurately placed on the node boundary in some cases.
+- Compass points may be more accurately placed on the node boundary in some
+  cases.
 - A very small random adjustment in the calculation of the space available for
   edge routing around ellipse shaped nodes in fdp and neato layouts, has been
   removed.
@@ -592,8 +1313,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Agraph_t.seq_link`. `Agraph_t.g_dict` has been split into `Agraph_t.g_id`
   and `Agraph_t.g_seq`.
 - **Breaking**: `gvpropts.n_outgraphs` is now a `size_t`.
-- The OCaml bindings have been removed. If you use these bindings, please contact
-  the maintainers to notify them of the existence of users.
+- The OCaml bindings have been removed. If you use these bindings, please
+  contact the maintainers to notify them of the existence of users.
 - **Breaking**: `polygon_t.sides` and `polygon_t.peripheries` are now `size_t`s.
 - **Breaking**: liblab_gamut is no longer included in a Graphviz installation.
   This library had no accompanying header, so using it was not easy. If you are
@@ -764,11 +1485,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fixed also for the `normal` and `inv`
   [edge arrow shapes](https://graphviz.org/doc/info/arrows.html)
   when using the `l` or `r`
-  [arrow shape modifiers](https://graphviz.org/doc/info/arrows.html#shape-modifiers). \
+  [arrow shape modifiers](https://graphviz.org/doc/info/arrows.html#shape-modifiers).
   Slightly improved for the `normal` and `inv`
   [edge arrow shapes](https://graphviz.org/doc/info/arrows.html)
   when not using any
-  [arrow shape modifier](https://graphviz.org/doc/info/arrows.html#shape-modifiers). \
+  [arrow shape modifier](https://graphviz.org/doc/info/arrows.html#shape-modifiers).
   Fixed also for the `crow` and `vee`
   [edge arrow shapes](https://graphviz.org/doc/info/arrows.html#primitive-shapes)
   and [record based nodes](https://graphviz.org/doc/info/shapes.html#record).
@@ -1683,10 +2404,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - various memory leaks !1699
 - Fix bad free in lefty !1709
 - typo in pathcross #1926
-- Out-of-bounds write caused by incorrect error handling of malloc in genUserdata #1928
+- Out-of-bounds write caused by incorrect error handling of malloc in
+  genUserdata #1928
 - Offer .tar.xz files too #454
 - Header file graphviz_version.h has no include guards #1929
-- regression: newlines embedded in quoted labels / node names are not preserved in 2.46.0 #1931
+- regression: newlines embedded in quoted labels / node names are not preserved
+  in 2.46.0 #1931
 - Properly fill graphviz_version.h !1706
 
 ## [2.46.0] - 2021-01-18
@@ -1710,7 +2433,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - gvpr: line numbers in gvpr errors/warnings are incorrect #1594
 - URL typo in patchwork man page
-- Escaped backslashes are not correctly handled when producing xdot with dot #165
+- Escaped backslashes are not correctly handled when producing xdot with dot
+  \#165
 - heap-over-flow(off-by-null) in lib/common/shapes.c #1700
 - Windows MSBuild executables have the wrong version #1745
 - Cast Overflow at pango_textlayout #1314
@@ -1720,8 +2444,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incorrect 'Arrow type "s" unknown' error #1444
 - segfault on reading 0x10 #1724
 - Null-dereference READ (144736912) #1676
-- "Warning! PATH too long installer unable to modify PATH!" using CMake Windows installer and PATH length > 1024 #1770
-- gvedit -? gives "option - unrecognized - ignored" instead of showing usage #1813
+- "Warning! PATH too long installer unable to modify PATH!" using CMake Windows
+  installer and PATH length > 1024 #1770
+- gvedit -? gives "option - unrecognized - ignored" instead of showing usage
+  \#1813
 - lefty is not built for Windows (fixed for MSBuild builds only) #1818
 - a failure to detect OpenGL glGenTextures() errors has been corrected
 - sfio does compile time benchmarknig #1422
@@ -1754,8 +2480,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Graphviz always crash with this simple dot file #167
 - Seg fault in dot #1771
 - gml2gv doesn't handle some attributes correctly #1869
-- Add missing circo, fdp, neato, osage, patchwork, sfdp & twopi tools to Windows builds (copies of dot)
-- Add gv2gml tool to CMake (copy of gml2gv on Windows, symlink to gml2gv otherwise)
+- Add missing circo, fdp, neato, osage, patchwork, sfdp & twopi tools to Windows
+  builds (copies of dot)
+- Add gv2gml tool to CMake (copy of gml2gv on Windows, symlink to gml2gv
+  otherwise)
 - Regression: fdp generates internal names in the output #1876
 - Regression: fdp assertion error on cluster in edge #1877
 - Regression in id / &lt;title&gt; in svg for twopi #1907
@@ -1767,7 +2495,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - graphviz-2.42.2-coverity-scan-fixes.patch
   - graphviz-2.42.2-dotty-menu-fix.patch
   - graphviz-2.42.2-ocaml-allow-const-cast.patch
-- some allocation failures that could previously allow memory corruption now exit
+- some allocation failures that could previously allow memory corruption now
+  exit
 - lab_gamut.3.pdf is no longer included in release archives
 
 ### Changed
@@ -1783,7 +2512,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.44.0] - 2020-04-08
 
 ### Added
-- New SGD mode in neato (thanks [Jonathan Zheng](https://gitlab.com/jxz12/graphviz/-/tree/sgd))
+- New SGD mode in neato (thanks
+  [Jonathan Zheng](https://gitlab.com/jxz12/graphviz/-/tree/sgd))
 - Add pkg-config files !1322
 - tred: add feature to output removed edges to stderr upon request !1326
 - Fix issue #1671: Workaround: avoid creating a virtual edge loop. !1328
@@ -1842,7 +2572,8 @@ December 20, 2016
 	language bindings (John Ellson)
 	- number rounding added to SVG renderer (same as PS and TK rounding)
 	to aid regression testing. (John Ellson)
-	- additional regressson test framework, used in Travis CI builds. (Erwin Janssen)
+	- additional regressson test framework, used in Travis CI builds. (Erwin
+    Janssen)
 	- PHP7 support (requires swig-3.0.11 or later). (John Ellson)
 	- Allow user to specify clustering algorithm in gvmap. (Emden Gansner)
 	- Add Sierpinski graph generator to gvgen. (Emden Gansner)
@@ -1859,8 +2590,9 @@ June 18, 2016
 February 13, 2016
 	- Add cylinder shape for databases.
 	- Free installed plugins
-	- Update makefile for dot so that the using libpanco_C in the static build include PANGOFT2
-        as well as PANGOCAIRO_LIBS (needed for some versions of Ubuntu)
+	- Update makefile for dot so that the using libpanco_C in the static build
+    include PANGOFT2 as well as PANGOCAIRO_LIBS (needed for some versions of
+    Ubuntu)
 February 1, 2016
 	- Add json output format
 April 26, 2015
@@ -1870,8 +2602,8 @@ September 9, 2014
 August 12, 2014
 	- Add icurve arrowhead.
 July 28, 2014
-	- Revert to old, translate to origin semantics in neato, etc. Add flag notranslate if that is
-          what the user desires.
+	- Revert to old, translate to origin semantics in neato, etc. Add flag
+    notranslate if that is what the user desires.
 April 13, 2014
 	- Release 2.38.0
 	- Resolves bugs: 2409, 2413, 2417, 2420, 2422, 2423, 2425
@@ -1883,13 +2615,14 @@ March 9, 2014
 March 4, 2014
 	- Fix bugs in gvpr and gv.cpp so edges can be created in subgraphs.
 	- Add edgepaint program for coloring edges to make them easier to tell apart.
-	- Modify neato to avoid unnecessary translations of output. This allows positions
-	given on input to remain the same on output.
+	- Modify neato to avoid unnecessary translations of output. This allows
+    positions	given on input to remain the same on output.
 	- Fix swig java package to work and support gv.renderresult.
-	- Fix test for the absence of layout (old test relied on statically allocated Agraphinfo_t).
+	- Fix test for the absence of layout (old test relied on statically allocated
+    Agraphinfo_t).
 	- HTML-like tables and cells can now specify which borders should be drawn.
-	- The fixedsize attribute now takes the value "shape" which allows labels much larger than the
-	node shape.
+	- The fixedsize attribute now takes the value "shape" which allows labels much
+    larger than the	node shape.
 January 11, 2014
 	- Release 2.36.0
 	- Resolves bugs: 2372, 2384, 2388, 2391, 2392, 2383, 2395, 2401, 2406
@@ -1936,15 +2669,18 @@ July 12, 2012
 June 7, 2012
 	- Add random rooted tree generation to gvgen
 February 29, 2012
-	- Allow GVPRPATH to specify that the default path be prepended or appended to it.
+	- Allow GVPRPATH to specify that the default path be prepended or appended to
+    it.
 February 27, 2012
-	- Support arbitrary lists of layers; allow the user to specify arbitrary layers for output.
+	- Support arbitrary lists of layers; allow the user to specify arbitrary layers
+    for output.
 February 24, 2012
 	- A collection of gvpr scripts, which were part of the source package, are now
-	installed in <prefix>/share/graphviz/gvpr, and the that path is used as part of th
-	default built-in path for gvpr.
+	installed in <prefix>/share/graphviz/gvpr, and the that path is used as part of
+  the	default built-in path for gvpr.
 February 15, 2012
-	- Update libexpr to reflect Glenn Fowler's changes including scopes for variables.
+	- Update libexpr to reflect Glenn Fowler's changes including scopes for
+    variables.
 February 9, 2012
 	- Add next graph variable to gvpr
 February 8, 2012
@@ -2132,17 +2868,20 @@ March 10, 2008
 	- support tcl/tk-8.5
 	- support gcc-4.3
 	- support for node usershapes/images in svg format (thanks Alex Poylisher)
-	- install: perl, php, python, ruby, tcl, bindings in language-specified directories
+	- install: perl, php, python, ruby, tcl, bindings in language-specified
+    directories
 	- add arrowhead scaling with edge penwidth
 	- add "folder" node shape (thanks Pander)
 	- many windows and mac fixes (thanks Glen)
-	- add "smyna" large graph view (thanks Arif) (not yet included in binary distros)
+	- add "smyna" large graph view (thanks Arif) (not yet included in binary
+    distros)
 December 12, 2007
 	- Release 2.16.1
 	- Fixed bugs: 1228 1234 1238 1239 1245
 	- Improvements to PHP binding
 	- Improvements to OCAML binding
-	- Make regression tests run from the build tree, rather than require installation
+	- Make regression tests run from the build tree, rather than require
+    installation
 	- Repair freetype detection on RedHat-7 (Yes, people still use it!!)
 	- Fix zoom-at-mouse-location in -Txlib and -Tgtk
 	- Fix some dotty regressions
@@ -2158,11 +2897,14 @@ November 9, 2007
 	- add "tab" "box3d" and "component" shapes.  - Diomidis Spinellis
 	- replace arith.h in distro
 	- add functions to access version info to avoid need for gvcint.h
-	- Fix problem with irregular character spacing at 96dpi in pango/cairo output formats.
+	- Fix problem with irregular character spacing at 96dpi in pango/cairo output
+    formats.
 	- Add gdk_pixbuf plugin providing: .bmp .ico .jpg .png .tif
 	- Add DevIL plugin providing: .bmp .jpg .png .tif .tga
-	- Extend GD plugin to provide a backend to cairo for: .gif .jpg .png .gd .gd2 .wbmp  <- gifs are now antialiased
-	- Rework plugin framework to separate device from renderer, and to autoload load dependendent plugins
+	- Extend GD plugin to provide a backend to cairo for: .gif .jpg .png .gd .gd2
+    .wbmp  <- gifs are now antialiased
+	- Rework plugin framework to separate device from renderer, and to autoload
+    load dependendent plugins
 	- show defaults in output from: ./configure --help
 	- add more info to dot -v  and dot -v2 debug outputs
 	- various issues with CR/LF in windows, but not in binary outputs.
@@ -2219,10 +2961,15 @@ November 27, 2006
 	  -- -Tpng now uses cairo   (-Tpng:gd for old gd based renderer)
 	  -- -Tpdf now available
 	  -- -Tps:cairo now available (-Tps is a direct ps renderer not based on cairo)
-	  -- -Tsvg:cairo now available (-Tsvg is a direct svg renderer not based on cairo)
-	  -- -Txlib now available -- "dot -Tx11 foo.dot"  watches foo.dot with inotify and updates
-	  -- -Tgtk now available -- eventually to provide a graph editing capability - not fully working
-	  -- -Tswf "Flash" now available using the ming library. Currently has incomplete font support and not yet in Fedora rpms because ming not yet available as rpm.
+	  -- -Tsvg:cairo now available (-Tsvg is a direct svg renderer not based on
+       cairo)
+	  -- -Txlib now available -- "dot -Tx11 foo.dot"  watches foo.dot with inotify
+       and updates
+	  -- -Tgtk now available -- eventually to provide a graph editing capability -
+       not fully working
+	  -- -Tswf "Flash" now available using the ming library. Currently has
+       incomplete font support and not yet in Fedora rpms because ming not yet
+       available as rpm.
 	- remove hard gd dependencies from dot.  gd renderers now provided
 	  as optional plugin.   Deprecated, but required for -Tjpg, -Tgif and -Tvrml.
 	- gvpr - Add kindOf function, plus functions to set and get default values
@@ -2314,7 +3061,8 @@ April 7, 2005
 January 19, 2005
 	- release 2.2
 	- fix bugs: 86 345 517 579 580 597 600 601 604
-	- use the original cpl1.0.txt as the license master, instead of CPL.html        - fix for bug generating in memory bitmaps that was affecting webdot
+	- use the original cpl1.0.txt as the license master, instead of CPL.html
+  - fix for bug generating in memory bitmaps that was affecting webdot
 	- fixes for windows builds
 	- documentation updates
 December 11, 2004
@@ -2992,6 +3740,30 @@ March 13, 2000: Use AM_PROG_LIBTOOL instead of AC_PROG_LIBTOOL
    in configure.in.  John Ellson <ellson@graphviz.org>
 ```
 
+[16.1.3]: https://gitlab.com/graphviz/graphviz/compare/16.1.2...16.1.3
+[16.1.2]: https://gitlab.com/graphviz/graphviz/compare/16.1.1...16.1.2
+[16.1.1]: https://gitlab.com/graphviz/graphviz/compare/16.1.0...16.1.1
+[16.1.0]: https://gitlab.com/graphviz/graphviz/compare/16.0.0...16.1.0
+[16.0.0]: https://gitlab.com/graphviz/graphviz/compare/15.1.1...16.0.0
+[15.1.1]: https://gitlab.com/graphviz/graphviz/compare/15.1.0...15.1.1
+[15.1.0]: https://gitlab.com/graphviz/graphviz/compare/15.0.0...15.1.0
+[15.0.0]: https://gitlab.com/graphviz/graphviz/compare/14.1.5...15.0.0
+[14.1.5]: https://gitlab.com/graphviz/graphviz/compare/14.1.4...14.1.5
+[14.1.4]: https://gitlab.com/graphviz/graphviz/compare/14.1.3...14.1.4
+[14.1.3]: https://gitlab.com/graphviz/graphviz/compare/14.1.2...14.1.3
+[14.1.2]: https://gitlab.com/graphviz/graphviz/compare/14.1.1...14.1.2
+[14.1.1]: https://gitlab.com/graphviz/graphviz/compare/14.1.0...14.1.1
+[14.1.0]: https://gitlab.com/graphviz/graphviz/compare/14.0.5...14.1.0
+[14.0.5]: https://gitlab.com/graphviz/graphviz/compare/14.0.4...14.0.5
+[14.0.4]: https://gitlab.com/graphviz/graphviz/compare/14.0.2...14.0.4
+[14.0.2]: https://gitlab.com/graphviz/graphviz/compare/14.0.1...14.0.2
+[14.0.1]: https://gitlab.com/graphviz/graphviz/compare/14.0.0...14.0.1
+[14.0.0]: https://gitlab.com/graphviz/graphviz/compare/13.1.2...14.0.0
+[13.1.2]: https://gitlab.com/graphviz/graphviz/compare/13.1.1...13.1.2
+[13.1.1]: https://gitlab.com/graphviz/graphviz/compare/13.1.0...13.1.1
+[13.1.0]: https://gitlab.com/graphviz/graphviz/compare/13.0.1...13.1.0
+[13.0.1]: https://gitlab.com/graphviz/graphviz/compare/13.0.0...13.0.1
+[13.0.0]: https://gitlab.com/graphviz/graphviz/compare/12.2.1...13.0.0
 [12.2.1]: https://gitlab.com/graphviz/graphviz/compare/12.2.0...12.2.1
 [12.2.0]: https://gitlab.com/graphviz/graphviz/compare/12.1.2...12.2.0
 [12.1.2]: https://gitlab.com/graphviz/graphviz/compare/12.1.1...12.1.2

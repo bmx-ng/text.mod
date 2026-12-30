@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,6 +14,8 @@
 #include <assert.h>
 #include <float.h>
 #include <limits.h>
+#include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -30,15 +32,18 @@
 #include <common/color.h>
 
 #include <cgraph/cgraph.h>
-#include <cgraph/strview.h>
 #include <common/render.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
+#include <util/overflow.h>
+#include <util/strview.h>
+#include <util/unreachable.h>
 
 /* for wind() */
 #include <pathplan/pathutil.h>
 
-typedef enum { FORMAT_VRML, } format_type;
+enum { FORMAT_VRML, };
 
 #define BEZIERSUBDIVISION 10
 
@@ -64,8 +69,7 @@ static void vrml_end_job(GVJ_t *job) {
   free(job->context);
 }
 
-/* gdirname:
- * Returns directory pathname prefix
+/* Returns directory pathname prefix
  * Code adapted from dgk
  */
 static strview_t gdirname(const char *pathname){
@@ -150,10 +154,9 @@ static int color_index(gdImagePtr im, gvcolor_t color)
 		    alpha);
 }
 
-static int set_penstyle(GVJ_t * job, gdImagePtr im, gdImagePtr brush)
-{
+static int set_penstyle(GVJ_t *job, gdImagePtr im) {
     obj_state_t *obj = job->obj;
-    int i, pen, pencolor, transparent, width, dashstyle[20];
+    int i, pen, pencolor, transparent, dashstyle[20];
 
     pen = pencolor = color_index(im, obj->pencolor);
     transparent = gdImageGetTransparent(im);
@@ -172,13 +175,13 @@ static int set_penstyle(GVJ_t * job, gdImagePtr im, gdImagePtr brush)
         gdImageSetStyle(im, dashstyle, 12);
         pen = gdStyled;
     }
-    width = obj->penwidth * job->scale.x;
+    int width = d2i(obj->penwidth * job->scale.x);
     if (width < PENWIDTH_NORMAL)
         width = PENWIDTH_NORMAL;  /* gd can't do thin lines */
     gdImageSetThickness(im, width);
     /* use brush instead of Thickness to improve end butts */
     if (width != (int)PENWIDTH_NORMAL) {
-        brush = gdImageCreate(width, width);
+        gdImagePtr const brush = gdImageCreate(width, width);
         gdImagePaletteCopy(brush, im);
         gdImageFilledRectangle(brush, 0, 0, width - 1, width - 1, pencolor);
         gdImageSetBrush(im, brush);
@@ -186,6 +189,7 @@ static int set_penstyle(GVJ_t * job, gdImagePtr im, gdImagePtr brush)
             pen = gdStyledBrushed;
         else
             pen = gdBrushed;
+        gdImageDestroy(brush);
     }
     return pen;
 }
@@ -216,7 +220,7 @@ static void vrml_end_page(GVJ_t *job)
     /* Roughly fill 3/4 view assuming FOV angle of M_PI/4.
      * Small graphs and non-square aspect ratios will upset this.
      */
-    z = (0.6667*d)/tan(M_PI/8.0) + state->MinZ;  /* fill 3/4 of view */
+    z = 0.6667 * d / tan(M_PI / 8.0) + state->MinZ; // fill ¾ of view
 
     if (!state->Saw_skycolor)
 	gvputs(job,   " Background { skyColor 1 1 1 }\n");
@@ -233,7 +237,6 @@ static void vrml_begin_node(GVJ_t *job)
     obj_state_t *obj = job->obj;
     node_t *n = obj->u.n;
     double z = obj->z;
-    int width, height;
     int transparent;
     state_t *state = job->context;
 
@@ -246,8 +249,8 @@ static void vrml_begin_node(GVJ_t *job)
 		agerrorf("failed to open file for writing PNG node image\n");
 	}
 
-	width  = (ND_lw(n) + ND_rw(n)) * state->Scale + 2 * NODE_PAD;
-	height = (ND_ht(n)           ) * state->Scale + 2 * NODE_PAD;
+	const int width  = d2i((ND_lw(n) + ND_rw(n)) * state->Scale + 2 * NODE_PAD);
+	const int height = d2i((ND_ht(n)           ) * state->Scale + 2 * NODE_PAD);
 	state->im = gdImageCreate(width, height);
 
 	/* make background transparent */
@@ -287,13 +290,12 @@ finishSegment (GVJ_t *job, edge_t *e)
 {
     pointf p0 = gvrender_ptf(job, ND_coord(agtail(e)));
     pointf p1 = gvrender_ptf(job, ND_coord(aghead(e)));
-    double o_x, o_y, o_z;
-    double x, y, y0, z, theta;
+    double x, y, z;
     state_t *state = job->context;
 
-    o_x = ((double)(p0.x + p1.x))/2;
-    o_y = ((double)(p0.y + p1.y))/2;
-    o_z = (state->Fstz + state->Sndz) / 2;
+    const double o_x = (p0.x + p1.x) / 2.0;
+    const double o_y = (p0.y + p1.y) / 2.0;
+    const double o_z = (state->Fstz + state->Sndz) / 2;
     /* Compute rotation */
     /* Pick end point with highest y */
     if (p0.y > p1.y) {
@@ -310,14 +312,12 @@ finishSegment (GVJ_t *job, edge_t *e)
     x -= o_x;
     y -= o_y;
     z -= o_z;
-    if (p0.y > p1.y)
-	theta = acos(2 * y / state->EdgeLen) + M_PI;
-    else
-	theta = acos(2 * y / state->EdgeLen);
-    if (!x && !z)   /* parallel  to y-axis */
+    const double theta =
+      acos(2 * y / state->EdgeLen) + (p0.y > p1.y ? M_PI : 0);
+    if (fabs(x) < 0.0005 && fabs(z) < 0.0005) // parallel to y-axis
 	x = 1;
 
-    y0 = (state->HeadHt - state->TailHt) / 2.0;
+    const double y0 = (state->HeadHt - state->TailHt) / 2.0;
     gvputs(job,   "      ]\n");
     gvprintf(job, "      center 0 %.3f 0\n", y0);
     gvprintf(job, "      rotation %.3f 0 %.3f %.3f\n", -z, x, -theta);
@@ -364,13 +364,12 @@ static void vrml_textspan(GVJ_t *job, pointf p, textspan_t * span)
 	color_index(state->im, obj->pencolor),
 	span->font->size,
         DEFAULT_DPI,
-	job->rotation ? (M_PI / 2) : 0,
+	job->rotation ? M_PI / 2 : 0,
 	span->font->name,
 	span->str);
 }
 
-/* interpolate_zcoord:
- * Given 2 points in 3D p = (fst.x,fst.y,fstz) and q = (snd.x, snd.y, sndz),
+/* Given 2 points in 3D p = (fst.x,fst.y,fstz) and q = (snd.x, snd.y, sndz),
  * and a point p1 in the xy plane lying on the line segment connecting 
  * the projections of the p and q, find the z coordinate of p1 when it
  * is projected up onto the segment (p,q) in 3-space. 
@@ -382,38 +381,27 @@ interpolate_zcoord(GVJ_t *job, pointf p1, pointf fst, double fstz, pointf snd, d
 {
     obj_state_t *obj = job->obj;
     edge_t *e = obj->u.e;
-    double len, d, rv;
 
-    if (fstz == sndz)
-	return fstz;
     if (ND_rank(agtail(e)) != ND_rank(aghead(e))) {
-	if (snd.y == fst.y)
-	    rv = (fstz + sndz) / 2.0;
-	else
-	    rv = fstz + (sndz - fstz) * (p1.y - fst.y) / (snd.y - fst.y);
+	double res;
+	if (fdiv_overflow(fstz + (sndz - fstz) * (p1.y - fst.y), snd.y - fst.y, &res))
+	    return (fstz + sndz) / 2.0;
+	return res;
     } 
-    else {
-	len = DIST(fst, snd);
-	d = DIST(p1, fst)/len;
-	rv = fstz + d*(sndz - fstz);
-    }
-    return rv;
+    const double len = DIST(fst, snd);
+    const double d = DIST(p1, fst) / len;
+    return fstz + d * (sndz - fstz);
 }
 
-/* collinear:
- * Return true if the 3 points starting at A are collinear.
- */
+/// return true if the 3 points starting at A are collinear
 static int
 collinear (pointf * A)
 {
-    double w;
-
-    w = wind(A[0],A[1],A[2]);
+    const double w = wind(A[0],A[1],A[2]);
     return fabs(w) <= 1;
 }
 
-/* straight:
- * Return true if bezier points are collinear
+/* Return true if Bézier points are collinear
  * At present, just check with 4 points, the common case.
  */
 static int straight(pointf *A, size_t n) {
@@ -457,8 +445,7 @@ doSegment (GVJ_t *job, pointf* A, pointf p0, double z0, pointf p1, double z1)
                   "    }\n");
 }
 
-/* nearTail:
- * Given a point a and edge e, return true if a is closer to the
+/* Given a point a and edge e, return true if a is closer to the
  * tail of e than the head.
  */
 static int
@@ -467,7 +454,7 @@ nearTail (GVJ_t* job, pointf a, Agedge_t* e)
     pointf tp = gvrender_ptf(job, ND_coord(agtail(e)));
     pointf hp = gvrender_ptf(job, ND_coord(aghead(e)));
 
-    return (DIST2(a, tp) < DIST2(a, hp));
+    return DIST2(a, tp) < DIST2(a, hp);
 }
 
     /* this is gruesome, but how else can we get z coord */
@@ -507,9 +494,9 @@ static void vrml_bezier(GVJ_t *job, pointf *A, size_t n, int filled) {
     }
     gvputs(job,   " ]\n");
     gvprintf(job, "  crossSection [ %.3f %.3f, %.3f %.3f, %.3f %.3f, %.3f %.3f ]\n",
-	    (obj->penwidth), (obj->penwidth), -(obj->penwidth),
-	    (obj->penwidth), -(obj->penwidth), -(obj->penwidth),
-	    (obj->penwidth), -(obj->penwidth));
+	    obj->penwidth, obj->penwidth, -obj->penwidth,
+	    obj->penwidth, -obj->penwidth, -obj->penwidth,
+	    obj->penwidth, -obj->penwidth);
     gvputs(job,   "}\n");
     gvprintf(job, " appearance DEF E%d Appearance {\n", AGSEQ(e));
     gvputs(job,   "   material Material {\n"
@@ -523,9 +510,7 @@ static void vrml_bezier(GVJ_t *job, pointf *A, size_t n, int filled) {
                   "}\n");
 }
 
-/* doArrowhead:
- * If edge is straight, we attach a cone to the edge as a group.
- */
+/// if edge is straight, we attach a cone to the edge as a group
 static void doArrowhead (GVJ_t *job, pointf * A)
 {
     obj_state_t *obj = job->obj;
@@ -577,7 +562,6 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
     pointf p, mp;
     gdPoint *points;
     int pen;
-    gdImagePtr brush = NULL;
     double theta;
     state_t *state = job->context;
 
@@ -593,7 +577,7 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
 	break;
     case NODE_OBJTYPE:
 	n = obj->u.n;
-	pen = set_penstyle(job, state->im, brush);
+	pen = set_penstyle(job, state->im);
 	points = gv_calloc(np, sizeof(gdPoint));
 	for (size_t i = 0; i < np; i++) {
 	    mp = vrml_node_point(job, n, A[i]);
@@ -605,8 +589,6 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
 	    gdImageFilledPolygon(state->im, points, (int)np, color_index(state->im, obj->fillcolor));
 	gdImagePolygon(state->im, points, (int)np, pen);
 	free(points);
-	if (brush)
-	    gdImageDestroy(brush);
 
 	gvputs(job,   "Shape {\n"
 	              "  appearance Appearance {\n"
@@ -635,9 +617,8 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
     case EDGE_OBJTYPE:
 	e = obj->u.e;
 	if (np != 3) {
-	    static int flag;
-	    if (!flag) {
-		flag++;
+	    static atomic_flag flag;
+	    if (!atomic_flag_test_and_set(&flag)) {
 		agwarningf(
 		  "vrml_polygon: non-triangle arrowheads not supported - ignoring\n");
 	    }
@@ -661,7 +642,7 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
 
 	z = GETZ(job,obj,p,e);
 
-	/* FIXME: arrow vector ought to follow z coord of bezier */
+	/* FIXME: arrow vector ought to follow z coord of Bézier */
 	gvputs(job,   "Transform {\n");
 	gvprintf(job, "  translation %.3f %.3f %.3f\n", p.x, p.y, z);
 	gvputs(job,   "  children [\n"
@@ -678,12 +659,12 @@ static void vrml_polygon(GVJ_t *job, pointf *A, size_t np, int filled) {
 	              "  ]\n"
 	              "}\n");
 	break;
+    default:
+	UNREACHABLE();
     }
 }
 
-/* doSphere:
- * Output sphere in VRML for point nodes.
- */
+/// output sphere in VRML for point nodes
 static void doSphere(GVJ_t *job, pointf p, double z, double rx) {
     obj_state_t *obj = job->obj;
 
@@ -722,7 +703,6 @@ static void vrml_ellipse(GVJ_t * job, pointf * A, int filled)
     pointf npf, nqf;
     point np;
     int pen;
-    gdImagePtr brush = NULL;
     state_t *state = job->context;
 
     rx = A[1].x - A[0].x;
@@ -738,7 +718,7 @@ static void vrml_ellipse(GVJ_t * job, pointf * A, int filled)
 	    doSphere(job, A[0], z, rx);
 	    return;
 	}
-	pen = set_penstyle(job, state->im, brush);
+	pen = set_penstyle(job, state->im);
 
 	npf = vrml_node_point(job, n, A[0]);
 	nqf = vrml_node_point(job, n, A[1]);
@@ -751,9 +731,6 @@ static void vrml_ellipse(GVJ_t * job, pointf * A, int filled)
 	if (filled)
 	    gdImageFilledEllipse(state->im, np.x, np.y, dx, dy, color_index(state->im, obj->fillcolor));
 	gdImageArc(state->im, np.x, np.y, dx, dy, 0, 360, pen);
-
-	if (brush)
-	    gdImageDestroy(brush);
 
 	gvputs(job,   "Transform {\n");
 	gvprintf(job, "  translation %.3f %.3f %.3f\n", A[0].x, A[0].y, z);
@@ -785,11 +762,14 @@ static void vrml_ellipse(GVJ_t * job, pointf * A, int filled)
 	gvprintf(job, "  translation %.3f %.3f %.3f\n", A[0].x, A[0].y, z);
 	gvputs(job,   "  children [\n"
 	              "    Shape {\n");
-	gvprintf(job, "      geometry Sphere {radius %.3f }\n", (double) rx);
+	gvprintf(job, "      geometry Sphere {radius %.3f }\n", rx);
 	gvprintf(job, "      appearance USE E%d\n", AGSEQ(e));
 	gvputs(job,   "    }\n"
 	              "  ]\n"
 	              "}\n");
+	break;
+    default:
+	UNREACHABLE();
     }
 }
 

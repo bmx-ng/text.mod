@@ -7,13 +7,15 @@
  *
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Authors: Stephen North, Emden Gansner
  * Contributors: Details at https://graphviz.org
  */
+
+#include "config.h"
 
 #include <cgraph/cghdr.h>
 #include <stdbool.h>
@@ -40,10 +42,10 @@ static void addRevEdge(Agraph_t *g, Agedge_t *e) {
 
   agcopyattr(e, f);
 
-  sym = agattr(g, AGEDGE, TAILPORT_ID, 0);
+  sym = agattr_text(g, AGEDGE, TAILPORT_ID, 0);
   if (sym)
     agsafeset(f, HEADPORT_ID, agxget(e, sym), "");
-  sym = agattr(g, AGEDGE, HEADPORT_ID, 0);
+  sym = agattr_text(g, AGEDGE, HEADPORT_ID, 0);
   if (sym)
     agsafeset(f, TAILPORT_ID, agxget(e, sym), "");
 }

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -11,9 +11,7 @@
 #pragma once
 
 #ifdef _WIN32
-#ifndef NO_WIN_HEADER
 #include "windows.h"
-#endif
 #endif
 
 #include <stdbool.h>
@@ -23,10 +21,10 @@
 #include <glcomp/opengl.h>
 #include <gtk/gtkgl.h>
 #include <cgraph/cgraph.h>
-#include <cgraph/list.h>
 #include <glcomp/glcompset.h>
 #include "hier.h"
 #include <glcomp/glutils.h>
+#include <util/list.h>
 
 #ifdef _MSC_VER // this is needed on MSVC to get libglade see the callback
 #define _BB  __declspec(dllexport)
@@ -61,7 +59,6 @@ typedef enum {attr_alpha,attr_float,attr_int,attr_bool} attr_data_type;
 typedef enum {smyrna_all,smyrna_2D,smyrna_3D,smyrna_fisheye,smyrna_all_but_fisheye} smyrna_view_mode;
 
 typedef struct {
-	size_t index;
 	char* name;
 	char* value;
 	char* defValG;
@@ -69,16 +66,15 @@ typedef struct {
 	char* defValE;
 	attr_data_type type;
 	int objType[3];
-	GtkWidget* widget;
 	int propagate;
 }attr_t;
 
-DEFINE_LIST(attrs, attr_t*)
+typedef LIST(attr_t *) attrs_t;
 
 typedef struct
 {
 	attrs_t attributes;
-	GtkLabel* fLabels[MAX_FILTERED_ATTR_COUNT];
+	void *fLabels[MAX_FILTERED_ATTR_COUNT];
 }attr_list;
 
     typedef struct 
@@ -96,9 +92,10 @@ typedef struct
 
     } colorschema;
 
+enum {SCHEMACOUNT = 4}; // number of colors
+
     typedef struct {
-	size_t schemacount; // number of colors
-	colorschema *s;
+	colorschema s[SCHEMACOUNT];
     } colorschemaset;
 
     typedef enum {
@@ -129,19 +126,14 @@ typedef struct
 	smyrna_view_mode mode;
     }mouse_action_t;
 
-    typedef struct _viewport_camera {
-	float x;
-	float y;
-	float z;
+    typedef struct {
+	double targetx;
+	double targety;
 
-	float targetx;
-	float targety;
-	float targetz;
-
-	float r;
+	double r;
     } viewport_camera;
 
-    typedef struct _graph_data {
+    typedef struct {
 	Agrec_t h;
 	char *GraphFileName;
     } graph_data;
@@ -151,7 +143,7 @@ typedef struct
     typedef struct{
         Agrec_t h;
         glCompPoint A;
-	float size;
+	double size;
 	int selected;
 	int visible;
 	int printLabel;
@@ -222,7 +214,9 @@ typedef struct
 	    int active;	//1 draw hierarchy 0 draw regular topview
 	    reposition_t repos;
 	    levelparms_t level;
-	    hierparms_t hier;
+	    /// if dist2_limit true, don’t contract nodes of distance larger than 2
+	    /// if false then also distance 3 is possible
+	    bool dist2_limit;
 	    Hierarchy *h;
 	    int animate;
 	    glCompColor srcColor;	//fine node colors of topfisheye
@@ -232,8 +226,7 @@ typedef struct
 
 	graph_data Graphdata;
 	float maxedgelen;
-	float minedgelen;
-	float fitin_zoom;
+	double fitin_zoom;
 	xdot* xDot;
 	double global_z;
 	attr_list* attributes;/*attribute list*/
@@ -252,10 +245,9 @@ typedef struct
     typedef struct _ViewInfo {
 	systemgraphs systemGraphs;
 	/*view variables */
-	float panx;
-	float pany;
-	float panz;
-	float zoom;
+	double panx;
+	double pany;
+	double zoom;
 
 	/*clipping coordinates, to avoid unnecesarry rendering */
 	float clipX1, clipX2, clipY1, clipY2;
@@ -273,7 +265,7 @@ typedef struct
 	/*selected node color */
 	glCompColor selectedNodeColor;
 	/*default node alpha */
-	float defaultnodealpha;
+	double defaultnodealpha;
 
 	/*default line width */
 	float LineWidth;
@@ -287,8 +279,8 @@ typedef struct
 	int bdVisible;		//if borders are visible (boundries of the drawing,
 	/*border coordinates, needs to be calculated for each graph */
 
-	float bdxLeft, bdyTop;
-	float bdxRight, bdyBottom;
+	double bdxLeft, bdyTop;
+	double bdxRight, bdyBottom;
 
 	/*screen window size in 2d */
 	int w, h;
@@ -327,11 +319,7 @@ typedef struct
 
 	/*labelling properties */
 	void *glutfont;
-	glCompColor nodelabelcolor;
-	glCompColor edgelabelcolor;
 	int labelnumberofnodes;
-	int labelshownodes;
-	int labelshowedges;
 
 	glCompSet *widgets;	//for novice user open gl menu
 	char *initFileName;	//file name from command line
@@ -344,7 +332,7 @@ typedef struct
 	int keyVal; ///< depressed key or 0 if none
 	mouse_action_t* mouse_actions; ///< customizable mouse interaction list
 	size_t mouse_action_count;
-	float nodeScale;
+	double nodeScale;
 	int guiMode;
 	char* optArg;
 

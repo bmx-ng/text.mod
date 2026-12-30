@@ -1,21 +1,24 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include	<cgraph/list.h>
+#include "config.h"
+
 #include	<circogen/blockpath.h>
 #include	<circogen/circular.h>
 #include	<circogen/edgelist.h>
 #include	<stddef.h>
 #include	<stdbool.h>
+#include	<stdint.h>
 #include	<util/agxbuf.h>
 #include	<util/alloc.h>
+#include	<util/list.h>
 
 /* The code below lays out a single block on a circle.
  */
@@ -69,25 +72,18 @@ static Agraph_t *clone_graph(Agraph_t *ing, Agraph_t **xg, circ_state *state) {
     return clone;
 }
 
-DEFINE_LIST(deglist, Agnode_t*)
+typedef LIST(Agnode_t *) deglist_t;
 
 /// comparison function for sorting nodes by degree, descending
-static int cmpDegree(const Agnode_t **a, const Agnode_t **b) {
-// Suppress Clang/GCC -Wcast-qual warnings. `DEGREE` does not modify the
-// underlying data, but uses casts that make it look like it does.
-#ifdef __GNUC__
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#endif
+static int cmpDegree(const void *x, const void *y) {
+  Agnode_t *const *a = x;
+  Agnode_t *const *b = y;
   if (DEGREE(*a) < DEGREE(*b)) {
     return 1;
   }
   if (DEGREE(*a) > DEGREE(*b)) {
     return -1;
   }
-#ifdef __GNUC__
-#pragma GCC diagnostic pop
-#endif
   return 0;
 }
 
@@ -97,45 +93,35 @@ static deglist_t getList(Agraph_t *g) {
     Agnode_t *n;
 
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	deglist_append(&dl, n);
+	LIST_APPEND(&dl, n);
     }
-    deglist_sort(&dl, cmpDegree);
+    LIST_SORT(&dl, cmpDegree);
     return dl;
 }
 
 static void find_pair_edges(Agraph_t * g, Agnode_t * n, Agraph_t * outg)
 {
-    Agedge_t *e;
-    Agedge_t *ep;
-    Agedge_t *ex;
-    Agnode_t *n1;
-    Agnode_t *n2;
-    int has_pair_edge;
-    int diff;
-    int has_pair_count = 0;
-    int no_pair_count = 0;
-    int node_degree;
     int edge_cnt = 0;
 
-    node_degree = DEGREE(n);
-    Agnode_t **neighbors_with = gv_calloc(node_degree, sizeof(Agnode_t*));
-    Agnode_t **neighbors_without = gv_calloc(node_degree, sizeof(Agnode_t*));
+    const int node_degree = DEGREE(n);
+    LIST(Agnode_t *) neighbors_with = {0};
+    LIST(Agnode_t *) neighbors_without = {0};
 
-    for (e = agfstedge(g, n); e; e = agnxtedge(g, e, n)) {
-	n1 = aghead(e);
+    for (Agedge_t *e = agfstedge(g, n); e; e = agnxtedge(g, e, n)) {
+	Agnode_t *n1 = aghead(e);
 	if (n1 == n)
 	    n1 = agtail(e);
-	has_pair_edge = 0;
-	for (ep = agfstedge(g, n); ep; ep = agnxtedge(g, ep, n)) {
+	bool has_pair_edge = false;
+	for (Agedge_t *ep = agfstedge(g, n); ep; ep = agnxtedge(g, ep, n)) {
 	    if (ep == e)
 		continue;
-	    n2 = aghead(ep);
+	    Agnode_t *n2 = aghead(ep);
 	    if (n2 == n)
 		n2 = agtail(ep);
-	    ex = agfindedge(g, n1, n2);
+	    Agedge_t *const ex = agfindedge(g, n1, n2);
 	    if (ex) {
-		has_pair_edge = 1;
-		if (n1 < n2) {	/* count edge only once */
+		has_pair_edge = true;
+		if ((uintptr_t)n1 < (uintptr_t)n2) { // count edge only once
 		    edge_cnt++;
 		    if (ORIGE(ex)) {
 			agdelete(outg, ORIGE(ex));
@@ -145,64 +131,55 @@ static void find_pair_edges(Agraph_t * g, Agnode_t * n, Agraph_t * outg)
 	    }
 	}
 	if (has_pair_edge) {
-	    neighbors_with[has_pair_count] = n1;
-	    has_pair_count++;
+	    LIST_APPEND(&neighbors_with, n1);
 	} else {
-	    neighbors_without[no_pair_count] = n1;
-	    no_pair_count++;
+	    LIST_APPEND(&neighbors_without, n1);
 	}
     }
 
-    diff = node_degree - 1 - edge_cnt;
+    int diff = node_degree - 1 - edge_cnt;
     if (diff > 0) {
-	int mark;
-	Agnode_t *hp;
-	Agnode_t *tp;
-
-	if (diff < no_pair_count) {
-	    for (mark = 0; mark < no_pair_count; mark += 2) {
-		if ((mark + 1) >= no_pair_count)
-		    break;
-		tp = neighbors_without[mark];
-		hp = neighbors_without[mark + 1];
+	if ((size_t)diff < LIST_SIZE(&neighbors_without)) {
+	    for (size_t mark = 0; mark + 1 < LIST_SIZE(&neighbors_without); mark += 2) {
+		Agnode_t *const tp = LIST_GET(&neighbors_without, mark);
+		Agnode_t *const hp = LIST_GET(&neighbors_without, mark + 1);
 		agbindrec(agedge(g, tp, hp, NULL, 1), "Agedgeinfo_t", sizeof(Agedgeinfo_t), true);   // edge custom data
 		DEGREE(tp)++;
 		DEGREE(hp)++;
 		diff--;
 	    }
 
-	    mark = 2;
-	    while (diff > 0) {
-		tp = neighbors_without[0];
-		hp = neighbors_without[mark];
+	    for (size_t mark = 2; diff > 0; ++mark, --diff) {
+		Agnode_t *const tp = LIST_GET(&neighbors_without, 0);
+		Agnode_t *const hp = LIST_GET(&neighbors_without, mark);
 		agbindrec(agedge(g, tp, hp, NULL, 1), "Agedgeinfo_t", sizeof(Agedgeinfo_t), true);   // edge custom data
 		DEGREE(tp)++;
 		DEGREE(hp)++;
-		mark++;
-		diff--;
 	    }
 	}
 
-	else if (diff == no_pair_count) {
-	    tp = neighbors_with[0];
-	    for (mark = 0; mark < no_pair_count; mark++) {
-		hp = neighbors_without[mark];
+	else if ((size_t)diff == LIST_SIZE(&neighbors_without)) {
+	    Agnode_t *const tp =
+	      LIST_IS_EMPTY(&neighbors_with) ? NULL : LIST_GET(&neighbors_with, 0);
+	    for (size_t mark = 0; mark < LIST_SIZE(&neighbors_without); mark++) {
+		Agnode_t *const hp = LIST_GET(&neighbors_without, mark);
 		agbindrec(agedge(g, tp, hp, NULL, 1), "Agedgeinfo_t", sizeof(Agedgeinfo_t), true);	//node custom data
-		DEGREE(tp)++;
+		if (tp != NULL) {
+		    DEGREE(tp)++;
+		}
 		DEGREE(hp)++;
 	    }
 	}
     }
 
-    free(neighbors_without);
-    free(neighbors_with);
+    LIST_FREE(&neighbors_without);
+    LIST_FREE(&neighbors_with);
 }
 
 /// Create layout skeleton of ing. Why is returned graph connected?
 ///
 /// @param state Context containing a counter to use for graph copy naming
 static Agraph_t *remove_pair_edges(Agraph_t *ing, circ_state *state) {
-    int counter = 0;
     int nodeCount;
     Agraph_t *outg;
     Agraph_t *g;
@@ -213,15 +190,15 @@ static Agraph_t *remove_pair_edges(Agraph_t *ing, circ_state *state) {
     nodeCount = agnnodes(g);
     deglist_t dl = getList(g);
 
-    while (counter < nodeCount - 3) {
-	currnode = deglist_is_empty(&dl) ? NULL : deglist_pop_back(&dl);
+    for (int counter = 0; counter < nodeCount - 3; ++counter) {
+	currnode = LIST_IS_EMPTY(&dl) ? NULL : LIST_POP_BACK(&dl);
 
 	/* Remove all adjacent nodes since they have to be reinserted */
 	for (e = agfstedge(g, currnode); e; e = agnxtedge(g, e, currnode)) {
 	    adjNode = aghead(e);
 	    if (currnode == adjNode)
 		adjNode = agtail(e);
-	    deglist_remove(&dl, adjNode);
+	    LIST_REMOVE(&dl, adjNode);
 	}
 
 	find_pair_edges(g, currnode, outg);
@@ -232,17 +209,15 @@ static Agraph_t *remove_pair_edges(Agraph_t *ing, circ_state *state) {
 		adjNode = agtail(e);
 
 	    DEGREE(adjNode)--;
-	    deglist_append(&dl, adjNode);
+	    LIST_APPEND(&dl, adjNode);
 	}
-	deglist_sort(&dl, cmpDegree);
+	LIST_SORT(&dl, cmpDegree);
 
 	agdelete(g, currnode);
-
-	counter++;
     }
 
     agclose(g);
-    deglist_free(&dl);
+    LIST_FREE(&dl);
     return outg;
 }
 
@@ -295,7 +270,7 @@ static nodelist_t find_longest_path(Agraph_t *tree) {
     if (agnnodes(tree) == 1) {
 	nodelist_t beginPath = {0};
 	n = agfstnode(tree);
-	nodelist_append(&beginPath, n);
+	LIST_APPEND(&beginPath, n);
 	SET_ONPATH(n);
 	return beginPath;
     }
@@ -318,18 +293,22 @@ static nodelist_t find_longest_path(Agraph_t *tree) {
 	}
     }
 
+    if (common == NULL) {
+	return (nodelist_t){0};
+    }
+
     nodelist_t beginPath = {0};
     for (n = LEAFONE(common); n != common; n = TPARENT(n)) {
-	nodelist_append(&beginPath, n);
+	LIST_APPEND(&beginPath, n);
 	SET_ONPATH(n);
     }
-    nodelist_append(&beginPath, common);
+    LIST_APPEND(&beginPath, common);
     SET_ONPATH(common);
 
     if (DISTTWO(common)) {	/* 2nd path might be empty */
 	nodelist_t endPath = {0};
 	for (n = LEAFTWO(common); n != common; n = TPARENT(n)) {
-	    nodelist_append(&endPath, n);
+	    LIST_APPEND(&endPath, n);
 	    SET_ONPATH(n);
 	}
 	reverseAppend(&beginPath, &endPath);
@@ -418,8 +397,8 @@ static int count_all_crossings(nodelist_t * list, Agraph_t * subg)
 	}
     }
 
-    for (size_t item = 0; item < nodelist_size(list); ++item) {
-	n = nodelist_get(list, item);
+    for (size_t item = 0; item < LIST_SIZE(list); ++item) {
+	n = LIST_GET(list, item);
 
 	for (e = agfstedge(subg, n); e; e = agnxtedge(subg, e, n)) {
 	    if (EDGEORDER(e) > 0) {
@@ -474,18 +453,18 @@ static nodelist_t reduce(nodelist_t list, Agraph_t *subg, int *cnt) {
 		neighbor = aghead(e);
 
 	    for (j = 0; j < 2; j++) {
-		nodelist_t listCopy = nodelist_copy(&list);
+		nodelist_t listCopy = LIST_COPY(nodelist_t, &list);
 		insertNodelist(&list, curnode, neighbor, j);
 		newCrossings = count_all_crossings(&list, subg);
 		if (newCrossings < crossings) {
 		    crossings = newCrossings;
-		    nodelist_free(&listCopy);
+		    LIST_FREE(&listCopy);
 		    if (crossings == 0) {
 			*cnt = 0;
 			return list;
 		    }
 		} else {
-		    nodelist_free(&list);
+		    LIST_FREE(&list);
 		    list = listCopy;
 		}
 	    }
@@ -517,8 +496,8 @@ static double largest_nodesize(nodelist_t * list)
 {
     double size = 0;
 
-    for (size_t item = 0; item < nodelist_size(list); ++item) {
-	Agnode_t *n = ORIGN(nodelist_get(list, item));
+    for (size_t item = 0; item < LIST_SIZE(list); ++item) {
+	Agnode_t *n = ORIGN(LIST_GET(list, item));
 	if (ND_width(n) > size)
 	    size = ND_width(n);
 	if (ND_height(n) > size)
@@ -535,21 +514,20 @@ static void place_node(Agraph_t * g, Agnode_t * n, nodelist_t * list)
     nodelist_t neighbors = {0};
 
     for (e = agfstout(g, n); e; e = agnxtout(g, e)) {
-	nodelist_append(&neighbors, aghead(e));
+	LIST_APPEND(&neighbors, aghead(e));
 	SET_NEIGHBOR(aghead(e));
     }
     for (e = agfstin(g, n); e; e = agnxtin(g, e)) {
-	nodelist_append(&neighbors, agtail(e));
+	LIST_APPEND(&neighbors, agtail(e));
 	SET_NEIGHBOR(agtail(e));
     }
 
     /* Look for 2 neighbors consecutive on list */
-    if (nodelist_size(&neighbors) >= 2) {
-	for (size_t one = 0; one < nodelist_size(list); ++one) {
-	    const size_t two = (one + 1) % nodelist_size(list);
+    if (LIST_SIZE(&neighbors) >= 2) {
+	for (size_t one = 0; one < LIST_SIZE(list); ++one) {
+	    const size_t two = (one + 1) % LIST_SIZE(list);
 
-	    if (NEIGHBOR(nodelist_get(list, one)) &&
-	        NEIGHBOR(nodelist_get(list, two))) {
+	    if (NEIGHBOR(LIST_GET(list, one)) && NEIGHBOR(LIST_GET(list, two))) {
 		appendNodelist(list, one + 1, n);
 		placed = true;
 		break;
@@ -558,9 +536,9 @@ static void place_node(Agraph_t * g, Agnode_t * n, nodelist_t * list)
     }
 
     /* Find any neighbor on list */
-    if (!placed && !nodelist_is_empty(&neighbors)) {
-	for (size_t one = 0; one < nodelist_size(list); ++one) {
-	    if (NEIGHBOR(nodelist_get(list, one))) {
+    if (!placed && !LIST_IS_EMPTY(&neighbors)) {
+	for (size_t one = 0; one < LIST_SIZE(list); ++one) {
+	    if (NEIGHBOR(LIST_GET(list, one))) {
 		appendNodelist(list, one + 1, n);
 		placed = true;
 		break;
@@ -569,11 +547,11 @@ static void place_node(Agraph_t * g, Agnode_t * n, nodelist_t * list)
     }
 
     if (!placed)
-	nodelist_append(list, n);
+	LIST_APPEND(list, n);
 
-    for (size_t one = 0; one < nodelist_size(&neighbors); ++one)
-	UNSET_NEIGHBOR(nodelist_get(&neighbors, one));
-    nodelist_free(&neighbors);
+    for (size_t one = 0; one < LIST_SIZE(&neighbors); ++one)
+	UNSET_NEIGHBOR(LIST_GET(&neighbors, one));
+    LIST_FREE(&neighbors);
 }
 
 /// Add nodes not in list to list.
@@ -592,8 +570,7 @@ nodelist_t layout_block(Agraph_t *g, block_t *sn, double min_dist,
                         circ_state *state) {
     Agraph_t *copyG, *tree, *subg;
     int k;
-    double theta, radius, largest_node;
-    largest_node = 0;
+    double theta, radius;
 
     subg = sn->sub_graph;
     block_graph(g, sn);		/* add induced edges */
@@ -608,16 +585,16 @@ nodelist_t layout_block(Agraph_t *g, block_t *sn, double min_dist,
     /* apply crossing reduction algorithms here */
     longest_path = reduce_edge_crossings(longest_path, subg);
 
-    size_t N = nodelist_size(&longest_path);
-    largest_node = largest_nodesize(&longest_path);
+    size_t N = LIST_SIZE(&longest_path);
+    const double largest_node = largest_nodesize(&longest_path);
     /* N*(min_dist+largest_node) is roughly circumference of required circle */
     if (N == 1)
 	radius = 0;
     else
 	radius = (double)N * (min_dist + largest_node) / (2 * M_PI);
 
-    for (size_t item = 0; item < nodelist_size(&longest_path); ++item) {
-	Agnode_t *n = nodelist_get(&longest_path, item);
+    for (size_t item = 0; item < LIST_SIZE(&longest_path); ++item) {
+	Agnode_t *n = LIST_GET(&longest_path, item);
 	if (ISPARENT(n)) {
 	    /* QUESTION: Why is only one parent realigned? */
 	    realignNodelist(&longest_path, item);
@@ -626,8 +603,8 @@ nodelist_t layout_block(Agraph_t *g, block_t *sn, double min_dist,
     }
 
     k = 0;
-    for (size_t item = 0; item < nodelist_size(&longest_path); ++item) {
-	Agnode_t *n = nodelist_get(&longest_path, item);
+    for (size_t item = 0; item < LIST_SIZE(&longest_path); ++item) {
+	Agnode_t *n = LIST_GET(&longest_path, item);
 	POSITION(n) = k;
 	PSI(n) = 0.0;
 	theta = k * (2.0 * M_PI / (double)N);

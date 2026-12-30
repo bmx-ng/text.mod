@@ -5,12 +5,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -70,9 +72,8 @@ memiofread(void *chan, char *buf, int bufsize)
 
 static Agiodisc_t memIoDisc = {memiofread, 0, 0};
 
-static Agraph_t *agmemread0(Agraph_t *arg_g, const char *cp)
+Agraph_t *agmemread(const char *cp)
 {
-    Agraph_t* g;
     rdr_t rdr;
     Agdisc_t disc;
 
@@ -84,22 +85,6 @@ static Agraph_t *agmemread0(Agraph_t *arg_g, const char *cp)
 
     disc.id = &AgIdDisc;
     disc.io = &memIoDisc;  
-    if (arg_g) g = agconcat(arg_g, &rdr, &disc);
-    else g = agread (&rdr, &disc);
-    /* Null out filename and reset line number 
-     * The name may have been set with a ppDirective, and
-     * we want to reset line_num.
-     */
-    agsetfile(NULL);
-    return g;
+    return agread(&rdr, &disc);
 }
 
-Agraph_t *agmemread(const char *cp)
-{
-    return agmemread0(0, cp);
-}
-
-Agraph_t *agmemconcat(Agraph_t *g, const char *cp)
-{
-    return agmemread0(g, cp);
-}

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,9 +13,10 @@
  *
  */
 
+#include "config.h"
+
 #include <ast/ast.h>
 #include <ast/error.h>
-#include <cgraph/gv_ctype.h>
 #include <gvpr/parse.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -23,6 +24,8 @@
 #include <string.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
+#include <util/list.h>
 #include <util/unreachable.h>
 
 static int lineno = 1;    /* current line number */
@@ -97,8 +100,12 @@ static int readc(FILE *str, agxbuf *ostr) {
           case '/':
             col0 = 0;
             return ' ';
+          default: // swallow character
             break;
           }
+          break;
+        default: // swallow character
+          break;
         }
       }
       break;
@@ -255,10 +262,8 @@ static int endBracket(FILE *ins, agxbuf *outs, char bc, char ec) {
  *  returning <string>
  * As a side-effect, set startLine to beginning of content.
  */
-static char *parseBracket(FILE *str, agxbuf *buf, int bc, int ec) {
-  int c;
-
-  c = skipWS(str);
+static char *parseBracket(FILE *str, agxbuf *buf, char bc, char ec) {
+  int c = skipWS(str);
   if (c < 0)
     return 0;
   if (c != bc) {
@@ -266,14 +271,14 @@ static char *parseBracket(FILE *str, agxbuf *buf, int bc, int ec) {
     return 0;
   }
   startLine = lineno;
-  c = endBracket(str, buf, bc, (char)ec);
+  c = endBracket(str, buf, bc, ec);
   if (c < 0) {
     if (!getErrorErrors())
       error(ERROR_ERROR, "unclosed bracket %c%c expression, start line %d", bc,
             ec, startLine);
     return 0;
-  } else
-    return agxbdisown(buf);
+  }
+  return agxbdisown(buf);
 }
 
 static char *parseAction(FILE *str, agxbuf *buf) {
@@ -344,7 +349,7 @@ static void addBlock(parse_blocks_t *list, char *stmt, int line,
   item.node_stmts = nodelist;
   item.edge_stmts = edgelist;
 
-  parse_blocks_append(list, item);
+  LIST_APPEND(list, item);
 }
 
 /// create new case_info and append to list
@@ -362,7 +367,7 @@ static void addCase(case_infos_t *list, char *guard, int gline, char *action,
   if (action)
     item.astart = line;
 
-  case_infos_append(list, item);
+  LIST_APPEND(list, item);
 }
 
 static void bindAction(case_t cs, char *action, int aline, char **ap, int *lp) {
@@ -377,18 +382,18 @@ static void bindAction(case_t cs, char *action, int aline, char **ap, int *lp) {
   }
 }
 
+static void free_case_info(case_info c) {
+  free(c.guard);
+  free(c.action);
+}
+
 /// parses input into gpr sections
 parse_prog *parseProg(char *input, int isFile) {
   FILE *str;
-  char *guard = NULL;
-  char *action = NULL;
-  bool more;
   parse_blocks_t blocklist = {0};
-  case_infos_t edgelist = {0};
-  case_infos_t nodelist = {0};
-  int line = 0, gline = 0;
+  case_infos_t edgelist = {.dtor = free_case_info};
+  case_infos_t nodelist = {.dtor = free_case_info};
   int l_beging = 0;
-  char *begg_stmt;
 
   lineno = col0 = startLine = kwLine = 1;
   parse_prog *prog = calloc(1, sizeof(parse_prog));
@@ -405,7 +410,10 @@ parse_prog *parseProg(char *input, int isFile) {
     str = tmpfile();
     if (str != NULL) {
       fputs(input, str);
-      rewind(str);
+      if (fseek(str, 0, SEEK_SET) < 0) {
+        (void)fclose(str);
+        str = NULL;
+      }
     }
     prog->source = NULL; /* command line */
   }
@@ -419,39 +427,50 @@ parse_prog *parseProg(char *input, int isFile) {
     return NULL;
   }
 
-  begg_stmt = NULL;
-  more = true;
-  while (more) {
+  char *begg_stmt = NULL;
+  for (bool more = true; more;) {
+    char *guard = NULL;
+    int gline = 0;
+    char *action = NULL;
+    int line = 0;
     switch (parseCase(str, &guard, &gline, &action, &line)) {
     case Begin:
       bindAction(Begin, action, line, &prog->begin_stmt, &prog->l_begin);
+      action = NULL;
       break;
     case BeginG:
-      if (action && (begg_stmt || !case_infos_is_empty(&nodelist) ||
-                     !case_infos_is_empty(&edgelist))) { // non-empty block
+      if (action && (begg_stmt || !LIST_IS_EMPTY(&nodelist) ||
+                     !LIST_IS_EMPTY(&edgelist))) { // non-empty block
         addBlock(&blocklist, begg_stmt, l_beging, nodelist, edgelist);
 
         /* reset values */
-        edgelist = (case_infos_t){0};
-        nodelist = (case_infos_t){0};
+        edgelist = (case_infos_t){.dtor = free_case_info};
+        nodelist = (case_infos_t){.dtor = free_case_info};
         begg_stmt = NULL;
       }
       bindAction(BeginG, action, line, &begg_stmt, &l_beging);
+      action = NULL;
       break;
     case End:
       bindAction(End, action, line, &prog->end_stmt, &prog->l_end);
+      action = NULL;
       break;
     case EndG:
       bindAction(EndG, action, line, &prog->endg_stmt, &prog->l_endg);
+      action = NULL;
       break;
     case Eof:
       more = false;
       break;
     case Node:
       addCase(&nodelist, guard, gline, action, line);
+      guard = NULL;
+      action = NULL;
       break;
     case Edge:
       addCase(&edgelist, guard, gline, action, line);
+      guard = NULL;
+      action = NULL;
       break;
     case Error: /* to silence warnings */
       more = false;
@@ -459,10 +478,12 @@ parse_prog *parseProg(char *input, int isFile) {
     default:
       UNREACHABLE();
     }
+    free(guard);
+    free(action);
   }
 
-  if (begg_stmt || !case_infos_is_empty(&nodelist) ||
-      !case_infos_is_empty(&edgelist)) { // non-empty block
+  if (begg_stmt || !LIST_IS_EMPTY(&nodelist) ||
+      !LIST_IS_EMPTY(&edgelist)) { // non-empty block
     addBlock(&blocklist, begg_stmt, l_beging, nodelist, edgelist);
   }
 
@@ -479,13 +500,13 @@ parse_prog *parseProg(char *input, int isFile) {
 }
 
 static void freeBlocks(parse_blocks_t *ip) {
-  for (size_t i = 0; i < parse_blocks_size(ip); ++i) {
-    parse_block p = parse_blocks_get(ip, i);
+  for (size_t i = 0; i < LIST_SIZE(ip); ++i) {
+    parse_block p = LIST_GET(ip, i);
     free(p.begg_stmt);
-    case_infos_free(&p.node_stmts);
-    case_infos_free(&p.edge_stmts);
+    LIST_FREE(&p.node_stmts);
+    LIST_FREE(&p.edge_stmts);
   }
-  parse_blocks_free(ip);
+  LIST_FREE(ip);
 }
 
 void freeParseProg(parse_prog *prog) {

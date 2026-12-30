@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <glcomp/glcomppanel.h>
 #include <glcomp/glcompfont.h>
@@ -43,12 +45,8 @@ static void glCompPanelDraw(void *o) {
   r.pos.z = -0.001f;
   glCompDrawRectangle(&r);
   /*draw panel */
-  glCompDrawRectPrism(&ref.pos, ref.width, ref.height,
-                      p->base.common.borderWidth, 0.01f, &ref.color, true);
-  /*draw image if there is */
-  if (p->image) {
-    p->image->base.common.callbacks.draw(p->image);
-  }
+  glCompDrawRectPrism(ref.pos, ref.width, ref.height,
+                      p->base.common.borderWidth, ref.color, true);
 }
 
 glCompPanel *glCompPanelNew(void *parentObj, float x, float y, float w,
@@ -66,6 +64,5 @@ glCompPanel *glCompPanelNew(void *parentObj, float x, float y, float w,
     p->base.common.font = glNewFontFromParent(&p->base, NULL);
     p->text = NULL;
     p->base.common.functions.draw = glCompPanelDraw;
-    p->image = NULL;
     return p;
 }

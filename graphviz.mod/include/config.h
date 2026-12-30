@@ -23,10 +23,10 @@
 /* #undef GVDLL */
 
 /* Filename for plugin configuration file. */
-#define GVPLUGIN_CONFIG_FILE "config6"
+#define GVPLUGIN_CONFIG_FILE "config8"
 
 /* Compatibility version number for plugins. */
-#define GVPLUGIN_VERSION 6
+#define GVPLUGIN_VERSION 8
 
 /* Define to 1 if you have the `argz_add' function. */
 /* #undef HAVE_ARGZ_ADD */
@@ -327,7 +327,7 @@
 #define PACKAGE_NAME "graphviz"
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "graphviz 12.2.1"
+#define PACKAGE_STRING "graphviz 16.1.3"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME "graphviz"
@@ -336,7 +336,7 @@
 #define PACKAGE_URL ""
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "12.2.1"
+#define PACKAGE_VERSION "16.1.3"
 
 /* Define if you want SFDP */
 #define SFDP 1

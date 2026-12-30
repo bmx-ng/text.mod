@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <float.h>
 #include <neatogen/neato.h>
@@ -122,8 +124,7 @@ compute_stress1(double **coords, dist_data * distances, int dim, int n, int exp)
     return sum;
 }
 
-/* initLayout:
- * Initialize node coordinates. If the node already has
+/* Initialize node coordinates. If the node already has
  * a position, use it.
  * Return true if some node is fixed.
  */
@@ -218,8 +219,7 @@ float *circuitModel(vtx_data * graph, int nG)
     return Dij;
 }
 
-/* sparse_stress_subspace_majorization_kD:
- * Optimization of the stress function using sparse distance matrix, within a vector-space
+/* Optimization of the stress function using sparse distance matrix, within a vector-space
  * Fastest and least accurate method
  *
  * NOTE: We use integral shortest path values here, assuming
@@ -229,7 +229,7 @@ float *circuitModel(vtx_data * graph, int nG)
 static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input graph in sparse representation */
 						  int n,	/* Number of nodes */
 						  double **coords,	/* coordinates of nodes (output layout)  */
-						  int dim,	/* dimemsionality of layout */
+						  int dim,	/* dimensionality of layout */
 						  int smart_ini,	/* smart initialization */
 						  int exp,	/* scale exponent */
 						  int reweight_graph,	/* difference model */
@@ -281,7 +281,6 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
     double degree;
     double **directions;
     float **tmp_mat;
-    float **matrix;
     double dist_ij;
     double *b;
     double *b_restricted;
@@ -341,7 +340,7 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
     for (i = 0; i < num_centers; i++)
 	Dij[i] = storage + i * n;
 
-    /* select 'num_centers' pivots that are uniformaly spread over the graph */
+    // select `num_centers` pivots that are uniformly spread over the graph
 
     /* the first pivots is selected randomly */
     node = rand() % n;
@@ -349,7 +348,7 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
     invCenterIndex[0] = node;
 
     if (reweight_graph) {
-	dijkstra(node, graph, n, Dij[0]);
+	ngdijkstra(node, graph, n, Dij[0]);
     } else {
 	bfs(node, graph, n, Dij[0]);
     }
@@ -368,7 +367,7 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
 	CenterIndex[node] = i;
 	invCenterIndex[i] = node;
 	if (reweight_graph) {
-	    dijkstra(node, graph, n, Dij[i]);
+	    ngdijkstra(node, graph, n, Dij[i]);
 	} else {
 	    bfs(node, graph, n, Dij[i]);
 	}
@@ -472,7 +471,7 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
 	if (exp == 2) {
 	    for (size_t j = 1; j < lap[i].nedges; j++) {
 		edges[j] = distances[i].edges[j - 1];
-		ewgts[j] = (float) -1.0 / ((float) dist_list[j] * (float) dist_list[j]);	/* cast to float to prevent overflow */
+		ewgts[j] = -1.0f / ((float)dist_list[j] * (float)dist_list[j]); // cast to float to prevent overflow
 		degree -= ewgts[j];
 	    }
 	} else {
@@ -548,11 +547,10 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
 	*************************************************/
 
     tmp_mat = NULL;
-    matrix = NULL;
+    double **matrix = NULL;
     mult_sparse_dense_mat_transpose(lap, subspace, n, subspace_dim,
 				    &tmp_mat);
-    mult_dense_mat(subspace, tmp_mat, subspace_dim, n, subspace_dim,
-		   &matrix);
+    mult_dense_mat_d(subspace, tmp_mat, subspace_dim, n, subspace_dim, &matrix);
     free(tmp_mat[0]);
     free(tmp_mat);
 
@@ -590,7 +588,7 @@ static int sparse_stress_subspace_majorization_kD(vtx_data * graph,	/* Input gra
 	    }
 	    right_mult_with_vector_d(subspace, subspace_dim, n, b,
 				     b_restricted);
-	    if (conjugate_gradient_f(matrix, directions[k], b_restricted,
+	    if (conjugate_gradient_d(matrix, directions[k], b_restricted,
 				 subspace_dim, conj_tol, subspace_dim,
 				 false)) {
 		iterations = -1;
@@ -644,15 +642,13 @@ finish0:
  */
 static float *compute_weighted_apsp_packed(vtx_data * graph, int n)
 {
-    int i, j, count;
     float *Dij = gv_calloc(n * (n + 1) / 2, sizeof(float));
 
     float *Di = gv_calloc(n, sizeof(float));
 
-    count = 0;
-    for (i = 0; i < n; i++) {
+    for (int i = 0, count = 0; i < n; i++) {
 	dijkstra_f(i, graph, n, Di);
-	for (j = i; j < n; j++) {
+	for (int j = i; j < n; j++) {
 	    Dij[count++] = Di[j];
 	}
     }
@@ -661,9 +657,7 @@ static float *compute_weighted_apsp_packed(vtx_data * graph, int n)
 }
 
 
-/* mdsModel:
- * Update matrix with actual edge lengths
- */
+/// update matrix with actual edge lengths
 float *mdsModel(vtx_data * graph, int nG)
 {
     int i, j;
@@ -694,9 +688,7 @@ float *mdsModel(vtx_data * graph, int nG)
     return Dij;
 }
 
-/* compute_apsp_packed:
- * Assumes integral weights > 0.
- */
+/// assumes integral weights > 0
 float *compute_apsp_packed(vtx_data * graph, int n)
 {
     int i, j, count;
@@ -777,32 +769,17 @@ float *compute_apsp_artificial_weights_packed(vtx_data *graph, int n) {
     return Dij;
 }
 
-#if defined(DEBUG) && DEBUG > 1
-static void dumpMatrix(float *Dij, int n)
-{
-    int i, j, count = 0;
-    for (i = 0; i < n; i++) {
-	for (j = i; j < n; j++) {
-	    fprintf(stderr, "%.02f  ", Dij[count++]);
-	}
-	fputs("\n", stderr);
-    }
-}
-#endif
-
 /* Accumulator type for diagonal of Laplacian. Needs to be as large
  * as possible. Use long double; configure to double if necessary.
  */
 #define DegType long double
 
-/* stress_majorization_kD_mkernel:
- * At present, if any nodes have pos set, smart_ini is false.
- */
+/// at present, if any nodes have pos set, smart_ini is false
 int stress_majorization_kD_mkernel(vtx_data * graph,	/* Input graph in sparse representation */
 				   int n,	/* Number of nodes */
 				   double **d_coords,	/* coordinates of nodes (output layout) */
 				   node_t ** nodes,	/* original nodes */
-				   int dim,	/* dimemsionality of layout */
+				   int dim,	/* dimensionality of layout */
 				   int opts,    /* options */
 				   int model,	/* model */
 				   int maxi	/* max iterations */

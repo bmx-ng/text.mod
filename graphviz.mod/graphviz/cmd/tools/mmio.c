@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,26 +15,26 @@
 *
 */
 
+#include "config.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
 #include <sparse/SparseMatrix.h>
+#include <util/prisize_t.h>
 #include <util/startswith.h>
 #include <util/strcasecmp.h>
 
 #include "mmio.h"
 
-int mm_read_banner(FILE * f, MM_typecode * matcode)
-{
+int mm_read_banner(FILE *f, matrix_shape_t *shape) {
     char line[MM_MAX_LINE_LENGTH];
     char banner[MM_MAX_TOKEN_LENGTH] = {0};
     char mtx[MM_MAX_TOKEN_LENGTH] = {0};
     char crd[MM_MAX_TOKEN_LENGTH] = {0};
     char data_type[MM_MAX_TOKEN_LENGTH] = {0};
     char storage_scheme[MM_MAX_TOKEN_LENGTH] = {0};
-
-    *matcode = (MM_typecode){0};
 
     if (fgets(line, MM_MAX_LINE_LENGTH, f) == NULL)
 	return MM_PREMATURE_EOF;
@@ -48,7 +48,7 @@ int mm_read_banner(FILE * f, MM_typecode * matcode)
     if (!startswith(banner, MatrixMarketBanner))
 	return MM_NO_HEADER;
 
-    /* first field should be "mtx" */
+    // first field should be “matrix”
     if (strcasecmp(mtx, MM_MTX_STR) != 0)
 	return MM_UNSUPPORTED_TYPE;
 
@@ -60,28 +60,20 @@ int mm_read_banner(FILE * f, MM_typecode * matcode)
 
     /* third field */
 
-    if (strcasecmp(data_type, MM_REAL_STR) == 0)
-	matcode->type = MATRIX_TYPE_REAL;
-    else if (strcasecmp(data_type, MM_COMPLEX_STR) == 0)
-	matcode->type = MATRIX_TYPE_COMPLEX;
-    else if (strcasecmp(data_type, MM_PATTERN_STR) == 0)
-	matcode->type = MATRIX_TYPE_PATTERN;
-    else if (strcasecmp(data_type, MM_INT_STR) == 0)
-	matcode->type = MATRIX_TYPE_INTEGER;
-    else
+    if (strcasecmp(data_type, MM_REAL_STR) != 0)
 	return MM_UNSUPPORTED_TYPE;
 
 
     /* fourth field */
 
     if (strcasecmp(storage_scheme, MM_GENERAL_STR) == 0)
-	matcode->shape = MS_GENERAL;
+	*shape = MS_GENERAL;
     else if (strcasecmp(storage_scheme, MM_SYMM_STR) == 0)
-	matcode->shape = MS_SYMMETRIC;
+	*shape = MS_SYMMETRIC;
     else if (strcasecmp(storage_scheme, MM_HERM_STR) == 0)
-	matcode->shape = MS_HERMITIAN;
+	*shape = MS_HERMITIAN;
     else if (strcasecmp(storage_scheme, MM_SKEW_STR) == 0)
-	matcode->shape = MS_SKEW;
+	*shape = MS_SKEW;
     else
 	return MM_UNSUPPORTED_TYPE;
 
@@ -89,13 +81,14 @@ int mm_read_banner(FILE * f, MM_typecode * matcode)
     return 0;
 }
 
-int mm_read_mtx_crd_size(FILE * f, int *M, int *N, int *nz)
-{
+int mm_read_mtx_crd_size(FILE *f, size_t *M, int *N, size_t *nz) {
     char line[MM_MAX_LINE_LENGTH];
     int num_items_read;
 
     /* set return null parameter values, in case we exit with errors */
-    *M = *N = *nz = 0;
+    *M = 0;
+    *N = 0;
+    *nz = 0;
 
     /* now continue scanning until you reach the end-of-comments */
     do {
@@ -104,12 +97,12 @@ int mm_read_mtx_crd_size(FILE * f, int *M, int *N, int *nz)
     } while (line[0] == '%');
 
     /* line[] is either blank or has M,N, nz */
-    if (sscanf(line, "%d %d %d", M, N, nz) == 3)
+    if (sscanf(line, "%" PRISIZE_T " %d %" PRISIZE_T, M, N, nz) == 3)
 	return 0;
 
     else
 	do {
-	    num_items_read = fscanf(f, "%d %d %d", M, N, nz);
+	    num_items_read = fscanf(f, "%" PRISIZE_T " %d %" PRISIZE_T, M, N, nz);
 	    if (num_items_read == EOF)
 		return MM_PREMATURE_EOF;
 	}

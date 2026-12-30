@@ -1,6 +1,6 @@
 ## Process this file with automake to produce Makefile.in
 
-CGRAPH_VERSION = "6:0:0"
+CGRAPH_VERSION = "10:2:0"
 
 AM_CPPFLAGS = -I$(top_srcdir)/lib -I$(top_srcdir)/lib/cdt
 
@@ -9,9 +9,7 @@ AM_CFLAGS = -DEXPORT_CGRAPH -DEXPORT_CGHDR
 endif
 
 pkginclude_HEADERS = cgraph.h
-noinst_HEADERS = cghdr.h gv_ctype.h \
-	gv_math.h ingraphs.h list.h node_set.h rdr.h \
-	strview.h tokenize.h
+noinst_HEADERS = agstrcanon.h cghdr.h ingraphs.h node_set.h rdr.h
 noinst_LTLIBRARIES = libcgraph_C.la
 lib_LTLIBRARIES = libcgraph.la
 pkgconfig_DATA = libcgraph.pc
@@ -21,7 +19,7 @@ pdf_DATA = cgraph.3.pdf
 endif
 
 libcgraph_C_la_SOURCES = acyclic.c agerror.c apply.c attr.c edge.c \
-	graph.c grammar.y id.c imap.c ingraphs.c io.c mem.c node.c node_induce.c \
+	graph.c grammar.y id.c imap.c ingraphs.c io.c node.c node_induce.c \
 	obj.c rec.c refstr.c scan.l subg.c tred.c unflatten.c utils.c write.c
 
 libcgraph_la_LDFLAGS = -version-info $(CGRAPH_VERSION) -no-undefined

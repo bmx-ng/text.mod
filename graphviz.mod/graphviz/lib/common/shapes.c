@@ -4,15 +4,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <assert.h>
-#include <cgraph/gv_math.h>
 #include <common/render.h>
 #include <common/htmltable.h>
 #include <float.h>
@@ -22,6 +23,8 @@
 #include <stdbool.h>
 #include <string.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
+#include <util/overflow.h>
 #include <util/streq.h>
 #include <util/unreachable.h>
 
@@ -422,7 +425,7 @@ static bool isBox(node_t *n) {
 
     if ((p = ND_shape(n)->polygon)) {
       return p->sides == 4 && fabs(fmod(p->orientation, 90)) < 0.5 &&
-             is_exactly_zero(p->distortion) && is_exactly_zero(p->skew);
+             is_exactly_pos_zero(p->distortion) && is_exactly_pos_zero(p->skew);
     }
     return false;
 }
@@ -717,14 +720,17 @@ void round_corners(GVJ_t *job, pointf *AF, size_t sides,
 	unsigned shape: 7;
     } mode = {0};
 
-    if (style.diagonals)
-	return diagonals_draw(job, AF, sides, style, filled);
-    else if (style.shape != 0)
+    if (style.diagonals) {
+	diagonals_draw(job, AF, sides, style, filled);
+	return;
+    } else if (style.shape != 0) {
 	mode.shape = style.shape;
-    else if (style.rounded)
-	return rounded_draw(job, AF, sides, style, filled);
-    else
+    } else if (style.rounded) {
+	rounded_draw(job, AF, sides, style, filled);
+	return;
+    } else {
 	UNREACHABLE();
+    }
 
     if (mode.shape == CYLINDER) {
 	cylinder_draw(job, AF, sides, filled);
@@ -2037,7 +2043,7 @@ static void poly_init(node_t * n)
 	if (imagesize.x == -1 && imagesize.y == -1) {
 	    agwarningf(
 		  "No or improper image=\"%s\" for node \"%s\"\n",
-		  sfile ? sfile : "<nil>", agnameof(n));
+		  sfile, agnameof(n));
 	    imagesize.x = imagesize.y = 0;
 	} else {
 	    GD_has_images(agraphof(n)) = true;
@@ -2053,7 +2059,7 @@ static void poly_init(node_t * n)
     /* I don't know how to distort or skew ellipses in postscript */
     /* Convert request to a polygon with a large number of sides */
     if (sides <= 2 &&
-        (!is_exactly_zero(distortion) || !is_exactly_zero(skew))) {
+        (!is_exactly_pos_zero(distortion) || !is_exactly_pos_zero(skew))) {
 	sides = 120;
     }
 
@@ -2065,7 +2071,7 @@ static void poly_init(node_t * n)
 	ND_label(n)->valign = 'c';
 
     const bool isBox = sides == 4 && fabs(fmod(orientation, 90)) < 0.5
-                    && is_exactly_zero(distortion) && is_exactly_zero(skew);
+                    && is_exactly_pos_zero(distortion) && is_exactly_pos_zero(skew);
     if (isBox) {
 	/* for regular boxes the fit should be exact */
     } else if (ND_shape(n)->polygon->vertices) {
@@ -2146,7 +2152,8 @@ static void poly_init(node_t * n)
 	ND_label(n)->space.y = dimen.y + temp;
     }
 
-    const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+    const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+                                        MIN_NODEPENWIDTH);
 
     size_t outp = peripheries;
     if (peripheries < 1)
@@ -2304,7 +2311,7 @@ static void poly_init(node_t * n)
 		    // undefined. Therefore we keep the same offset for the end
 		    // point as already calculated for the start point. This may
 		    // occur for shapes which are represented as polygons during
-		    // layout, but are drawn using bezier curves during
+		    // layout, but are drawn using Bézier curves during
 		    // rendering, e.g. for the `cylinder` shape.
 		} else {
 		    for (size_t j = 1; j < sides; j++) {
@@ -2457,15 +2464,14 @@ static bool poly_inside(inside_t * inside_context, pointf p)
 
 	/* scale */
 	inside_context->s.scalex = n_width;
-	if (!is_exactly_zero(xsize))
-	    inside_context->s.scalex /= xsize;
+	(void)fdiv_overflow(inside_context->s.scalex, xsize, &inside_context->s.scalex);
 	inside_context->s.scaley = n_height;
-	if (!is_exactly_zero(ysize))
-	    inside_context->s.scaley /= ysize;
+	(void)fdiv_overflow(inside_context->s.scaley, ysize, &inside_context->s.scaley);
 	inside_context->s.box_URx = n_outline_width / 2;
 	inside_context->s.box_URy = n_outline_height / 2;
 
-	const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+	const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+	                                    MIN_NODEPENWIDTH);
 	if (inside_context->s.last_poly->peripheries >= 1 && penwidth > 0) {
 	    /* index to outline, i.e., the outer-periphery with penwidth taken into account */
 	    inside_context->s.outp =
@@ -2596,8 +2602,9 @@ static unsigned char invflip_side(unsigned char side, int rankdir) {
     return side;
 }
 
-static double invflip_angle(double angle, int rankdir)
-{
+/// @param angle Angle in units of ¼×π
+/// @return Computed angle in degrees
+static double invflip_angle(int angle, int rankdir) {
     switch (rankdir) {
     case RANKDIR_TB:
 	break;
@@ -2605,26 +2612,26 @@ static double invflip_angle(double angle, int rankdir)
 	angle *= -1;
 	break;
     case RANKDIR_LR:
-	angle -= M_PI * 0.5;
+	angle -= 2;
 	break;
     case RANKDIR_RL:
-	if (angle == M_PI)
-	    angle = -0.5 * M_PI;
-	else if (angle == M_PI * 0.75)
-	    angle = -0.25 * M_PI;
-	else if (angle == M_PI * 0.5)
+	if (angle == 4)
+	    angle = -2;
+	else if (angle == 3)
+	    angle = -1;
+	else if (angle == 2)
 	    angle = 0;
 	else if (angle == 0)
-	    angle = M_PI * 0.5;
-	else if (angle == M_PI * -0.25)
-	    angle = M_PI * 0.75;
-	else if (angle == M_PI * -0.5)
-	    angle = M_PI;
+	    angle = 2;
+	else if (angle == -1)
+	    angle = 3;
+	else if (angle == -2)
+	    angle = 4;
 	break;
     default:
 	UNREACHABLE();
     }
-    return angle;
+    return angle * 0.25 * M_PI;
 }
 
 /* compassPoint:
@@ -2642,7 +2649,7 @@ static double invflip_angle(double angle, int rankdir)
  */
 static pointf compassPoint(inside_t * ictxt, double y, double x)
 {
-    pointf curve[4];		/* bezier control points for a straight line */
+    pointf curve[4];		/* Bézier control points for a straight line */
     node_t *n = ictxt->s.n;
     graph_t* g = agraphof(n);
     int rd = GD_rankdir(g);
@@ -2693,7 +2700,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
     boxf b;
     pointf p, ctr;
     int rv = 0;
-    double theta = 0.0;
+    int theta = 0; // in units of ¼×π
     bool constrain = false;
     bool dyna = false;
     unsigned char side = 0;
@@ -2733,7 +2740,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
                     p = compassPoint(ictxt, ctr.y, maxv);
                 else
 		    p.x = b.UR.x;
-		theta = 0.0;
+		theta = 0;
 		constrain = true;
 		defined = true;
 		clip = false;
@@ -2746,7 +2753,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 	    clip = false;
 	    switch (*compass) {
 	    case '\0':
-		theta = -M_PI * 0.5;
+		theta = -2;
 		defined = true;
                 if (ictxt)
                     p = compassPoint(ictxt, -maxv, ctr.x);
@@ -2755,7 +2762,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 		side = sides & BOTTOM;
 		break;
 	    case 'e':
-		theta = -M_PI * 0.25;
+		theta = -1;
 		defined = true;
 		if (ictxt)
 		    p = compassPoint(ictxt, -maxv, maxv);
@@ -2764,7 +2771,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 		side = sides & (BOTTOM | RIGHT);
 		break;
 	    case 'w':
-		theta = -M_PI * 0.75;
+		theta = -3;
 		defined = true;
 		if (ictxt)
 		    p = compassPoint(ictxt, -maxv, -maxv);
@@ -2788,7 +2795,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
                     p = compassPoint(ictxt, ctr.y, -maxv);
                 else
 		    p.x = b.LL.x;
-		theta = M_PI;
+		theta = 4;
 		constrain = true;
 		defined = true;
 		clip = false;
@@ -2802,7 +2809,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 	    switch (*compass) {
 	    case '\0':
 		defined = true;
-		theta = M_PI * 0.5;
+		theta = 2;
                 if (ictxt)
                     p = compassPoint(ictxt, maxv, ctr.x);
                 else
@@ -2811,7 +2818,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 		break;
 	    case 'e':
 		defined = true;
-		theta = M_PI * 0.25;
+		theta = 1;
 		if (ictxt)
 		    p = compassPoint(ictxt, maxv, maxv);
 		else
@@ -2820,7 +2827,7 @@ static int compassPort(node_t *n, boxf *bp, port *pp, const char *compass,
 		break;
 	    case 'w':
 		defined = true;
-		theta = M_PI * 0.75;
+		theta = 3;
 		if (ictxt)
 		    p = compassPoint(ictxt, maxv, -maxv);
 		else
@@ -3066,30 +3073,6 @@ static void poly_gencode(GVJ_t * job, node_t * n)
 	    AF[i].x = P.x * xsize + ND_coord(n).x;
 	    AF[i].y = P.y * ysize + ND_coord(n).y;
 	}
-	/* lay down fill first */
-	if (filled != 0 && pfilled) {
-	    if (sides <= 2) {
-		if (style.wedged && j == 0 && multicolor(fillcolor)) {
-		    int rv = wedgedEllipse (job, AF, fillcolor);
-		    if (rv > 1)
-			agerr (AGPREV, "in node %s\n", agnameof(n));
-		    filled = 0;
-		}
-		gvrender_ellipse(job, AF, filled);
-		if (style.diagonals) {
-		    Mcircle_hack(job, n);
-		}
-	    } else if (style.striped) {
-		int rv = stripedBox (job, AF, fillcolor, 1);
-		if (rv > 1)
-		    agerr (AGPREV, "in node %s\n", agnameof(n));
-		gvrender_polygon(job, AF, sides, 0);
-	    } else if (style.rounded || style.diagonals) {
-		round_corners(job, AF, sides, style, filled);
-	    } else {
-		gvrender_polygon(job, AF, sides, filled);
-	    }
-	}
 	gvrender_usershape(job, name, AF, sides, filled != 0,
 			   late_string(n, N_imagescale, "false"),
 			   late_string(n, N_imagepos, "mc"));
@@ -3154,7 +3137,8 @@ static void point_init(node_t * n)
     else
 	outp = peripheries;
     sides = 2;
-    const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+    const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+                                        MIN_NODEPENWIDTH);
     if (peripheries >= 1 && penwidth > 0) {
         // allocate extra vertices representing the outline, i.e., the outermost
         // periphery with penwidth taken into account
@@ -3223,7 +3207,8 @@ static bool point_inside(inside_t * inside_context, pointf p)
 	size_t outp;
 	polygon_t *poly = ND_shape_info(n);
 	const size_t sides = 2;
-	const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+	const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+	                                    MIN_NODEPENWIDTH);
 
 	if (poly->peripheries >= 1 && penwidth > 0) {
 	    /* index to outline, i.e., the outer-periphery with penwidth taken into account */
@@ -3456,9 +3441,7 @@ static field_t *parse_reclbl(node_t *n, bool LR, bool flag, char *text) {
 		if (tsp > text + 1 && tsp - 1 != hstsp && *(tsp - 1) == ' ')
 		    tsp--;
 		*tsp = '\000';
-		fp->lp =
-		    make_label(n, text,
-			       lbl->html ? LT_HTML : LT_NONE,
+		fp->lp = make_label(n, text, lbl->html, false,
 			       lbl->fontsize, lbl->fontname, lbl->fontcolor);
 		fp->LR = true;
 		hstsp = tsp = text;
@@ -3794,7 +3777,8 @@ static bool record_inside(inside_t * inside_context, pointf p)
 	bbox = *bp;
 
     // adjust bbox to outline, i.e., the periphery with penwidth taken into account
-    const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+    const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+                                        MIN_NODEPENWIDTH);
     const pointf extension = {penwidth / 2, penwidth / 2};
     bbox.LL = sub_pointf(bbox.LL, extension);
     bbox.UR = add_pointf(bbox.UR, extension);
@@ -4129,7 +4113,8 @@ static bool star_inside(inside_t * inside_context, pointf p)
 	vertex = inside_context->s.last_poly->vertices;
 	sides = inside_context->s.last_poly->sides;
 
-	const double penwidth = late_int(n, N_penwidth, DEFAULT_NODEPENWIDTH, MIN_NODEPENWIDTH);
+	const double penwidth = late_double(n, N_penwidth, DEFAULT_NODEPENWIDTH,
+	                                    MIN_NODEPENWIDTH);
 	if (inside_context->s.last_poly->peripheries >= 1 && penwidth > 0) {
 	    /* index to outline, i.e., the outer-periphery with penwidth taken into account */
 	    inside_context->s.outp = (inside_context->s.last_poly->peripheries + 1 - 1)

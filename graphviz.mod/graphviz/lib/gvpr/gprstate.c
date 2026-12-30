@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,12 +14,16 @@
  *
  */
 
+#include "config.h"
+
+#include <cgraph/cgraph.h>
 #include <gvpr/gprstate.h>
 #include <ast/error.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <util/alloc.h>
+#include <util/list.h>
 
 static int name_used;
 
@@ -46,8 +50,7 @@ Gpr_t *openGPRState(gpr_info* info)
     state->tvnext = 0;
     state->tvedge = 0;
     state->outFile = info->outFile;
-    state->argc = info->argc;
-    state->argv = info->argv;
+    state->args = info->args;
     state->errf = info->errf;
     state->flags = info->flags;
 
@@ -58,7 +61,9 @@ Gpr_t *openGPRState(gpr_info* info)
 static int
 bindingcmpf (const void *key, const void *ip)
 {
-    return strcmp (((const gvprbinding*)key)->name, ((const gvprbinding*)ip)->name);
+    const gvprbinding *const k = key;
+    const gvprbinding *const i = ip;
+    return strcmp(k->name, i->name);
 }
 
 /* findBinding:
@@ -66,9 +71,6 @@ bindingcmpf (const void *key, const void *ip)
 gvprbinding* 
 findBinding (Gpr_t* state, char* fname)
 {
-    gvprbinding key;
-    gvprbinding* bp;
-
     if (!state->bindings) {
 	error(ERROR_ERROR,"call(\"%s\") failed: no bindings", fname);
 	return NULL;
@@ -78,8 +80,9 @@ findBinding (Gpr_t* state, char* fname)
 	return NULL;
     }
 
-    key.name = fname;
-    bp = bsearch(&key, state->bindings, state->n_bindings, sizeof(gvprbinding), bindingcmpf);
+    const gvprbinding key = {.name = fname};
+    gvprbinding *bp = bsearch(&key, state->bindings, state->n_bindings,
+                              sizeof(gvprbinding), bindingcmpf);
     if (!bp)
 	error(ERROR_ERROR, "No binding for \"%s\" in call()", fname);
     return bp;
@@ -119,6 +122,15 @@ void addBindings (Gpr_t* state, gvprbinding* bindings)
 void closeGPRState(Gpr_t* state)
 {
     if (!state) return;
+
+    // we manually delete the managed graphs rather than setting
+    // `state->open_graphs.dtor` in `openGPRState` to allow list items to be
+    // removed in e.g. `getval` without closing the graph
+    for (size_t i = 0; i < LIST_SIZE(&state->open_graphs); ++i) {
+	(void)agclose(LIST_GET(&state->open_graphs, i));
+    }
+    LIST_FREE(&state->open_graphs);
+
     name_used = state->name_used;
     free(state->tgtname);
     free (state->dp);

@@ -1,21 +1,23 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <assert.h>
-#include <cgraph/gv_ctype.h>
 #include <inttypes.h>
 #include	<limits.h>
 #include	<sfio/sfhdr.h>
 #include	<stdbool.h>
 #include	<stddef.h>
 #include	<stdio.h>
+#include <util/gv_ctype.h>
 
 /*	The main engine for reading formatted data
 **
@@ -48,7 +50,7 @@ static const unsigned char *setclass(const unsigned char *form, bool *accept) {
 
     for (; fmt != ']'; fmt = *form++) {	/* done */
 	if (!fmt)
-	    return (form - 1);
+	    return form - 1;
 
 	/* interval */
 	if (fmt != '-' || form[0] == ']' || form[-2] > form[0])
@@ -68,13 +70,11 @@ static const unsigned char *setclass(const unsigned char *form, bool *accept) {
 int sfvscanf(FILE *f, Sffmt_t *ft) {
     int inp, shift, base, width;
     ssize_t size;
-    int fmt, flags, dot, n_assign, v, n, n_input;
+    int fmt, flags, dot, n_assign, v, n_input;
     char *sp;
     char accept[SF_MAXDIGITS];
 
     Argv_t argv;
-
-    int argp, argn;
 
     void *value;		/* location to assign scanned value */
     const char *t_str;
@@ -96,7 +96,6 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
     argv.ft = ft;
 
     form = argv.ft->form;
-    argn = -1;
 
     assert(ft != NULL && ft->extf != NULL);
 
@@ -146,7 +145,6 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 	t_str = NULL;
 	n_str = 0;
 	value = NULL;
-	argp = -1;
 
       loop_flags:		/* LOOP FOR FLAGS, WIDTH, BASE, TYPE */
 	switch ((fmt = *form++)) {
@@ -168,12 +166,9 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 		    if (*t_str != '*')
 			n_str = (form - 1) - t_str;
 		    else {
-			t_str = _Sffmtintf(t_str + 1, &n);
-			FP_SET(-1, argn);
 
 			FMTSET(ft, form, LEFTP, 0, 0, 0, 0, 0, NULL, 0);
-			n = ft->extf(&argv, ft);
-			if (n < 0)
+			if (ft->extf(&argv, ft) < 0)
 			    goto done;
 			assert(ft->flags & SFFMT_VALUE);
 			if ((t_str = argv.s) && (n_str = (int)ft->size) < 0)
@@ -196,8 +191,7 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 		fmt = *form++;
 		goto dot_size;
 	    } else if (*form == '*') {
-		form = _Sffmtintf(form + 1, &n);
-		n = FP_SET(-1, argn);
+		form = _Sffmtintf(form + 1);
 
 		FMTSET(ft, form, '.', dot, 0, 0, 0, 0, NULL, 0);
 		if (ft->extf(&argv, ft) < 0)
@@ -235,11 +229,10 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 	    size = 0;
 	    flags = (flags & ~SFFMT_TYPES) | SFFMT_IFLAG;
 	    if (gv_isdigit(*form)) {
-		for (n = *form; gv_isdigit(n); n = *++form)
-		    size = size * 10 + (n - '0');
+		for (; gv_isdigit(*form); ++form)
+		    size = size * 10 + (*form - '0');
 	    } else if (*form == '*') {
-		form = _Sffmtintf(form + 1, &n);
-		n = FP_SET(-1, argn);
+		form = _Sffmtintf(form + 1);
 
 		FMTSET(ft, form, 'I', sizeof(int), 0, 0, 0, 0, NULL, 0);
 		if (ft->extf(&argv, ft) < 0)
@@ -303,14 +296,13 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 	    }
 	}
 
-	argp = FP_SET(argp, argn);
 	FMTSET(ft, form, fmt, size, flags, width, 0, base, t_str, n_str);
 	v = ft->extf(&argv, ft);
 
 	if (v < 0)
 	    goto done;
 	else if (v == 0) { // extf did not use input stream
-	    FMTGET(ft, form, fmt, size, flags, width, n, base);
+	    FMTGET(ft, form, fmt, size, flags, width, (int){0}, base);
 	    if ((ft->flags & SFFMT_VALUE) && !(ft->flags & SFFMT_SKIP))
 		value = argv.vp;
 	} else { // v > 0: number of input bytes consumed
@@ -531,13 +523,13 @@ int sfvscanf(FILE *f, Sffmt_t *ft) {
 	    if (size < 0)
 		size = MAXWIDTH;
 	    if (value) {
-		argv.s = (char *) value;
+		argv.s = value;
 		if (fmt != 'c')
 		    size -= 1;
 	    } else
 		size = 0;
 
-	    n = 0;
+	    int n = 0;
 	    if (fmt == 's') {
 		do {
 		    if (gv_isspace(inp))

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -24,19 +24,20 @@
 #include <gvc/gvio.h>
 #include <math.h>
 #include <util/agxbuf.h>
+#include <util/gv_math.h>
 
 #include "gvplugin_pango.h"
 
 #include <pango/pangocairo.h>
 
-typedef enum {
+enum {
 		FORMAT_CAIRO,
 		FORMAT_PNG,
 		FORMAT_PS,
 		FORMAT_PDF,
 		FORMAT_SVG,
 		FORMAT_EPS,
-    } format_type;
+};
 
 #define ARRAY_SIZE(A) (sizeof(A)/sizeof(A[0]))
 
@@ -192,7 +193,7 @@ static void cairogen_begin_page(GVJ_t * job)
                 fprintf(stderr,
                         "%s: allocating a %.0fK cairo image surface (%d x %d pixels)\n",
                         job->common->cmdname,
-			round(job->width * job->height * 4 / 1024.),
+			round(job->width * job->height * BYTES_PER_PIXEL / 1024.),
 			job->width, job->height);
 	    break;
         }
@@ -254,7 +255,7 @@ static void cairogen_end_page(GVJ_t * job)
 	    fprintf(stderr, "ERROR: cairo surface has zero area, this may indicate some problem during rendering shapes.\n");
  - jce */
 	}
-	job->imagedata = (char *)(cairo_image_surface_get_data(surface));
+	job->imagedata = cairo_image_surface_get_data(surface);
 	break;
        	/* formatting will be done by gvdevice_format() */
     }

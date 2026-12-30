@@ -5,9 +5,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   Agraph_t *g = agopen("g", Agdirected, 0);
   Agnode_t *n = agnode(g, "n", 1);
   Agnode_t *m = agnode(g, "m", 1);
-  Agedge_t *e = agedge(g, n, m, 0, 1);
+  (void)agedge(g, n, m, 0, 1);
 
   // Set an attribute - in this case one that affects the visible rendering
   agsafeset(n, "color", "red", "");

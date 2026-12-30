@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -25,6 +25,8 @@
 #include <errno.h>
 #include <unistd.h>
 #include <util/gv_fopen.h>
+#include <util/prisize_t.h>
+#include <util/xml.h>
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -271,9 +273,14 @@ int gvputs(GVJ_t * job, const char *s)
     return 1;
 }
 
+/// wrap `gvputs` to offer a `void *` first parameter
+static int gvputs_wrapper(void *state, const char *s) {
+  return gvputs(state, s);
+}
+
 int gvputs_xml(GVJ_t *job, const char *s) {
   const xml_flags_t flags = {.dash = 1, .nbsp = 1};
-  return xml_escape(s, flags, (int (*)(void *, const char *))gvputs, job);
+  return gv_xml_escape(s, flags, gvputs_wrapper, job);
 }
 
 void gvputs_nonascii(GVJ_t *job, const char *s) {
@@ -455,8 +462,6 @@ static void gvprintnum(agxbuf *xb, double number) {
 int main (int argc, char *argv[])
 {
     agxbuf xb = {0};
-    char *buf;
-    size_t len;
 
     double test[] = {
 	-maxnegnum*1.1, -maxnegnum*.9,
@@ -471,8 +476,9 @@ int main (int argc, char *argv[])
 
     while (i--) {
 	gvprintnum(&xb, test[i]);
-	buf = agxbuse(&xb);;
-        fprintf (stdout, "%g = %s %d\n", test[i], buf, len);
+	const char *buf = agxbuse(&xb);
+	const size_t len = strlen(buf);
+        printf("%g = %s %" PRISIZE_T "\n", test[i], buf, len);
     }
 
     agxbfree(&xb);

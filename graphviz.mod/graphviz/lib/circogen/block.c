@@ -1,18 +1,20 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
 
 #include <assert.h>
 #include <circogen/circular.h>
 #include <circogen/block.h>
 #include <util/alloc.h>
+#include <util/list.h>
 
 void initBlocklist(blocklist_t * bl)
 {
@@ -32,7 +34,7 @@ void freeBlock(block_t * sp)
 {
     if (!sp)
 	return;
-    nodelist_free(&sp->circle_list);
+    LIST_FREE(&sp->circle_list);
     free(sp);
 }
 

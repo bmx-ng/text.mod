@@ -1,17 +1,19 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <glcomp/glpangofont.h>
 #include <stdlib.h>
 
-static PangoLayout *get_pango_layout(char *markup_text,
+static PangoLayout *get_pango_layout(const char *markup_text,
 				     char *fontdescription, int fontsize,
 				     double *width, double *height)
 {
@@ -48,8 +50,9 @@ static PangoLayout *get_pango_layout(char *markup_text,
 }
 
 unsigned char *glCompCreatePangoTexture(char *fontdescription, int fontsize,
-                                        char *txt, cairo_surface_t **surface,
-                                        int *w, int *h) {
+                                        const char *txt,
+                                        cairo_surface_t **surface, int *w,
+                                        int *h) {
     PangoLayout *layout;
     double width, height;
     *surface = NULL;

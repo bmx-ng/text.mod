@@ -1,8 +1,8 @@
-/* A Bison parser, made by GNU Bison 3.5.1.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
 /* Bison interface for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2020 Free Software Foundation,
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
    Inc.
 
    This program is free software: you can redistribute it and/or modify
@@ -16,7 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -31,8 +31,9 @@
    This special exception was added by the Free Software Foundation in
    version 2.2 of Bison.  */
 
-/* Undocumented macros, especially those whose name start with YY_,
-   are private implementation details.  Do not rely on them.  */
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
 
 #ifndef YY_GML_GMLPARSE_H_INCLUDED
 # define YY_GML_GMLPARSE_H_INCLUDED
@@ -52,46 +53,55 @@
 extern int gmldebug;
 #endif
 
-/* Token type.  */
+/* Token kinds.  */
 #ifndef GMLTOKENTYPE
 # define GMLTOKENTYPE
   enum gmltokentype
   {
-    GRAPH = 258,
-    NODE = 259,
-    EDGE = 260,
-    DIRECTED = 261,
-    SOURCE = 262,
-    TARGET = 263,
-    XVAL = 264,
-    YVAL = 265,
-    WVAL = 266,
-    HVAL = 267,
-    LABEL = 268,
-    GRAPHICS = 269,
-    LABELGRAPHICS = 270,
-    TYPE = 271,
-    FILL = 272,
-    OUTLINE = 273,
-    OUTLINESTYLE = 274,
-    OUTLINEWIDTH = 275,
-    WIDTH = 276,
-    STYLE = 277,
-    LINE = 278,
-    POINT = 279,
-    TEXT = 280,
-    FONTSIZE = 281,
-    FONTNAME = 282,
-    COLOR = 283,
-    INTEGER = 284,
-    REAL = 285,
-    STRING = 286,
-    ID = 287,
-    NAME = 288,
-    LIST = 289
+    GMLEMPTY = -2,
+    GMLEOF = 0,                    /* "end of file"  */
+    GMLerror = 256,                /* error  */
+    GMLUNDEF = 257,                /* "invalid token"  */
+    GRAPH = 258,                   /* GRAPH  */
+    NODE = 259,                    /* NODE  */
+    EDGE = 260,                    /* EDGE  */
+    DIRECTED = 261,                /* DIRECTED  */
+    SOURCE = 262,                  /* SOURCE  */
+    TARGET = 263,                  /* TARGET  */
+    XVAL = 264,                    /* XVAL  */
+    YVAL = 265,                    /* YVAL  */
+    WVAL = 266,                    /* WVAL  */
+    HVAL = 267,                    /* HVAL  */
+    LABEL = 268,                   /* LABEL  */
+    GRAPHICS = 269,                /* GRAPHICS  */
+    LABELGRAPHICS = 270,           /* LABELGRAPHICS  */
+    TYPE = 271,                    /* TYPE  */
+    FILL = 272,                    /* FILL  */
+    OUTLINE = 273,                 /* OUTLINE  */
+    OUTLINESTYLE = 274,            /* OUTLINESTYLE  */
+    OUTLINEWIDTH = 275,            /* OUTLINEWIDTH  */
+    WIDTH = 276,                   /* WIDTH  */
+    STYLE = 277,                   /* STYLE  */
+    LINE = 278,                    /* LINE  */
+    POINT = 279,                   /* POINT  */
+    TEXT = 280,                    /* TEXT  */
+    FONTSIZE = 281,                /* FONTSIZE  */
+    FONTNAME = 282,                /* FONTNAME  */
+    COLOR = 283,                   /* COLOR  */
+    INTEGER = 284,                 /* INTEGER  */
+    REAL = 285,                    /* REAL  */
+    STRING = 286,                  /* STRING  */
+    ID = 287,                      /* ID  */
+    NAME = 288,                    /* NAME  */
+    GML_LIST = 289                 /* GML_LIST  */
   };
+  typedef enum gmltokentype gmltoken_kind_t;
 #endif
-/* Tokens.  */
+/* Token kinds.  */
+#define GMLEMPTY -2
+#define GMLEOF 0
+#define GMLerror 256
+#define GMLUNDEF 257
 #define GRAPH 258
 #define NODE 259
 #define EDGE 260
@@ -123,22 +133,22 @@ extern int gmldebug;
 #define STRING 286
 #define ID 287
 #define NAME 288
-#define LIST 289
+#define GML_LIST 289
 
 /* Value type.  */
 #if ! defined GMLSTYPE && ! defined GMLSTYPE_IS_DECLARED
 union GMLSTYPE
 {
-#line 237 "../../cmd/tools/gmlparse.y"
+#line 203 "../../cmd/tools/gmlparse.y"
 
     int i;
     char *str;
     gmlnode* np;
     gmledge* ep;
     gmlattr* ap;
-    Dt_t*    list;
+    attrs_t *list;
 
-#line 142 "gmlparse.h"
+#line 152 "gmlparse.h"
 
 };
 typedef union GMLSTYPE GMLSTYPE;
@@ -149,6 +159,8 @@ typedef union GMLSTYPE GMLSTYPE;
 
 extern GMLSTYPE gmllval;
 
+
 int gmlparse (void);
+
 
 #endif /* !YY_GML_GMLPARSE_H_INCLUDED  */

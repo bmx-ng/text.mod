@@ -1,17 +1,6 @@
 ## Process this file with automake to produce Makefile.in
 
-GVPR_VERSION = "2:0:0"
-
-if WITH_MINGW
-# Add an extra forward slash in front of $(pkgdatadir) to avoid the
-# path being translated to use backslashes under MSYS2/MinGW. This
-# trick is needed since DFLT_GVPRPATH is a string which is compiled
-# and backslashes in strings are interpreted as escape sequences. See
-# https://stackoverflow.com/a/14189687
-DFLT_GVPRPATH = .$(PATH_SEPARATOR)/$(pkgdatadir)/gvpr
-else
-DFLT_GVPRPATH = .$(PATH_SEPARATOR)$(pkgdatadir)/gvpr
-endif
+GVPR_VERSION = "2:16:0"
 
 AM_CPPFLAGS = \
 	-I$(top_srcdir)/lib \
@@ -19,8 +8,7 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/lib/common \
 	-I$(top_builddir)/lib/common \
 	-I$(top_srcdir)/lib/cgraph \
-	-I$(top_srcdir)/lib/cdt \
-	-DDFLT_GVPRPATH='"$(DFLT_GVPRPATH)"'
+	-I$(top_srcdir)/lib/cdt
 
 pkginclude_HEADERS = gvpr.h
 noinst_HEADERS = actions.h compile.h gdefs.h gprdata.inc gprstate.h parse.h \

@@ -10,16 +10,14 @@ export DEB_HOST_GNU_TYPE  ?= $(shell dpkg-architecture -qDEB_HOST_GNU_TYPE)
 export DEB_BUILD_GNU_TYPE ?= $(shell dpkg-architecture -qDEB_BUILD_GNU_TYPE)
 
 PATHPLAN_SONAME   = 4
-GVC_SONAME        = 6
-CDT_SONAME        = 5
-GRAPH_SONAME      = 5
-CGRAPH_SONAME     = 6
+GVC_SONAME        = 7
+CDT_SONAME        = 6
+CGRAPH_SONAME     = 10
 GVPR_SONAME       = 2
-EXPR_SONAME       = 4
-XDOT_SONAME       = 4
+XDOT_SONAME       = 5
 GRAPHVIZ_SONAME	  = 4
 
-PHP_EXTENSION_DIR = $(shell php-config5 --extension-dir)
+PHP_EXTENSION_DIR = $(shell php-config --extension-dir)
 PHP_PACKAGE       = $(CURDIR)/debian/libgv-php5
 
 LUA_VERSION       = 5.1
@@ -120,12 +118,10 @@ install: build
 	d-devlibdeps \
 		--override s/libpathplan$(PATHPLAN_SONAME)-dev// \
 		--override s/libcgraph$(CGRAPH_SONAME)-dev//   \
-		--override s/libgraph$(GRAPH_SONAME)-dev//    \
 		--override s/libxdot$(XDOT_SONAME)-dev//     \
 		--override s/libcdt$(CDT_SONAME)-dev//      \
 		--override s/libgvpr$(GVPR_SONAME)-dev//      \
 		--override s/libgvc$(GVC_SONAME)-dev//      \
-		--override s/libexpr$(EXPR_SONAME)-dev//      \
 		--override s/libgts-0.7-5-dev/libgts-dev/ \
 		--override s/libexpat1-dev// \
 		--override s/libltdl7-dev// \
@@ -134,7 +130,8 @@ install: build
 		$(CURDIR)/debian/tmp/usr/lib/*.so
 
 	# Move from debian/tmp to the appropriate packages, rename one binary
-	dh_install --sourcedir=debian/tmp --list-missing
+	dh_install --sourcedir=debian/tmp
+	dh_missing --list-missing --sourcedir=debian/tmp
 	mv $(CURDIR)/debian/libgraphviz$(GRAPHVIZ_SONAME)/usr/sbin/dot \
 		$(CURDIR)/debian/libgraphviz$(GRAPHVIZ_SONAME)/usr/sbin/libgraphviz$(GRAPHVIZ_SONAME)-config-update
 
@@ -173,44 +170,44 @@ install: build
 
 # Build architecture-independent files here.
 binary-indep: build install
-	dh_testdir -i
-	dh_testroot -i
-	dh_installdocs -i
-	dh_installmenu -i
-	dh_installchangelogs CHANGELOG.md -i
-	dh_perl -i
-	dh_link -i
-	dh_strip -i
-	dh_compress -i -X.pdf
-	dh_fixperms -i
-	dh_makeshlibs -i
-	dh_installdeb -i
-	dh_shlibdeps -i
-	dh_gencontrol -i
-	dh_md5sums -i
-	dh_builddeb -i
+	dh_testdir --indep
+	dh_testroot --indep
+	dh_installdocs --indep
+	dh_installmenu --indep
+	dh_installchangelogs CHANGELOG.md --indep
+	dh_perl --indep
+	dh_link --indep
+	dh_strip --indep
+	dh_compress --indep --exclude=.pdf
+	dh_fixperms --indep
+	dh_makeshlibs --indep
+	dh_installdeb --indep
+	dh_shlibdeps --indep
+	dh_gencontrol --indep
+	dh_md5sums --indep
+	dh_builddeb --indep
 
 # Build architecture-dependent files here.
 # Pass -a to all debhelper commands in this target to reduce clutter.
 binary-arch: build install
-	dh_testdir -a
-	dh_testroot -a
-	dh_installdocs -a -XMakefile
-	dh_installexamples -a
-	dh_installmenu -a
-	dh_installman -a
-	dh_installchangelogs CHANGELOG.md -a
-	dh_perl -a
-	dh_link -a
-	dh_strip -a
-	dh_compress -a
-	dh_fixperms -a
-	dh_makeshlibs -plibgraphviz$(GRAPHVIZ_SONAME) -V 'libgraphviz4 (>= 2.18)'
-	dh_installdeb -a
-	dh_shlibdeps -a -L libgraphviz$(GRAPHVIZ_SONAME) $(CURDIR)/debian/libgraphviz$(GRAPHVIZ_SONAME)/usr/lib
-	dh_gencontrol -a
-	dh_md5sums -a
-	dh_builddeb -a
+	dh_testdir --arch
+	dh_testroot --arch
+	dh_installdocs --arch --exclude=Makefile
+	dh_installexamples --arch
+	dh_installmenu --arch
+	dh_installman --arch
+	dh_installchangelogs CHANGELOG.md --arch
+	dh_perl --arch
+	dh_link --arch
+	dh_strip --arch
+	dh_compress --arch
+	dh_fixperms --arch
+	dh_makeshlibs -plibgraphviz$(GRAPHVIZ_SONAME) '--version-info=libgraphviz4 (>= 2.18)'
+	dh_installdeb --arch
+	dh_shlibdeps --arch --libpackage=libgraphviz$(GRAPHVIZ_SONAME) $(CURDIR)/debian/libgraphviz$(GRAPHVIZ_SONAME)/usr/lib
+	dh_gencontrol --arch
+	dh_md5sums --arch
+	dh_builddeb --arch
 
 binary: binary-indep binary-arch
 .PHONY: build clean binary-indep binary-arch binary install configure

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -38,11 +38,11 @@ extern "C" {
 typedef struct {
   bool locked: 1; ///< is the lock currently taken?
   bool zombie: 1; ///< was a deletion request recorded while locked?
-} lock_t;
+} gvlock_t;
 
     typedef struct {
 	Agrec_t h;
-	lock_t lock;
+	gvlock_t lock;
     } gval_t;
 
     typedef struct {

@@ -1,15 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -17,12 +18,13 @@ extern "C" {
 #endif
 
 #include <geom.h>
+#include "types.h"
 
 typedef struct {
     pointf sz;			/* Size of label (input) */
     pointf pos;			/* Position of lower-left corner of label (output) */
-    void *lbl;			/* Pointer to label in the graph */
-    unsigned char set;		/* True if the position has been set (input/output) */
+    textlabel_t *lbl; ///< pointer to label in the graph
+    bool set;         ///< true if the position has been set (input/output)
 } xlabel_t;
 
 typedef struct {
@@ -33,11 +35,10 @@ typedef struct {
 
 typedef struct {
     boxf bb;			/* Bounding box of all objects */
-    unsigned char force;	/* If true, all labels must be placed */
+    bool force; ///< if true, all labels must be placed
 } label_params_t;
 
-int placeLabels(object_t *objs, size_t n_objs, xlabel_t *lbls, size_t n_lbls,
-                label_params_t *params);
+int placeLabels(object_t *objs, size_t n_objs, const label_params_t *params);
 
 #ifdef XLABEL_INT
 #include <label/index.h>
@@ -64,13 +65,13 @@ int placeLabels(object_t *objs, size_t n_objs, xlabel_t *lbls, size_t n_lbls,
 #define XLPXNY   6
 #define XLCXNY   7
 #define XLNXNY   8
-    typedef struct best_p_s {
+typedef struct {
     int n;
     double area;
     pointf pos;
 } BestPos_t;
 
-typedef struct obyh {
+typedef struct {
     Dtlink_t link;
     int key;
     Leaf_t d;
@@ -79,9 +80,6 @@ typedef struct obyh {
 typedef struct XLabels_s {
     object_t *objs;
     size_t n_objs;
-    xlabel_t *lbls;
-    size_t n_lbls;
-    label_params_t *params;
 
     Dt_t *hdx;			// splay tree keyed with hilbert spatial codes
     RTree_t *spdx;		// rtree

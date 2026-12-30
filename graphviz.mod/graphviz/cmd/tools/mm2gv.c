@@ -6,15 +6,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
 #include <util/alloc.h>
+#include <util/itos.h>
 
 #define STANDALONE
 #include <cgraph/cgraph.h>
@@ -27,6 +28,7 @@
 #include "mmio.h"
 #include <sparse/SparseMatrix.h>
 #include <util/agxbuf.h>
+#include <util/prisize_t.h>
 #include <util/unreachable.h>
 #include "matrix_market.h"
 #include <getopt.h>
@@ -71,13 +73,12 @@ static char *hue2rgb(double hue, agxbuf *xb) {
 }
 
 static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
-			      double * x, int with_color, int with_label, int with_val)
-{
+                              int with_color, int with_label, int with_val) {
     Agraph_t *g;
     Agnode_t *n;
     Agnode_t *h;
     Agedge_t *e;
-    int i, j;
+    int j;
     Agsym_t *sym = NULL, *sym2 = NULL, *sym3 = NULL;
     int *ia = A->ia;
     int *ja = A->ja;
@@ -92,7 +93,7 @@ static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
 	    fprintf (stderr, "Warning: input matrix has no values, -c flag ignored\n");
 	    with_color = 0;
 	}
-	else if (A->type != MATRIX_TYPE_REAL && !x) {
+	else if (A->type != MATRIX_TYPE_REAL) {
 	    fprintf (stderr, "Warning: input has no coordinates, -c flag ignored\n");
 	    with_color = 0;
 	}
@@ -105,19 +106,18 @@ static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
     }
 
     if (with_val) {
-	sym = agattr(g, AGEDGE, "len", "1");
+	sym = agattr_text(g, AGEDGE, "len", "1");
     }
     agxbuf xb = {0};
     if (with_label) {
-	agxbprint (&xb, "%s. %d nodes, %d edges.", name, A->m, A->nz);
-	agattr(g, AGRAPH, "label", agxbuse (&xb));
+	agxbprint(&xb, "%s. %" PRISIZE_T " nodes, %" PRISIZE_T " edges.", name, A->m, A->nz);
+	agattr_text(g, AGRAPH, "label", agxbuse (&xb));
     }
 
-    for (i = 0; i < A->m; i++) {
-	agxbprint(&xb, "%d", i);
-	n = agnode(g, agxbuse(&xb), 1);
+    for (size_t i = 0; i < A->m; i++) {
+	n = agnode(g, ITOS((int)i), 1);
 	agbindrec(n, "nodeinfo", sizeof(Agnodeinfo_t), true);
-	ND_id(n) = i;
+	ND_id(n) = (int)i;
 	arr[i] = n;
     }
 
@@ -126,15 +126,15 @@ static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
 	double mindist = 0.;
 	bool first = true;
 
-	sym2 = agattr(g, AGEDGE, "color", "");
-	sym3 = agattr(g, AGEDGE, "wt", "");
-	agattr(g, AGRAPH, "bgcolor", "black");
+	sym2 = agattr_text(g, AGEDGE, "color", "");
+	sym3 = agattr_text(g, AGEDGE, "wt", "");
+	agattr_text(g, AGRAPH, "bgcolor", "black");
 	color = gv_calloc(A->nz, sizeof(double));
 	for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	    i = ND_id(n);
+	    int i = ND_id(n);
 	    if (A->type != MATRIX_TYPE_REAL) {
 		for (j = ia[i]; j < ia[i + 1]; j++) {
-		    color[j] = distance(x, dim, i, ja[j]);
+		    color[j] = distance(NULL, dim, i, ja[j]);
 		    if (i != ja[j]) {
 			if (first) {
 			    mindist = color[j];
@@ -162,7 +162,7 @@ static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
 	    }
 	}
 	for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	    i = ND_id(n);
+	    int i = ND_id(n);
 	    for (j = ia[i]; j < ia[i + 1]; j++) {
 		color[j] = (color[j] - mindist) / fmax(maxdist - mindist, 0.000001);
 	    }
@@ -170,7 +170,7 @@ static Agraph_t *makeDotGraph(SparseMatrix A, char *name, int dim,
     }
 
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	i = ND_id(n);
+	int i = ND_id(n);
 	for (j = ia[i]; j < ia[i + 1]; j++) {
 	    h = arr[ja[j]];
 	    e = agedge(g, n, h, NULL, 1);
@@ -329,7 +329,7 @@ int main(int argc, char *argv[])
 	SparseMatrix_delete(A);
 	A = B;
     }
-    g = makeDotGraph(A, pv.infile, dim, NULL, pv.with_color, pv.with_label, pv.with_val);
+    g = makeDotGraph(A, pv.infile, dim, pv.with_color, pv.with_label, pv.with_val);
 
     agwrite(g, pv.outf);
 

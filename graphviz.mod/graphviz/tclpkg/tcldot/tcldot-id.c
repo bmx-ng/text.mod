@@ -1,13 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <util/alloc.h>
 #include <util/unreachable.h>
@@ -15,10 +19,8 @@
 
 // Agiddisc functions
 static void *myiddisc_open(Agraph_t *g, Agdisc_t *disc) {
-    ictx_t *ictx = (ictx_t *)disc;
-    gctx_t *gctx;
-
-    gctx = gv_alloc(sizeof(gctx_t));
+    ictx_t *const ictx = (ictx_t *)((char *)disc - offsetof(ictx_t, mydisc));
+    gctx_t *const gctx = gv_alloc(sizeof(gctx_t));
     gctx->g = g;
     gctx->ictx = ictx;
     return gctx;
@@ -43,32 +45,13 @@ static long myiddisc_map(void *state, int objtype, char *str, uint64_t *id, int 
     }
     return 1;
 }
-/* we don't allow users to explicitly set IDs, either */
-static long myiddisc_alloc(void *state, int objtype, uint64_t request_id) {
-    (void)state;
-    (void)objtype;
-    (void)request_id;
-    return 0;
-}
+
 static void myiddisc_free(void *state, int objtype, uint64_t id) {
     (void)objtype;
 
     gctx_t *gctx = state;
-
-/* FIXME no obj* available
-    ictx_t *ictx = gctx->ictx;
-    char buf[32] = "";
-
-    switch (objtype) {
-        case AGRAPH: sprintf(buf,"graph%lu",id); break;
-        case AGNODE: sprintf(buf,"node%lu",id); break;
-        case AGINEDGE:
-        case AGOUTEDGE: sprintf(buf,"edge%lu",id); break;
-    }
-    Tcl_DeleteCommand(ictx->interp, buf);
-*/
     if (id % 2 == 0)
-        agstrfree(gctx->g, (char *)(uintptr_t)id);
+        agstrfree(gctx->g, (char *)(uintptr_t)id, false);
 }
 static char *myiddisc_print(void *state, int objtype, uint64_t id) {
     (void)state;
@@ -97,7 +80,6 @@ static void myiddisc_idregister(void *state, int objtype, void *obj) {
 Agiddisc_t myiddisc = {
     myiddisc_open,
     myiddisc_map,
-    myiddisc_alloc,
     myiddisc_free,
     myiddisc_print,
     free,

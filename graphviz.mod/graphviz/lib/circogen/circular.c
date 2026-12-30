@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include    <circogen/circular.h>
 #include    <circogen/blocktree.h>
@@ -24,8 +26,8 @@ static void initGraphAttrs(Agraph_t * g, circ_state * state)
     node_t *n = agfstnode(g);
 
     Agraph_t *rootg = agraphof(ORIGN(n));
-    attrsym_t *G_mindist = agattr(rootg, AGRAPH, "mindist", NULL);
-    attrsym_t *N_root = agattr(rootg, AGNODE, "root", NULL);
+    attrsym_t *G_mindist = agattr_text(rootg, AGRAPH, "mindist", NULL);
+    attrsym_t *N_root = agattr_text(rootg, AGNODE, "root", NULL);
     char *rootname = agget(rootg, "root");
     initBlocklist(&state->bl);
     state->orderCount = 1;

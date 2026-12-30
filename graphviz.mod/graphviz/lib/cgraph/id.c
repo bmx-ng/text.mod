@@ -5,12 +5,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -63,21 +65,12 @@ static long idmap(void *state, int objtype, char *str, IDTYPE *id,
     return 1;
 }
 
-	/* we don't allow users to explicitly set IDs, either */
-static long idalloc(void *state, int objtype, IDTYPE request)
-{
-    (void)state;
-    (void)objtype;
-    (void)request;
-    return 0;
-}
-
 static void idfree(void *state, int objtype, IDTYPE id)
 {
     (void)objtype;
     state_t *st = state;
     if (id % 2 == 0)
-	agstrfree(st->g, (char *)(uintptr_t)id);
+	agstrfree(st->g, (char *)(uintptr_t)id, false);
 }
 
 static char *idprint(void *state, int objtype, IDTYPE id)
@@ -100,7 +93,6 @@ static void idregister(void *state, int objtype, void *obj)
 Agiddisc_t AgIdDisc = {
     idopen,
     idmap,
-    idalloc,
     idfree,
     idprint,
     free,
@@ -136,11 +128,6 @@ int agmapnametoid(Agraph_t * g, int objtype, char *str,
 	    aginternalmapinsert(g, objtype, str, *result);
     }
     return rv;
-}
-
-int agallocid(Agraph_t * g, int objtype, IDTYPE request)
-{
-    return (int) AGDISC(g, id)->alloc(AGCLOS(g, id), objtype, request);
 }
 
 void agfreeid(Agraph_t * g, int objtype, IDTYPE id)

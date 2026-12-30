@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -22,7 +22,12 @@ extern "C" {
 #include <stddef.h>
 #include <stdio.h>
 #include <expr/expr.h>
+#include <util/list.h>
+#include <util/strview.h>
+#include <util/list.h>
 #include "gvpr.h"
+
+typedef LIST(strview_t) strviews_t;
 
     typedef enum { TV_flat, TV_ne, TV_en, 
                    TV_bfs, 
@@ -48,18 +53,17 @@ extern "C" {
 	Agnode_t *tvnext;
 	Agedge_t *tvedge;
 	int name_used;
-	int argc;
-	char **argv;
+	strviews_t args;
 	int flags;
 	gvprbinding* bindings;
 	size_t n_bindings;
 	jmp_buf jbuf;
+	LIST(Agraph_t *) open_graphs;
     } Gpr_t;
 
     typedef struct {
 	FILE *outFile;
-	int argc;
-	char **argv;
+	strviews_t args;
 	Exerror_f errf;
 	Exexit_f exitf;
 	int flags;

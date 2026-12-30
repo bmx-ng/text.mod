@@ -1,13 +1,14 @@
 #pragma once
 
 #include <stddef.h>
+#include <util/api.h>
 #include <util/bitarray.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct term_sgd {
+typedef struct {
     int i, j;
     float d, w;
 } term_sgd;
@@ -21,7 +22,7 @@ typedef struct graph_sgd {
     float *weights; // weights of edges (length sources[n])
 } graph_sgd;
 
-extern void sgd(graph_t *, int);
+PRIVATE void sgd(graph_t *, int);
 
 #ifdef __cplusplus
 }

@@ -7,7 +7,6 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Dict, List, Tuple
 
 
 @dataclasses.dataclass
@@ -24,7 +23,7 @@ class Syntax:
 class Lang:
     """template substitutions for a given language binding"""
 
-    types: Dict[str, str]  # syntax translations, C→this language
+    types: dict[str, str]  # syntax translations, C→this language
     syntax: Syntax  # how to describe a function in this language
     synopsis: str = ""  # content for the `.SH SYNOPSIS` man page section
     usage: str = ""  # content for the `.SH USAGE` man page section
@@ -118,7 +117,7 @@ LANGS = {
             "void": None,
         },
         Syntax("gv.", "(", ", ", ");"),
-        '(load-extension "./libgv.so" "SWIG_init")',
+        '(load-extension "/usr/lib/graphviz/guile/libgv.so" "SWIG_init")',
     ),
     "java": Lang(
         {
@@ -294,7 +293,6 @@ include("gv.php")
         Syntax("gv.", "(", ", ", ");"),
         """\
 #!/usr/bin/python
-import sys
 import gv""",
     ),
     "R": Lang(
@@ -475,7 +473,7 @@ def gv_doc_commands(lang: Lang) -> str:
             if re.match("#", rec):
                 continue
 
-            params: List[Tuple[str, str]] = []
+            params: list[tuple[str, str]] = []
             func = None
             functype = None
             for i, type_name in enumerate(re.split(r"[\(,]", rec)):

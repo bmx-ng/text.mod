@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -23,11 +23,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <ctype.h>
 #include <getopt.h>
 #include "graph_generator.h"
 #include "openFile.h"
 #include <util/exit.h>
+#include <util/prisize_t.h>
 
 typedef enum { unknown, grid, circle, complete, completeb, 
     path, tree, torus, cylinder, mobius, randomg, randomt, ball,
@@ -47,6 +49,7 @@ typedef struct {
     FILE *outfile;
     char* pfx;
     char* name;
+    unsigned seed; ///< initial state for random number generator
 } opts_t;
 
 static char *cmd;
@@ -76,6 +79,7 @@ static char *Usage = "Usage: %s [-dv?] [options]\n\
  -t<x>,<n>     : n-ary tree \n\
  -T<x,y>       : torus \n\
  -T<x,y,t1,t2> : twisted torus \n\
+ -u<seed>      : state for random number generation\n\
  -w<x>         : wheel\n\
  -d            : directed graph\n\
  -v            : verbose mode\n\
@@ -106,7 +110,7 @@ static unsigned readPos(char *s, char **e) {
 	return 0;
     }
     if (d < MIN) {
-	fprintf(stderr, "integer \"%s\" less than %d", s, MIN);
+	fprintf(stderr, "integer \"%s\" less than %u", s, MIN);
 	return 0;
     }
     return (unsigned)d;
@@ -242,7 +246,7 @@ static char* setFold(char *s, opts_t* opts)
     return next;
 }
 
-static char *optList = ":i:M:m:n:N:c:C:dg:G:h:k:b:B:o:p:r:R:s:S:X:t:T:vw:";
+static char *optList = ":i:M:m:n:N:c:C:dg:G:h:k:b:B:o:p:r:R:s:S:X:t:T:u:vw:";
 
 static GraphType init(int argc, char *argv[], opts_t* opts)
 {
@@ -280,11 +284,18 @@ static GraphType init(int argc, char *argv[], opts_t* opts)
 	    if (setTwo(optarg, opts))
 		errexit(c);
 	    break;
-	case 'h':
+	case 'h': {
 	    graphType = hypercube;
 	    if (setOne(optarg, opts))
 		errexit(c);
+	    // detect if `1u << opts->graphSize1` in `makeHypercube` will overflow
+	    const size_t max_shift = sizeof(unsigned) * CHAR_BIT - 1;
+	    if (opts->graphSize1 > max_shift) {
+		fprintf(stderr, "depth of a hypercube must be < %" PRISIZE_T "\n", max_shift);
+		graphviz_exit(EXIT_FAILURE);
+	    }
 	    break;
+	}
 	case 'k':
 	    graphType = complete;
 	    if (setOne(optarg, opts))
@@ -344,11 +355,19 @@ static GraphType init(int argc, char *argv[], opts_t* opts)
 	    if (setOne(optarg, opts))
 		errexit(c);
 	    break;
-	case 't':
+	case 't': {
 	    graphType = tree;
 	    if (setTwoOpt(optarg, opts, 2))
 		errexit(c);
+	    // detect if `1u << opts->graphSize1` in `makeBinaryTree` will overflow
+	    const size_t max_shift = sizeof(unsigned) * CHAR_BIT - 1;
+	    if (opts->graphSize1 > max_shift && opts->graphSize2 == 2) {
+		fprintf(stderr, "depth of a binary tree must be < %" PRISIZE_T "\n",
+		        max_shift);
+		graphviz_exit(EXIT_FAILURE);
+	    }
 	    break;
+	}
 	case 'T':
 	    graphType = torus;
 	    if (setTwoTwoOpt(optarg, opts, 0))
@@ -356,6 +375,10 @@ static GraphType init(int argc, char *argv[], opts_t* opts)
 	    break;
 	case 'i':
 	    if (readOne(optarg, &opts->cnt))
+		errexit(c);
+	    break;
+	case 'u':
+	    if (readOne(optarg, &opts->seed))
 		errexit(c);
 	    break;
 	case 'v':
@@ -379,8 +402,6 @@ static GraphType init(int argc, char *argv[], opts_t* opts)
 	}
     }
 
-    argc -= optind;
-    argv += optind;
     if (!opts->outfile)
 	opts->outfile = stdout;
     if (graphType == unknown) {
@@ -424,6 +445,7 @@ int main(int argc, char *argv[])
     opts.pfx = "";
     opts.name = "";
     opts.cnt = 1;
+    opts.seed = (unsigned)time(0);
     graphType = init(argc, argv, &opts);
     if (opts.directed) {
 	fprintf(opts.outfile, "digraph %s{\n", opts.name);
@@ -433,6 +455,9 @@ int main(int argc, char *argv[])
 	fprintf(opts.outfile, "graph %s{\n", opts.name);
 	ef = undirfn;
     }
+
+    // seed the random number generator
+    srand(opts.seed);
 
     switch (graphType) {
     case grid:

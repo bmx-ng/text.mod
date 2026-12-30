@@ -9,18 +9,21 @@
 /*
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Authors: Stephen North, Emden Gansner
  * Contributors: Details at https://graphviz.org
  */
 
+#include "config.h"
+
 #include <cgraph/cghdr.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <util/itos.h>
 
 static int myindegree(Agnode_t *n) { return agdegree(n->root, n, 1, 0); }
 
@@ -43,14 +46,11 @@ static bool ischainnode(Agnode_t *n) {
 }
 
 static void adjustlen(Agedge_t *e, Agsym_t *sym, int newlen) {
-  char buf[12];
-
-  snprintf(buf, sizeof(buf), "%d", newlen);
-  agxset(e, sym, buf);
+  agxset(e, sym, ITOS(newlen));
 }
 
 static Agsym_t *bindedgeattr(Agraph_t *g, char *str) {
-  return agattr(g, AGEDGE, str, "");
+  return agattr_text(g, AGEDGE, str, "");
 }
 
 void graphviz_unflatten(Agraph_t *g, const graphviz_unflatten_options_t *opts) {

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,21 +13,26 @@
 XDOT DRAWING FUNCTIONS, maybe need to move them somewhere else
 		for now keep them at the bottom
 */
+
+#include "config.h"
+
 #include "draw.h"
 #include <common/colorprocs.h>
-#include <common/types.h>
-#include <common/utils.h>
 #include "smyrna_utils.h"
 #include <glcomp/glutils.h>
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 #include <util/unreachable.h>
+#include <util/list.h>
+#include <util/xml.h>
 
 #include <xdot/xdot.h>
 #include "viewport.h"
 #include "topfisheyeview.h"
-#include "appmouse.h"
+#include "gui/appmouse.h"
 #include "hotkeymap.h"
 #include "polytess.h"
 #include <glcomp/glcompimage.h>
@@ -66,19 +71,19 @@ static void DrawBezier(xdot_point* pts, int filled, int param)
     if (!filled) {
 
 	if (param == 0)
-	    glColor4f(view->penColor.R, view->penColor.G, view->penColor.B,
+	    glColor4d(view->penColor.R, view->penColor.G, view->penColor.B,
 		      view->penColor.A);
 	else if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
 	glBegin(GL_LINE_STRIP);
     } else {
 	if (param == 0)
-	    glColor4f(view->fillColor.R, view->fillColor.G,
+	    glColor4d(view->fillColor.R, view->fillColor.G,
 		      view->fillColor.B, view->penColor.A);
 	else if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
 	glBegin(GL_POLYGON);
@@ -109,7 +114,7 @@ static void set_options(int param)
 {
 
     int a=get_mode(view);
-    if ((param == 1) && (a == 10) && (view->mouse.down == 1))	//selected, if there is move, move it
+    if (param == 1 && a == 10 && view->mouse.down) // selected, if there is move, move it
     {
 	dx = view->mouse.GLinitPos.x-view->mouse.GLfinalPos.x;
 	dy = view->mouse.GLinitPos.y-view->mouse.GLfinalPos.y;
@@ -120,17 +125,12 @@ static void set_options(int param)
 
 }
 
-static void DrawBeziers(sdot_op* o, int param)
-{
-    int filled;
-    xdot_op *  op=&o->op;
+static void DrawBeziers(xdot_op *op, int param) {
+    sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
     xdot_point* ps = op->u.bezier.pts;
     view->Topview->global_z += o->layer * LAYER_DIFF;
 
-    if (op->kind == xd_filled_bezier)
-	filled = 1;
-    else
-	filled = 0;
+    const int filled = op->kind == xd_filled_bezier;
 
     for (size_t i = 1; i < op->u.bezier.cnt; i += 3) {
 	DrawBezier(ps, filled, param);
@@ -139,11 +139,9 @@ static void DrawBeziers(sdot_op* o, int param)
 }
 
 //Draws an ellipse made out of points.
-static void DrawEllipse(sdot_op*  o, int param)
-{
-    int i = 0;
+static void DrawEllipse(xdot_op *op, int param) {
+    sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
     int filled;
-    xdot_op * op=&o->op;
     view->Topview->global_z += o->layer * LAYER_DIFF;
     set_options(param);
     double x = op->u.ellipse.x - dx;
@@ -152,20 +150,20 @@ static void DrawEllipse(sdot_op*  o, int param)
     double yradius = op->u.ellipse.h;
     if (op->kind == xd_filled_ellipse) {
 	if (param == 0)
-	    glColor4f(view->fillColor.R, view->fillColor.G,
+	    glColor4d(view->fillColor.R, view->fillColor.G,
 		      view->fillColor.B, view->fillColor.A);
 	if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
 
 	filled = 1;
     } else {
 	if (param == 0)
-	    glColor4f(view->penColor.R, view->penColor.G, view->penColor.B,
+	    glColor4d(view->penColor.R, view->penColor.G, view->penColor.B,
 		      view->penColor.A);
 	if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
 
@@ -176,36 +174,35 @@ static void DrawEllipse(sdot_op*  o, int param)
 	glBegin(GL_LINE_LOOP);
     else
 	glBegin(GL_POLYGON);
-    for (i = 0; i < 360; i = i + 1) {
+    for (int i = 0; i < 360; ++i) {
 	//convert degrees into radians
-	float degInRad = (float) (i * DEG2RAD);
-	glVertex3f((float)(x + cos(degInRad) * xradius),
-		   (float)(y + sin(degInRad) * yradius), (float)view->Topview->global_z);
+	const double degInRad = i * DEG2RAD;
+	glVertex3d(x + cos(degInRad) * xradius,
+		   y + sin(degInRad) * yradius, view->Topview->global_z);
     }
     glEnd();
 }
 
-static void DrawPolygon(sdot_op * o, int param)
-{
-    xdot_op *  op=&o->op;
+static void DrawPolygon(xdot_op *op, int param) {
+    sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
     view->Topview->global_z += o->layer * LAYER_DIFF;
 
     set_options(param);
 
     if (op->kind == xd_filled_polygon) {
 	if (param == 0)
-	    glColor4f(view->fillColor.R, view->fillColor.G,
+	    glColor4d(view->fillColor.R, view->fillColor.G,
 		      view->fillColor.B, view->fillColor.A);
 	if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
     } else {
 	if (param == 0)
-	    glColor4f(view->penColor.R, view->penColor.G, view->penColor.B,
+	    glColor4d(view->penColor.R, view->penColor.G, view->penColor.B,
 		      view->penColor.A);
 	if (param == 1)		//selected
-	    glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	    glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		      view->selectedNodeColor.B,
 		      view->selectedNodeColor.A);
 
@@ -214,25 +211,23 @@ static void DrawPolygon(sdot_op * o, int param)
     drawTessPolygon(o);
 }
 
-
-static void DrawPolyline(sdot_op* o, int param)
-{
-    xdot_op * op=&o->op;
+static void DrawPolyline(xdot_op *op, int param) {
+    sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
     view->Topview->global_z += o->layer * LAYER_DIFF;
 
     if (param == 0)
-	glColor4f(view->penColor.R, view->penColor.G, view->penColor.B,
+	glColor4d(view->penColor.R, view->penColor.G, view->penColor.B,
 		  view->penColor.A);
     if (param == 1)		//selected
-	glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,
+	glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,
 		  view->selectedNodeColor.B, view->selectedNodeColor.A);
     set_options(param);
     glLineWidth(view->LineWidth);
     glBegin(GL_LINE_STRIP);
     for (size_t i = 0; i < op->u.polyline.cnt; ++i) {
-	glVertex3f((float)op->u.polyline.pts[i].x - dx,
-		   (float)op->u.polyline.pts[i].y - dy,
-		   (float)(op->u.polyline.pts[i].z + view->Topview->global_z));
+	glVertex3d(op->u.polyline.pts[i].x - dx,
+		   op->u.polyline.pts[i].y - dy,
+		   op->u.polyline.pts[i].z + view->Topview->global_z);
     }
     glEnd();
 }
@@ -242,61 +237,48 @@ static glCompColor GetglCompColor(const char *color) {
     glCompColor c;
     if (color != NULL) {
 	colorxlate(color, &cl, RGBA_DOUBLE);
-	c.R = (float) cl.u.RGBA[0];
-	c.G = (float) cl.u.RGBA[1];
-	c.B = (float) cl.u.RGBA[2];
-	c.A = (float) cl.u.RGBA[3];
+	c.R = cl.u.RGBA[0];
+	c.G = cl.u.RGBA[1];
+	c.B = cl.u.RGBA[2];
+	c.A = cl.u.RGBA[3];
     } else {
 	c = view->penColor;
     }
     return c;
 }
-static void SetFillColor(sdot_op*  o, int param)
-{
-    (void)param;
 
-    xdot_op * op=&o->op;
+static void SetFillColor(xdot_op *op, int param) {
+    (void)param;
     view->fillColor = GetglCompColor(op->u.color);
 }
-static void SetPenColor(sdot_op* o, int param)
-{
-    (void)param;
 
-    xdot_op * op=&o->op;
+static void SetPenColor(xdot_op *op, int param) {
+    (void)param;
     view->penColor = GetglCompColor(op->u.color);
-}
-
-static void SetStyle(sdot_op* o, int param)
-{
-    (void)o;
-    (void)param;
 }
 
 static sdot_op * font_op;
 
-static void SetFont(sdot_op * o, int param)
-{
+static void SetFont(xdot_op *op, int param) {
+	sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
 	(void)param;
 
 	font_op=o;
 }
 
 /*for now we only support png files in 2d space, no image rotation*/
-static void InsertImage(sdot_op * o, int param)
-{
+static void InsertImage(xdot_op *op, int param) {
+    sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
     (void)param;
-
-    float x,y;
-    glCompImage *i;
 
     if(!o->obj)
 	return;
 
 
     if(!o->img) {
-	x = o->op.u.image.pos.x;
-	y = o->op.u.image.pos.y;
-	i = o->img = glCompImageNewFile(x, y, o->op.u.image.name);
+	const float x = o->op.u.image.pos.x;
+	const float y = o->op.u.image.pos.y;
+	glCompImage *const i = o->img = glCompImageNewFile(x, y, o->op.u.image.name);
 	if (!o->img) {
 	    fprintf (stderr, "Could not open file \"%s\" to read image.\n", o->op.u.image.name);
 	    return;
@@ -311,20 +293,19 @@ static void InsertImage(sdot_op * o, int param)
 static int put(void *buffer, const char *s) {
   char **b = buffer;
 
-  for (; *s != '\0'; ++s) {
-    **b = *s;
-    ++(*b);
-  }
+  const size_t len = strlen(s);
+  memcpy(*b, s, len);
+  *b += len;
 
   return 0;
 }
 
-static void EmbedText(sdot_op* o, int param)
-{
+static void EmbedText(xdot_op *op, int param) {
+	sdot_op *const o = (sdot_op *)((char *)op - offsetof(sdot_op, op));
 	(void)param;
 
-	float x, y;
-	glColor4f(view->penColor.R,view->penColor.G,view->penColor.B,view->penColor.A);
+	double x, y;
+	glColor4d(view->penColor.R,view->penColor.G,view->penColor.B,view->penColor.A);
 	view->Topview->global_z += o->layer * LAYER_DIFF + 0.05;
 	switch (o->op.u.text.align)
 	{
@@ -351,8 +332,8 @@ static void EmbedText(sdot_op* o, int param)
 
 		// XML-escape the text
 		const xml_flags_t flags = {.dash = 1, .nbsp = 1};
-		char **ptr = &escaped;
-		(void)xml_escape(o->op.u.text.text, flags, put, ptr);
+		char *ptr = escaped;
+		(void)gv_xml_escape(o->op.u.text.text, flags, put, &ptr);
 
 		o->font = glNewFont(view->widgets, escaped, &view->penColor,
 		                    font_op->op.u.font.name, font_op->op.u.font.size,
@@ -367,7 +348,7 @@ static void EmbedText(sdot_op* o, int param)
 void drawBorders(ViewInfo * vi)
 {
     if (vi->bdVisible) {
-	glColor4f(vi->borderColor.R, vi->borderColor.G,
+	glColor4d(vi->borderColor.R, vi->borderColor.G,
 		  vi->borderColor.B, vi->borderColor.A);
 	glLineWidth(2);
 	glBegin(GL_LINE_STRIP);
@@ -381,45 +362,44 @@ void drawBorders(ViewInfo * vi)
     }
 }
 
-void drawCircle(float x, float y, float radius, float zdepth)
-{
-    int i;
+void drawCircle(double x, double y, double radius, double zdepth) {
     if (radius < 0.3)
-	radius = 0.4f;
+	radius = 0.4;
     glBegin(GL_POLYGON);
-    for (i = 0; i < 360; i = i + 36) {
-	float degInRad = (float) (i * DEG2RAD);
-	glVertex3f((float)(x + cos(degInRad) * radius),
-		   (float)(y + sin(degInRad) * radius),
-		   (float)(zdepth + view->Topview->global_z));
+    for (int i = 0; i < 360; i += 36) {
+	const double degInRad = i * DEG2RAD;
+	glVertex3d(x + cos(degInRad) * radius, y + sin(degInRad) * radius,
+		   zdepth + view->Topview->global_z);
     }
 
     glEnd();
 }
 
 drawfunc_t OpFns[] = {
-    (drawfunc_t)DrawEllipse,
-    (drawfunc_t)DrawPolygon,
-    (drawfunc_t)DrawBeziers,
-    (drawfunc_t)DrawPolyline,
-    (drawfunc_t)EmbedText,
-    (drawfunc_t)SetFillColor,
-    (drawfunc_t)SetPenColor,
-    (drawfunc_t)SetFont,
-    (drawfunc_t)SetStyle,
-    (drawfunc_t)InsertImage,
+  [xop_ellipse] = DrawEllipse,
+  [xop_polygon] = DrawPolygon,
+  [xop_bezier] = DrawBeziers,
+  [xop_polyline] = DrawPolyline,
+  [xop_text] = EmbedText,
+  [xop_fill_color] = SetFillColor,
+  [xop_pen_color] = SetPenColor,
+  [xop_font] = SetFont,
+  [xop_style] = NULL,
+  [xop_image] = InsertImage,
+  [xop_grad_color] = NULL,
+  [xop_fontchar] = NULL,
 };
 
 void draw_selpoly(glCompPoly_t *selPoly) {
     glColor4f(1,0,0,1);
     glBegin(GL_LINE_STRIP);
-    for (size_t i = 0; i < glCompPoly_size(selPoly); ++i) {
-	const glCompPoint pt = glCompPoly_get(selPoly, i);
+    for (size_t i = 0; i < LIST_SIZE(selPoly); ++i) {
+	const glCompPoint pt = LIST_GET(selPoly, i);
 	glVertex3f(pt.x, pt.y, pt.z);
     }
     glEnd();
-    if (!glCompPoly_is_empty(selPoly)) {
-        const glCompPoint last = *glCompPoly_back(selPoly);
+    if (!LIST_IS_EMPTY(selPoly)) {
+        const glCompPoint last = *LIST_BACK(selPoly);
         glBegin(GL_LINE_STRIP);
 	glVertex3f(last.x, last.y, last.z);
 	glVertex3f(view->mouse.GLpos.x,view->mouse.GLpos.y,0);

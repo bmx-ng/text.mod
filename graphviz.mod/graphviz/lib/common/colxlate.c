@@ -6,12 +6,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <stdio.h>
 
@@ -23,14 +25,14 @@
 #include <common/color.h>
 #include <common/colorprocs.h>
 #include <common/colortbl.h>
-#include <cgraph/gv_ctype.h>
-#include <cgraph/gv_math.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
+#include <util/gv_math.h>
 #include <util/strcasecmp.h>
 #include <util/unreachable.h>
 
-static char* colorscheme;
+static _Thread_local char *colorscheme;
 
 static void hsv2rgb(double h, double s, double v,
 			double *r, double *g, double *b)

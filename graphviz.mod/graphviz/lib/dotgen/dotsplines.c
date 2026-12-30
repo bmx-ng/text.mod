@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -12,24 +12,28 @@
  * set edge splines.
  */
 
+#include "config.h"
+
 #include <assert.h>
-#include <cgraph/list.h>
 #include <common/boxes.h>
 #include <dotgen/dot.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
+#include <util/list.h>
 
 #ifdef ORTHO
 #include <ortho/ortho.h>
 #endif
 
-#define NSUB 9    /* number of subdivisions, re-aiming splines */
-#define CHUNK 128 /* in building list of edges */
+#define NSUB 9 /* number of subdivisions, re-aiming splines */
 
 #define MINW 16 /* minimum width of a box in the edge path */
 #define HALFMINW 8
@@ -41,22 +45,21 @@
 #define AUXGRAPH 128
 #define GRAPHTYPEMASK 192 /* the OR of the above */
 
-#define MAKEFWDEDGE(new, old)                                                  \
-  {                                                                            \
-    edge_t *newp;                                                              \
-    Agedgeinfo_t *info;                                                        \
-    newp = new;                                                                \
-    info = (Agedgeinfo_t *)newp->base.data;                                    \
-    *info = *(Agedgeinfo_t *)old->base.data;                                   \
-    *newp = *old;                                                              \
-    newp->base.data = (Agrec_t *)info;                                         \
-    AGTAIL(newp) = AGHEAD(old);                                                \
-    AGHEAD(newp) = AGTAIL(old);                                                \
-    ED_tail_port(newp) = ED_head_port(old);                                    \
-    ED_head_port(newp) = ED_tail_port(old);                                    \
-    ED_edge_type(newp) = VIRTUAL;                                              \
-    ED_to_orig(newp) = old;                                                    \
-  }
+static void makefwdedge(edge_t *new, edge_t *old) {
+  Agedgeinfo_t *const info =
+      (Agedgeinfo_t *)((uintptr_t)new->base.data - offsetof(Agedgeinfo_t, hdr));
+  const Agedgeinfo_t *const old_info =
+      (Agedgeinfo_t *)((uintptr_t)old->base.data - offsetof(Agedgeinfo_t, hdr));
+  *info = *old_info;
+  *new = *old;
+  new->base.data = &info->hdr;
+  AGTAIL(new) = AGHEAD(old);
+  AGHEAD(new) = AGTAIL(old);
+  ED_tail_port(new) = ED_head_port(old);
+  ED_head_port(new) = ED_tail_port(old);
+  ED_edge_type(new) = VIRTUAL;
+  ED_to_orig(new) = old;
+}
 
 typedef struct {
   double LeftBound;
@@ -66,7 +69,7 @@ typedef struct {
   boxf *Rank_box;
 } spline_info_t;
 
-DEFINE_LIST(points, pointf)
+typedef LIST(pointf) points_t;
 
 static void adjustregularpath(path *, size_t, size_t);
 static Agedge_t *bot_bound(Agedge_t *, int);
@@ -76,13 +79,13 @@ static bool cl_vninside(Agraph_t *, Agnode_t *);
 static void completeregularpath(path *, Agedge_t *, Agedge_t *, pathend_t *,
                                 pathend_t *, const boxes_t *);
 static int edgecmp(const void *, const void *);
-static void make_flat_edge(graph_t *, spline_info_t *, path *, Agedge_t **,
-                           unsigned, unsigned, int);
+static int make_flat_edge(graph_t *, const spline_info_t, path *, Agedge_t **,
+                          unsigned, int);
 static void make_regular_edge(graph_t *g, spline_info_t *, path *, Agedge_t **,
-                              unsigned, unsigned, int);
+                              unsigned, int);
 static boxf makeregularend(boxf, int, double);
-static boxf maximal_bbox(graph_t *g, spline_info_t *, Agnode_t *, Agedge_t *,
-                         Agedge_t *);
+static boxf maximal_bbox(graph_t *g, const spline_info_t, Agnode_t *,
+                         Agedge_t *, Agedge_t *);
 static Agnode_t *neighbor(graph_t *, Agnode_t *, Agedge_t *, Agedge_t *, int);
 static void place_vnlabel(Agnode_t *);
 static boxf rank_box(spline_info_t *sp, Agraph_t *, int);
@@ -92,11 +95,6 @@ static void setflags(Agedge_t *, int, int, int);
 static int straight_len(Agnode_t *);
 static Agedge_t *straight_path(Agedge_t *, int, points_t *);
 static Agedge_t *top_bound(Agedge_t *, int);
-
-#define GROWEDGES                                                              \
-  do {                                                                         \
-    edges = gv_recalloc(edges, n_edges, n_edges + CHUNK, sizeof(edge_t *));    \
-  } while (0)
 
 static edge_t *getmainedge(edge_t *e) {
   edge_t *le = e;
@@ -146,21 +144,11 @@ int portcmp(port p0, port p1) {
 static void swap_bezier(bezier *b) {
   const size_t sz = b->size;
   for (size_t i = 0; i < sz / 2; ++i) { // reverse list of points
-    pointf tmp = b->list[i];
-    b->list[i] = b->list[sz - 1 - i];
-    b->list[sz - 1 - i] = tmp;
+    SWAP(&b->list[i], &b->list[sz - 1 - i]);
   }
 
-  {
-    uint32_t tmp = b->sflag;
-    b->sflag = b->eflag;
-    b->eflag = tmp;
-  }
-  {
-    pointf tmp = b->sp;
-    b->sp = b->ep;
-    b->ep = tmp;
-  }
+  SWAP(&b->sflag, &b->eflag);
+  SWAP(&b->sp, &b->ep);
 }
 
 static void swap_spline(splines *s) {
@@ -168,64 +156,51 @@ static void swap_spline(splines *s) {
 
   // reverse list
   for (size_t i = 0; i < sz / 2; ++i) {
-    bezier tmp = s->list[i];
-    s->list[i] = s->list[sz - 1 - i];
-    s->list[sz - 1 - i] = tmp;
+    SWAP(&s->list[i], &s->list[sz - 1 - i]);
   }
 
-  // swap beziers
+  // swap Béziers
   for (size_t i = 0; i < sz; ++i) {
     swap_bezier(&s->list[i]);
   }
 }
 
-/* edge_normalize:
- * Some back edges are reversed during layout and the reversed edge
+/* Some back edges are reversed during layout and the reversed edge
  * is used to compute the spline. We would like to guarantee that
  * the order of control points always goes from tail to head, so
  * we reverse them if necessary.
  */
 static void edge_normalize(graph_t *g) {
-  edge_t *e;
-  node_t *n;
-
-  for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-    for (e = agfstout(g, n); e; e = agnxtout(g, e)) {
+  for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
+    for (edge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) {
       if (sinfo.swapEnds(e) && ED_spl(e))
         swap_spline(ED_spl(e));
     }
   }
 }
 
-/* resetRW:
- * In position, each node has its rw stored in mval and,
+/* In position, each node has its rw stored in mval and,
  * if a node is part of a loop, rw may be increased to
  * reflect the loops and associated labels. We restore
  * the original value here.
  */
 static void resetRW(graph_t *g) {
-  node_t *n;
-
-  for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
+  for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
     if (ND_other(n).list) {
-      double tmp = ND_rw(n);
-      ND_rw(n) = ND_mval(n);
-      ND_mval(n) = tmp;
+      SWAP(&ND_rw(n), &ND_mval(n));
     }
   }
 }
 
-/* setEdgeLabelPos:
- * Set edge label position information for regular and non-adjacent flat edges.
+/* Set edge label position information for regular and non-adjacent flat edges.
  * Dot has allocated space and position for these labels. This info will be
  * used when routing orthogonal edges.
  */
 static void setEdgeLabelPos(graph_t *g) {
-  node_t *n;
   textlabel_t *l;
 
   /* place regular edge labels */
-  for (n = GD_nlist(g); n; n = ND_next(n)) {
+  for (node_t *n = GD_nlist(g); n; n = ND_next(n)) {
     if (ND_node_type(n) == VIRTUAL) {
       if (ND_alg(n)) { // label of non-adjacent flat edge
         edge_t *fe = ND_alg(n);
@@ -247,20 +222,22 @@ static void setEdgeLabelPos(graph_t *g) {
  * recursive call in make_flat_edge without normalization occurring,
  * so that the edge will only be normalized once in the top level call
  * of dot_splines.
+ *
+ * @return 0 on success
  */
-static void dot_splines_(graph_t *g, int normalize) {
-  int i, j, k, n_nodes;
+static int dot_splines_(graph_t *g, int normalize) {
+  int i, n_nodes;
   node_t *n;
   Agedgeinfo_t fwdedgeai, fwdedgebi;
   Agedgepair_t fwdedgea, fwdedgeb;
-  edge_t *e, *e0, *e1, *ea, *eb, *le0, *le1, **edges = NULL;
+  edge_t *e, *e0, *e1, *ea, *eb, *le1;
   path P = {0};
   int et = EDGE_TYPE(g);
-  fwdedgea.out.base.data = (Agrec_t *)&fwdedgeai;
-  fwdedgeb.out.base.data = (Agrec_t *)&fwdedgebi;
+  fwdedgea.out.base.data = &fwdedgeai.hdr;
+  fwdedgeb.out.base.data = &fwdedgebi.hdr;
 
   if (et == EDGETYPE_NONE)
-    return;
+    return 0;
   if (et == EDGETYPE_CURVED) {
     resetRW(g);
     if (GD_has_labels(g->root) & EDGE_LABEL) {
@@ -268,14 +245,23 @@ static void dot_splines_(graph_t *g, int normalize) {
                  "xlabels\n");
     }
   }
+  spline_info_t sd = {0};
+  LIST(edge_t *) edges = {0};
 #ifdef ORTHO
   if (et == EDGETYPE_ORTHO) {
     resetRW(g);
     if (GD_has_labels(g->root) & EDGE_LABEL) {
       setEdgeLabelPos(g);
-      orthoEdges(g, true);
-    } else
-      orthoEdges(g, false);
+      const int rc = orthoEdges(g, true);
+      if (rc != 0) {
+        return rc;
+      }
+    } else {
+      const int rc = orthoEdges(g, false);
+      if (rc != 0) {
+        return rc;
+      }
+    }
     goto finish;
   }
 #else
@@ -283,25 +269,22 @@ static void dot_splines_(graph_t *g, int normalize) {
 #endif
 
   mark_lowclusters(g);
-  if (routesplinesinit())
-    return;
-  spline_info_t sd = {.Splinesep = GD_nodesep(g) / 4,
-                      .Multisep = GD_nodesep(g)};
-  edges = gv_calloc(CHUNK, sizeof(edge_t *));
+  routesplinesinit();
+  sd = (spline_info_t){.Splinesep = GD_nodesep(g) / 4,
+                       .Multisep = GD_nodesep(g)};
 
   /* compute boundaries and list of splines */
-  unsigned n_edges = 0;
   n_nodes = 0;
   for (i = GD_minrank(g); i <= GD_maxrank(g); i++) {
     n_nodes += GD_rank(g)[i].n;
     if ((n = GD_rank(g)[i].v[0]))
-      sd.LeftBound = MIN(sd.LeftBound, (ND_coord(n).x - ND_lw(n)));
+      sd.LeftBound = MIN(sd.LeftBound, ND_coord(n).x - ND_lw(n));
     if (GD_rank(g)[i].n && (n = GD_rank(g)[i].v[GD_rank(g)[i].n - 1]))
-      sd.RightBound = MAX(sd.RightBound, (ND_coord(n).x + ND_rw(n)));
+      sd.RightBound = MAX(sd.RightBound, ND_coord(n).x + ND_rw(n));
     sd.LeftBound -= MINW;
     sd.RightBound += MINW;
 
-    for (j = 0; j < GD_rank(g)[i].n; j++) {
+    for (int j = 0; j < GD_rank(g)[i].n; j++) {
       n = GD_rank(g)[i].v[j];
       /* if n is the label of a flat edge, copy its position to
        * the label.
@@ -314,20 +297,16 @@ static void dot_splines_(graph_t *g, int normalize) {
       }
       if (ND_node_type(n) != NORMAL && !sinfo.splineMerge(n))
         continue;
-      for (k = 0; (e = ND_out(n).list[k]); k++) {
+      for (int k = 0; (e = ND_out(n).list[k]); k++) {
         if (ED_edge_type(e) == FLATORDER || ED_edge_type(e) == IGNORED)
           continue;
         setflags(e, REGULAREDGE, FWDEDGE, MAINGRAPH);
-        edges[n_edges++] = e;
-        if (n_edges % CHUNK == 0)
-          GROWEDGES;
+        LIST_APPEND(&edges, e);
       }
       if (ND_flat_out(n).list)
-        for (k = 0; (e = ND_flat_out(n).list[k]); k++) {
+        for (int k = 0; (e = ND_flat_out(n).list[k]); k++) {
           setflags(e, FLATEDGE, 0, AUXGRAPH);
-          edges[n_edges++] = e;
-          if (n_edges % CHUNK == 0)
-            GROWEDGES;
+          LIST_APPEND(&edges, e);
         }
       if (ND_other(n).list) {
         /* In position, each node has its rw stored in mval and,
@@ -336,15 +315,11 @@ static void dot_splines_(graph_t *g, int normalize) {
          * the original value here.
          */
         if (ND_node_type(n) == NORMAL) {
-          double tmp = ND_rw(n);
-          ND_rw(n) = ND_mval(n);
-          ND_mval(n) = tmp;
+          SWAP(&ND_rw(n), &ND_mval(n));
         }
-        for (k = 0; (e = ND_other(n).list[k]); k++) {
+        for (int k = 0; (e = ND_other(n).list[k]); k++) {
           setflags(e, 0, 0, AUXGRAPH);
-          edges[n_edges++] = e;
-          if (n_edges % CHUNK == 0)
-            GROWEDGES;
+          LIST_APPEND(&edges, e);
         }
       }
     }
@@ -356,7 +331,7 @@ static void dot_splines_(graph_t *g, int normalize) {
    * alternatively, the edges would be routed identically if
    * routed separately.
    */
-  qsort(edges, n_edges, sizeof(edges[0]), edgecmp);
+  LIST_SORT(&edges, edgecmp);
 
   /* FIXME: just how many boxes can there be? */
   P.boxes = gv_calloc(n_nodes + 20 * 2 * NSUB, sizeof(boxf));
@@ -371,21 +346,21 @@ static void dot_splines_(graph_t *g, int normalize) {
     }
   }
 
-  for (unsigned l = 0; l < n_edges;) {
+  for (unsigned l = 0; l < LIST_SIZE(&edges);) {
     const unsigned ind = l;
-    le0 = getmainedge((e0 = edges[l++]));
+    edge_t *le0 = getmainedge((e0 = LIST_GET(&edges, l++)));
     if (ED_tail_port(e0).defined || ED_head_port(e0).defined) {
       ea = e0;
     } else {
       ea = le0;
     }
     if (ED_tree_index(ea) & BWDEDGE) {
-      MAKEFWDEDGE(&fwdedgea.out, ea);
+      makefwdedge(&fwdedgea.out, ea);
       ea = &fwdedgea.out;
     }
     unsigned cnt;
-    for (cnt = 1; l < n_edges; cnt++, l++) {
-      if (le0 != (le1 = getmainedge((e1 = edges[l]))))
+    for (cnt = 1; l < LIST_SIZE(&edges); cnt++, l++) {
+      if (le0 != (le1 = getmainedge((e1 = LIST_GET(&edges, l)))))
         break;
       if (ED_adjacent(e0))
         continue; /* all flat adjacent edges at once */
@@ -395,7 +370,7 @@ static void dot_splines_(graph_t *g, int normalize) {
         eb = le1;
       }
       if (ED_tree_index(eb) & BWDEDGE) {
-        MAKEFWDEDGE(&fwdedgeb.out, eb);
+        makefwdedge(&fwdedgeb.out, eb);
         eb = &fwdedgeb.out;
       }
       if (portcmp(ED_tail_port(ea), ED_tail_port(eb)))
@@ -405,44 +380,50 @@ static void dot_splines_(graph_t *g, int normalize) {
       if ((ED_tree_index(e0) & EDGETYPEMASK) == FLATEDGE &&
           ED_label(e0) != ED_label(e1))
         break;
-      if (ED_tree_index(edges[l]) & MAINGRAPH) /* Aha! -C is on */
+      if (ED_tree_index(LIST_GET(&edges, l)) & MAINGRAPH) /* Aha! -C is on */
         break;
     }
 
     if (et == EDGETYPE_CURVED) {
       edge_t **edgelist = gv_calloc(cnt, sizeof(edge_t *));
-      edgelist[0] = getmainedge((edges + ind)[0]);
+      edgelist[0] = getmainedge(LIST_GET(&edges, ind));
       for (unsigned ii = 1; ii < cnt; ii++)
-        edgelist[ii] = (edges + ind)[ii];
+        edgelist[ii] = LIST_GET(&edges, ind + ii);
       makeStraightEdges(g, edgelist, cnt, et, &sinfo);
       free(edgelist);
     } else if (agtail(e0) == aghead(e0)) {
-      int r;
       double sizey;
       n = agtail(e0);
-      r = ND_rank(n);
-      if (r == GD_maxrank(g)) {
-        if (r > 0)
+      const int r = ND_rank(n);
+      if (r == GD_maxrank(g) || GD_rank(g)[r + 1].v[0] == NULL) {
+        if (r > 0 && GD_rank(g)[r - 1].v[0] != NULL) {
           sizey = ND_coord(GD_rank(g)[r - 1].v[0]).y - ND_coord(n).y;
-        else
+        } else {
           sizey = ND_ht(n);
-      } else if (r == GD_minrank(g)) {
+        }
+      } else if (r == GD_minrank(g) || GD_rank(g)[r - 1].v[0] == NULL) {
         sizey = ND_coord(n).y - ND_coord(GD_rank(g)[r + 1].v[0]).y;
       } else {
         double upy = ND_coord(GD_rank(g)[r - 1].v[0]).y - ND_coord(n).y;
         double dwny = ND_coord(n).y - ND_coord(GD_rank(g)[r + 1].v[0]).y;
-        sizey = MIN(upy, dwny);
+        sizey = fmin(upy, dwny);
       }
-      makeSelfEdge(edges, ind, cnt, sd.Multisep, sizey / 2, &sinfo);
+      makeSelfEdge(LIST_AT(&edges, ind), cnt, sd.Multisep, sizey / 2, &sinfo);
       for (unsigned b = 0; b < cnt; b++) {
-        e = edges[ind + b];
+        e = LIST_GET(&edges, ind + b);
         if (ED_label(e))
           updateBB(g, ED_label(e));
       }
     } else if (ND_rank(agtail(e0)) == ND_rank(aghead(e0))) {
-      make_flat_edge(g, &sd, &P, edges, ind, cnt, et);
+      const int rc = make_flat_edge(g, sd, &P, LIST_AT(&edges, ind), cnt, et);
+      if (rc != 0) {
+        free(sd.Rank_box);
+        LIST_FREE(&edges);
+        free(P.boxes);
+        return rc;
+      }
     } else
-      make_regular_edge(g, &sd, &P, edges, ind, cnt, et);
+      make_regular_edge(g, &sd, &P, LIST_AT(&edges, ind), cnt, et);
   }
 
   /* place regular edge labels */
@@ -488,34 +469,33 @@ finish:
 #else
   if (et != EDGETYPE_CURVED) {
 #endif
-    free(sd.Rank_box);
     routesplinesterm();
   }
-  free(edges);
+  free(sd.Rank_box);
+  LIST_FREE(&edges);
   free(P.boxes);
   State = GVSPLINES;
   EdgeLabelsDone = 1;
+  return 0;
 }
 
-/* dot_splines:
- * If the splines attribute is defined but equal to "", skip edge routing.
+/* If the splines attribute is defined but equal to "", skip edge routing.
+ *
+ * @return 0 on success
  */
-void dot_splines(graph_t *g) { dot_splines_(g, 1); }
+int dot_splines(graph_t *g) { return dot_splines_(g, 1); }
 
-/* place_vnlabel:
- * assign position of an edge label from its virtual node
+/* assign position of an edge label from its virtual node
  * This is for regular edges only.
  */
 static void place_vnlabel(node_t *n) {
-  pointf dimen;
-  double width;
   edge_t *e;
   if (ND_in(n).size == 0)
     return; /* skip flat edge labels here */
   for (e = ND_out(n).list[0]; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
     ;
-  dimen = ED_label(e)->dimen;
-  width = GD_flip(agraphof(n)) ? dimen.y : dimen.x;
+  const pointf dimen = ED_label(e)->dimen;
+  const double width = GD_flip(agraphof(n)) ? dimen.y : dimen.x;
   ED_label(e)->pos.x = ND_coord(n).x + width / 2.0;
   ED_label(e)->pos.y = ND_coord(n).y;
   ED_label(e)->set = true;
@@ -546,11 +526,10 @@ static void setflags(edge_t *e, int hint1, int hint2, int f3) {
     else /* f1 == SELF*EDGE */
       f2 = FWDEDGE;
   }
-  ED_tree_index(e) = (f1 | f2 | f3);
+  ED_tree_index(e) = f1 | f2 | f3;
 }
 
-/* edgecmp:
- * lexicographically order edges by
+/* lexicographically order edges by
  *  - edge type
  *  - |rank difference of nodes|
  *  - |x difference of nodes|
@@ -560,31 +539,19 @@ static void setflags(edge_t *e, int hint1, int hint2, int f3) {
  *  - labels if flat edges
  *  - edge id
  */
-static int edgecmp(const void *x, const void *y) {
-// Suppress Clang/GCC -Wcast-qual warning. Casting away const here is acceptable
-// as the later usage is const. We need the cast because the macros use
-// non-const pointers for genericity.
-#ifdef __GNUC__
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#endif
-  edge_t **ptr0 = (edge_t **)x;
-  edge_t **ptr1 = (edge_t **)y;
-#ifdef __GNUC__
-#pragma GCC diagnostic pop
-#endif
+static int edgecmp(const void *p0, const void *p1) {
+  edge_t *const *ptr0 = p0;
+  edge_t *const *ptr1 = p1;
   Agedgeinfo_t fwdedgeai, fwdedgebi;
   Agedgepair_t fwdedgea, fwdedgeb;
-  edge_t *e0, *e1, *ea, *eb, *le0, *le1;
-  int et0, et1, v0, v1, rv;
-  double t0, t1;
+  int rv;
 
-  fwdedgea.out.base.data = (Agrec_t *)&fwdedgeai;
-  fwdedgeb.out.base.data = (Agrec_t *)&fwdedgebi;
-  e0 = *ptr0;
-  e1 = *ptr1;
-  et0 = ED_tree_index(e0) & EDGETYPEMASK;
-  et1 = ED_tree_index(e1) & EDGETYPEMASK;
+  fwdedgea.out.base.data = &fwdedgeai.hdr;
+  fwdedgeb.out.base.data = &fwdedgebi.hdr;
+  edge_t *const e0 = *ptr0;
+  edge_t *const e1 = *ptr1;
+  int et0 = ED_tree_index(e0) & EDGETYPEMASK;
+  int et1 = ED_tree_index(e1) & EDGETYPEMASK;
   if (et0 < et1) {
     return 1;
   }
@@ -592,30 +559,33 @@ static int edgecmp(const void *x, const void *y) {
     return -1;
   }
 
-  le0 = getmainedge(e0);
-  le1 = getmainedge(e1);
+  edge_t *le0 = getmainedge(e0);
+  edge_t *le1 = getmainedge(e1);
 
-  t0 = ND_rank(agtail(le0)) - ND_rank(aghead(le0));
-  t1 = ND_rank(agtail(le1)) - ND_rank(aghead(le1));
-  v0 = abs((int)t0); /* ugly, but explicit as to how we avoid equality tests on
-                        fp numbers */
-  v1 = abs((int)t1);
-  if (v0 < v1) {
-    return -1;
-  }
-  if (v0 > v1) {
-    return 1;
+  {
+    const int rank_diff0 = ND_rank(agtail(le0)) - ND_rank(aghead(le0));
+    const int rank_diff1 = ND_rank(agtail(le1)) - ND_rank(aghead(le1));
+    const int v0 = abs(rank_diff0);
+    const int v1 = abs(rank_diff1);
+    if (v0 < v1) {
+      return -1;
+    }
+    if (v0 > v1) {
+      return 1;
+    }
   }
 
-  t0 = ND_coord(agtail(le0)).x - ND_coord(aghead(le0)).x;
-  t1 = ND_coord(agtail(le1)).x - ND_coord(aghead(le1)).x;
-  v0 = abs((int)t0);
-  v1 = abs((int)t1);
-  if (v0 < v1) {
-    return -1;
-  }
-  if (v0 > v1) {
-    return 1;
+  {
+    const double t0 = ND_coord(agtail(le0)).x - ND_coord(aghead(le0)).x;
+    const double t1 = ND_coord(agtail(le1)).x - ND_coord(aghead(le1)).x;
+    const double v0 = fabs(t0);
+    const double v1 = fabs(t1);
+    if (v0 < v1) {
+      return -1;
+    }
+    if (v0 > v1) {
+      return 1;
+    }
   }
 
   /* This provides a cheap test for edges having the same set of endpoints.  */
@@ -626,14 +596,16 @@ static int edgecmp(const void *x, const void *y) {
     return 1;
   }
 
-  ea = (ED_tail_port(e0).defined || ED_head_port(e0).defined) ? e0 : le0;
+  edge_t *ea =
+      (ED_tail_port(e0).defined || ED_head_port(e0).defined) ? e0 : le0;
   if (ED_tree_index(ea) & BWDEDGE) {
-    MAKEFWDEDGE(&fwdedgea.out, ea);
+    makefwdedge(&fwdedgea.out, ea);
     ea = &fwdedgea.out;
   }
-  eb = (ED_tail_port(e1).defined || ED_head_port(e1).defined) ? e1 : le1;
+  edge_t *eb =
+      (ED_tail_port(e1).defined || ED_head_port(e1).defined) ? e1 : le1;
   if (ED_tree_index(eb) & BWDEDGE) {
-    MAKEFWDEDGE(&fwdedgeb.out, eb);
+    makefwdedge(&fwdedgeb.out, eb);
     eb = &fwdedgeb.out;
   }
   if ((rv = portcmp(ED_tail_port(ea), ED_tail_port(eb))))
@@ -757,12 +729,12 @@ static void setState(graph_t *auxg, attr_state_t *attr_state) {
   attr_state->G_ordering = G_ordering;
 
   E_constr = NULL;
-  E_dir = agattr(auxg, AGEDGE, "dir", NULL);
-  E_samehead = agattr(auxg, AGEDGE, "samehead", NULL);
-  E_sametail = agattr(auxg, AGEDGE, "sametail", NULL);
-  E_weight = agattr(auxg, AGEDGE, "weight", NULL);
+  E_dir = agattr_text(auxg, AGEDGE, "dir", NULL);
+  E_samehead = agattr_text(auxg, AGEDGE, "samehead", NULL);
+  E_sametail = agattr_text(auxg, AGEDGE, "sametail", NULL);
+  E_weight = agattr_text(auxg, AGEDGE, "weight", NULL);
   if (!E_weight)
-    E_weight = agattr(auxg, AGEDGE, "weight", "");
+    E_weight = agattr_text(auxg, AGEDGE, "weight", "");
   E_minlen = NULL;
   E_fontcolor = NULL;
   E_fontname = agfindedgeattr(auxg, "fontname");
@@ -799,8 +771,7 @@ static void setState(graph_t *auxg, attr_state_t *attr_state) {
   G_ordering = agfindgraphattr(auxg, "ordering");
 }
 
-/* cloneGraph:
- * Create clone graph. It stores the global Agsyms, to be
+/* Create clone graph. It stores the global Agsyms, to be
  * restored in cleanupCloneGraph. The graph uses the main
  * graph's settings for certain geometry parameters, and
  * declares all node and edge attributes used in the original
@@ -814,7 +785,7 @@ static graph_t *cloneGraph(graph_t *g, attr_state_t *attr_state) {
   else
     auxg = agopen("auxg", Agundirected, NULL);
   agbindrec(auxg, "Agraphinfo_t", sizeof(Agraphinfo_t), true);
-  agattr(auxg, AGRAPH, "rank", "");
+  agattr_text(auxg, AGRAPH, "rank", "");
   GD_drawing(auxg) = gv_alloc(sizeof(layout_t));
   GD_drawing(auxg)->quantum = GD_drawing(g)->quantum;
   GD_drawing(auxg)->dpi = GD_drawing(g)->dpi;
@@ -829,18 +800,24 @@ static graph_t *cloneGraph(graph_t *g, attr_state_t *attr_state) {
 
   // copy node attrs to auxg
   sym = agnxtattr(agroot(g), AGNODE, NULL); // get the first attr.
-  for (; sym; sym = agnxtattr(agroot(g), AGNODE, sym))
-    agattr(auxg, AGNODE, sym->name, sym->defval);
+  for (; sym; sym = agnxtattr(agroot(g), AGNODE, sym)) {
+    const bool is_html = aghtmlstr(sym->defval);
+    is_html ? agattr_html(auxg, AGNODE, sym->name, sym->defval)
+            : agattr_text(auxg, AGNODE, sym->name, sym->defval);
+  }
 
   // copy edge attributes
   sym = agnxtattr(agroot(g), AGEDGE, NULL); // get the first attr.
-  for (; sym; sym = agnxtattr(agroot(g), AGEDGE, sym))
-    agattr(auxg, AGEDGE, sym->name, sym->defval);
+  for (; sym; sym = agnxtattr(agroot(g), AGEDGE, sym)) {
+    const bool is_html = aghtmlstr(sym->defval);
+    is_html ? agattr_html(auxg, AGEDGE, sym->name, sym->defval)
+            : agattr_text(auxg, AGEDGE, sym->name, sym->defval);
+  }
 
-  if (!agattr(auxg, AGEDGE, "headport", NULL))
-    agattr(auxg, AGEDGE, "headport", "");
-  if (!agattr(auxg, AGEDGE, "tailport", NULL))
-    agattr(auxg, AGEDGE, "tailport", "");
+  if (!agattr_text(auxg, AGEDGE, "headport", NULL))
+    agattr_text(auxg, AGEDGE, "headport", "");
+  if (!agattr_text(auxg, AGEDGE, "tailport", NULL))
+    agattr_text(auxg, AGEDGE, "tailport", "");
 
   setState(auxg, attr_state);
 
@@ -894,8 +871,7 @@ static void cleanupCloneGraph(graph_t *g, attr_state_t *attr_state) {
   agclose(g);
 }
 
-/* cloneNode:
- * If original graph has rankdir=LR or RL, records change shape,
+/* If original graph has rankdir=LR or RL, records change shape,
  * so we wrap a record node's label in "{...}" to prevent this.
  */
 static node_t *cloneNode(graph_t *g, node_t *orign) {
@@ -920,9 +896,7 @@ static edge_t *cloneEdge(graph_t *g, node_t *tn, node_t *hn, edge_t *orig) {
   return e;
 }
 
-/* transformf:
- * Rotate, if necessary, then translate points.
- */
+/// rotate, if necessary, then translate points
 static pointf transformf(pointf p, pointf del, int flip) {
   if (flip) {
     double i = p.x;
@@ -932,25 +906,14 @@ static pointf transformf(pointf p, pointf del, int flip) {
   return add_pointf(p, del);
 }
 
-/* edgelblcmpfn:
- * lexicographically order edges by
+/* lexicographically order edges by
  *  - has label
  *  - label is wider
  *  - label is higher
  */
 static int edgelblcmpfn(const void *x, const void *y) {
-// Suppress Clang/GCC -Wcast-qual warning. Casting away const here is acceptable
-// as the later usage is const. We need the cast because the macros use
-// non-const pointers for genericity.
-#ifdef __GNUC__
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#endif
-  edge_t **ptr0 = (edge_t **)x;
-  edge_t **ptr1 = (edge_t **)y;
-#ifdef __GNUC__
-#pragma GCC diagnostic pop
-#endif
+  edge_t *const *const ptr0 = x;
+  edge_t *const *const ptr1 = y;
   pointf sz0, sz1;
 
   edge_t *e0 = *ptr0;
@@ -980,17 +943,15 @@ static int edgelblcmpfn(const void *x, const void *y) {
 
 #define LBL_SPACE 6 /* space between labels, in points */
 
-/* makeSimpleFlatLabels:
- * This handles the second simplest case for flat edges between
+/* This handles the second simplest case for flat edges between
  * two adjacent nodes. We still invoke a dot on a rotated problem
  * to handle edges with ports. This usually works, but fails for
  * records because of their weird nature.
  */
 static void makeSimpleFlatLabels(node_t *tn, node_t *hn, edge_t **edges,
-                                 unsigned ind, unsigned cnt, int et,
-                                 unsigned n_lbls) {
+                                 unsigned cnt, int et, unsigned n_lbls) {
   Ppoly_t poly;
-  edge_t *e = edges[ind];
+  edge_t *e = *edges;
   pointf points[10], tp, hp;
   double leftend, rightend, ctrx, ctry, miny, maxy;
   double uminx, umaxx;
@@ -999,7 +960,7 @@ static void makeSimpleFlatLabels(node_t *tn, node_t *hn, edge_t **edges,
   edge_t **earray = gv_calloc(cnt, sizeof(edge_t *));
 
   for (unsigned i = 0; i < cnt; i++) {
-    earray[i] = edges[ind + i];
+    earray[i] = edges[i];
   }
 
   qsort(earray, cnt, sizeof(edge_t *), edgelblcmpfn);
@@ -1038,36 +999,23 @@ static void makeSimpleFlatLabels(node_t *tn, node_t *hn, edge_t **edges,
       }
       miny -= LBL_SPACE + ED_label(e)->dimen.y;
       points[0] = tp;
-      points[1].x = tp.x;
-      points[1].y = miny - LBL_SPACE;
-      points[2].x = hp.x;
-      points[2].y = points[1].y;
+      points[1] = (pointf){.x = tp.x, .y = miny - LBL_SPACE};
+      points[2] = (pointf){.x = hp.x, .y = points[1].y};
       points[3] = hp;
-      points[4].x = lmaxx;
-      points[4].y = hp.y;
-      points[5].x = lmaxx;
-      points[5].y = miny;
-      points[6].x = lminx;
-      points[6].y = miny;
-      points[7].x = lminx;
-      points[7].y = tp.y;
+      points[4] = (pointf){.x = lmaxx, .y = hp.y};
+      points[5] = (pointf){.x = lmaxx, .y = miny};
+      points[6] = (pointf){.x = lminx, .y = miny};
+      points[7] = (pointf){.x = lminx, .y = tp.y};
       ctry = miny + ED_label(e)->dimen.y / 2.0;
     } else { /* up */
       points[0] = tp;
-      points[1].x = uminx;
-      points[1].y = tp.y;
-      points[2].x = uminx;
-      points[2].y = maxy;
-      points[3].x = umaxx;
-      points[3].y = maxy;
-      points[4].x = umaxx;
-      points[4].y = hp.y;
-      points[5].x = hp.x;
-      points[5].y = hp.y;
-      points[6].x = hp.x;
-      points[6].y = maxy + LBL_SPACE;
-      points[7].x = tp.x;
-      points[7].y = maxy + LBL_SPACE;
+      points[1] = (pointf){.x = uminx, .y = tp.y};
+      points[2] = (pointf){.x = uminx, .y = maxy};
+      points[3] = (pointf){.x = umaxx, .y = maxy};
+      points[4] = (pointf){.x = umaxx, .y = hp.y};
+      points[5] = hp;
+      points[6] = (pointf){.x = hp.x, .y = maxy + LBL_SPACE};
+      points[7] = (pointf){.x = tp.x, .y = maxy + LBL_SPACE};
       ctry = maxy + ED_label(e)->dimen.y / 2.0 + LBL_SPACE;
       maxy += ED_label(e)->dimen.y + LBL_SPACE;
     }
@@ -1097,35 +1045,22 @@ static void makeSimpleFlatLabels(node_t *tn, node_t *hn, edge_t **edges,
       }
       miny -= LBL_SPACE;
       points[0] = tp;
-      points[1].x = tp.x;
-      points[1].y = miny - LBL_SPACE;
-      points[2].x = hp.x;
-      points[2].y = points[1].y;
+      points[1] = (pointf){.x = tp.x, .y = miny - LBL_SPACE};
+      points[2] = (pointf){.x = hp.x, .y = points[1].y};
       points[3] = hp;
-      points[4].x = lmaxx;
-      points[4].y = hp.y;
-      points[5].x = lmaxx;
-      points[5].y = miny;
-      points[6].x = lminx;
-      points[6].y = miny;
-      points[7].x = lminx;
-      points[7].y = tp.y;
+      points[4] = (pointf){.x = lmaxx, .y = hp.y};
+      points[5] = (pointf){.x = lmaxx, .y = miny};
+      points[6] = (pointf){.x = lminx, .y = miny};
+      points[7] = (pointf){.x = lminx, .y = tp.y};
     } else { /* up */
       points[0] = tp;
-      points[1].x = uminx;
-      points[1].y = tp.y;
-      points[2].x = uminx;
-      points[2].y = maxy;
-      points[3].x = umaxx;
-      points[3].y = maxy;
-      points[4].x = umaxx;
-      points[4].y = hp.y;
-      points[5].x = hp.x;
-      points[5].y = hp.y;
-      points[6].x = hp.x;
-      points[6].y = maxy + LBL_SPACE;
-      points[7].x = tp.x;
-      points[7].y = maxy + LBL_SPACE;
+      points[1] = (pointf){.x = uminx, .y = tp.y};
+      points[2] = (pointf){.x = uminx, .y = maxy};
+      points[3] = (pointf){.x = umaxx, .y = maxy};
+      points[4] = (pointf){.x = umaxx, .y = hp.y};
+      points[5] = hp;
+      points[6] = (pointf){.x = hp.x, .y = maxy + LBL_SPACE};
+      points[7] = (pointf){.x = tp.x, .y = maxy + LBL_SPACE};
       maxy += +LBL_SPACE;
     }
     poly.pn = 8;
@@ -1144,9 +1079,9 @@ static void makeSimpleFlatLabels(node_t *tn, node_t *hn, edge_t **edges,
   free(earray);
 }
 
-static void makeSimpleFlat(node_t *tn, node_t *hn, edge_t **edges, unsigned ind,
-                           unsigned cnt, int et) {
-  edge_t *e = edges[ind];
+static void makeSimpleFlat(node_t *tn, node_t *hn, edge_t **edges, unsigned cnt,
+                           int et) {
+  edge_t *e = *edges;
   pointf points[10], tp, hp;
   double stepy, dy;
 
@@ -1157,7 +1092,7 @@ static void makeSimpleFlat(node_t *tn, node_t *hn, edge_t **edges, unsigned ind,
   dy = tp.y - (cnt > 1 ? ND_ht(tn) / 2. : 0.);
 
   for (unsigned i = 0; i < cnt; i++) {
-    e = edges[ind + i];
+    e = edges[i];
     size_t pointn = 0;
     if (et == EDGETYPE_SPLINE || et == EDGETYPE_LINE) {
       points[pointn++] = tp;
@@ -1181,17 +1116,18 @@ static void makeSimpleFlat(node_t *tn, node_t *hn, edge_t **edges, unsigned ind,
   }
 }
 
-/* make_flat_adj_edges:
- * In the simple case, with no labels or ports, this creates a simple
+/* In the simple case, with no labels or ports, this creates a simple
  * spindle of splines.
  * If there are only labels, cobble something together.
  * Otherwise, we run dot recursively on the 2 nodes and the edges,
  * essentially using rankdir=LR, to get the needed spline info.
  * This is probably to cute and fragile, and should be rewritten in a
  * more straightforward and laborious fashion.
+ *
+ * @return 0 on success
  */
-static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
-                                unsigned cnt, edge_t *e0, int et) {
+static int make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned cnt,
+                               edge_t *e0, int et) {
   node_t *n;
   node_t *tn, *hn;
   edge_t *e;
@@ -1202,23 +1138,22 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
   double midx, midy, leftx, rightx;
   pointf del;
   edge_t *hvye = NULL;
-  static bool warned = false;
+  static atomic_flag warned;
 
   tn = agtail(e0), hn = aghead(e0);
   if (shapeOf(tn) == SH_RECORD || shapeOf(hn) == SH_RECORD) {
-    if (!warned) {
-      warned = true;
+    if (!atomic_flag_test_and_set(&warned)) {
       agwarningf("flat edge between adjacent nodes one of which has a record "
                  "shape - replace records with HTML-like labels\n");
       agerr(AGPREV, "  Edge %s %s %s\n", agnameof(tn),
             agisdirected(g) ? "->" : "--", agnameof(hn));
     }
-    return;
+    return 0;
   }
   unsigned labels = 0;
   bool ports = false;
   for (unsigned i = 0; i < cnt; i++) {
-    e = edges[ind + i];
+    e = edges[i];
     if (ED_label(e))
       labels++;
     if (ED_tail_port(e).defined || ED_head_port(e).defined)
@@ -1228,13 +1163,13 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
   if (!ports) {
     /* flat edges without ports and labels can go straight left to right */
     if (labels == 0) {
-      makeSimpleFlat(tn, hn, edges, ind, cnt, et);
+      makeSimpleFlat(tn, hn, edges, cnt, et);
     }
     /* flat edges without ports but with labels take more work */
     else {
-      makeSimpleFlatLabels(tn, hn, edges, ind, cnt, et, labels);
+      makeSimpleFlatLabels(tn, hn, edges, cnt, et, labels);
     }
-    return;
+    return 0;
   }
 
   attr_state_t attrs = {0};
@@ -1245,14 +1180,12 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
   rightx = ND_coord(hn).x;
   leftx = ND_coord(tn).x;
   if (GD_flip(g)) {
-    node_t *tmp = tn;
-    tn = hn;
-    hn = tmp;
+    SWAP(&tn, &hn);
   }
   auxt = cloneNode(subg, tn);
   auxh = cloneNode(auxg, hn);
   for (unsigned i = 0; i < cnt; i++) {
-    e = edges[ind + i];
+    e = edges[i];
     for (; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
       ;
     if (agtail(e) == tn)
@@ -1275,8 +1208,16 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
   dot_init_node_edge(auxg);
 
   dot_rank(auxg);
-  dot_mincross(auxg);
-  dot_position(auxg);
+  const int r = dot_mincross(auxg);
+  if (r != 0) {
+    return r;
+  }
+  {
+    const int rc = dot_position(auxg);
+    if (rc != 0) {
+      return rc;
+    }
+  }
 
   /* reposition */
   midx = (ND_coord(tn).x - ND_rw(tn) + ND_coord(hn).x + ND_lw(hn)) / 2;
@@ -1292,7 +1233,10 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
       ND_coord(n).y = midx;
   }
   dot_sameports(auxg);
-  dot_splines_(auxg, 0);
+  const int rc = dot_splines_(auxg, 0);
+  if (rc != 0) {
+    return rc;
+  }
   dotneato_postprocess(auxg);
 
   /* copy splines */
@@ -1307,7 +1251,7 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
     bezier *auxbz;
     bezier *bz;
 
-    e = edges[ind + i];
+    e = edges[i];
     for (; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
       ;
     auxe = ED_alg(e);
@@ -1340,18 +1284,17 @@ static void make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned ind,
   }
 
   cleanupCloneGraph(auxg, &attrs);
+  return 0;
 }
 
-static void makeFlatEnd(graph_t *g, spline_info_t *sp, path *P, node_t *n,
+static void makeFlatEnd(graph_t *g, const spline_info_t sp, path *P, node_t *n,
                         edge_t *e, pathend_t *endp, bool isBegin) {
-  boxf b;
-
-  b = endp->nb = maximal_bbox(g, sp, n, NULL, e);
+  boxf b = endp->nb = maximal_bbox(g, sp, n, NULL, e);
   endp->sidemask = TOP;
   if (isBegin)
-    beginpath(P, e, FLATEDGE, endp, false);
+    beginpath(P, e, /* is_flat_edge = */ true, endp, false);
   else
-    endpath(P, e, FLATEDGE, endp, false);
+    endpath(P, e, /* is_flat_edge = */ true, endp, false);
   b.UR.y = endp->boxes[endp->boxn - 1].UR.y;
   b.LL.y = endp->boxes[endp->boxn - 1].LL.y;
   b = makeregularend(b, TOP, ND_coord(n).y + GD_rank(g)[ND_rank(n)].ht2);
@@ -1359,16 +1302,15 @@ static void makeFlatEnd(graph_t *g, spline_info_t *sp, path *P, node_t *n,
     endp->boxes[endp->boxn++] = b;
 }
 
-static void makeBottomFlatEnd(graph_t *g, spline_info_t *sp, path *P, node_t *n,
-                              edge_t *e, pathend_t *endp, bool isBegin) {
-  boxf b;
-
-  b = endp->nb = maximal_bbox(g, sp, n, NULL, e);
+static void makeBottomFlatEnd(graph_t *g, const spline_info_t sp, path *P,
+                              node_t *n, edge_t *e, pathend_t *endp,
+                              bool isBegin) {
+  boxf b = endp->nb = maximal_bbox(g, sp, n, NULL, e);
   endp->sidemask = BOTTOM;
   if (isBegin)
-    beginpath(P, e, FLATEDGE, endp, false);
+    beginpath(P, e, /* is_flat_edge = */ true, endp, false);
   else
-    endpath(P, e, FLATEDGE, endp, false);
+    endpath(P, e, /* is_flat_edge = */ true, endp, false);
   b.UR.y = endp->boxes[endp->boxn - 1].UR.y;
   b.LL.y = endp->boxes[endp->boxn - 1].LL.y;
   b = makeregularend(b, BOTTOM, ND_coord(n).y - GD_rank(g)[ND_rank(n)].ht2);
@@ -1376,7 +1318,7 @@ static void makeBottomFlatEnd(graph_t *g, spline_info_t *sp, path *P, node_t *n,
     endp->boxes[endp->boxn++] = b;
 }
 
-static void make_flat_labeled_edge(graph_t *g, spline_info_t *sp, path *P,
+static void make_flat_labeled_edge(graph_t *g, const spline_info_t sp, path *P,
                                    edge_t *e, int et) {
   node_t *tn, *hn, *ln;
   pointf *ps;
@@ -1480,9 +1422,9 @@ static void make_flat_labeled_edge(graph_t *g, spline_info_t *sp, path *P,
     free(ps);
 }
 
-static void make_flat_bottom_edges(graph_t *g, spline_info_t *sp, path *P,
-                                   edge_t **edges, unsigned ind, unsigned cnt,
-                                   edge_t *e, bool use_splines) {
+static void make_flat_bottom_edges(graph_t *g, const spline_info_t sp, path *P,
+                                   edge_t **edges, unsigned cnt, edge_t *e,
+                                   bool use_splines) {
   node_t *tn, *hn;
   int j, r;
   double stepx, stepy, vspace;
@@ -1499,7 +1441,7 @@ static void make_flat_bottom_edges(graph_t *g, spline_info_t *sp, path *P,
   } else {
     vspace = GD_ranksep(g);
   }
-  stepx = sp->Multisep / (cnt + 1);
+  stepx = sp.Multisep / (cnt + 1);
   stepy = vspace / (cnt + 1);
 
   makeBottomFlatEnd(g, sp, P, tn, e, &tend, true);
@@ -1507,7 +1449,7 @@ static void make_flat_bottom_edges(graph_t *g, spline_info_t *sp, path *P,
 
   for (unsigned i = 0; i < cnt; i++) {
     boxf b;
-    e = edges[ind + i];
+    e = edges[i];
     size_t boxn = 0;
 
     boxf boxes[3];
@@ -1554,68 +1496,64 @@ static void make_flat_bottom_edges(graph_t *g, spline_info_t *sp, path *P,
   }
 }
 
-/* make_flat_edge:
- * Construct flat edges edges[ind...ind+cnt-1]
+/* Construct flat edges edges[ind...ind+cnt-1]
  * There are 4 main cases:
  *  - all edges between a and b where a and b are adjacent
  *  - one labeled edge
  *  - all non-labeled edges with identical ports between non-adjacent a and b
  *     = connecting bottom to bottom/left/right - route along bottom
  *     = the rest - route along top
+ *
+ * @return 0 on success
  */
-static void make_flat_edge(graph_t *g, spline_info_t *sp, path *P,
-                           edge_t **edges, unsigned ind, unsigned cnt, int et) {
-  node_t *tn, *hn;
+static int make_flat_edge(graph_t *g, const spline_info_t sp, path *P,
+                          edge_t **edges, unsigned cnt, int et) {
   Agedgeinfo_t fwdedgei;
   Agedgepair_t fwdedge;
-  edge_t *e;
-  int j, r;
+  int j;
   double stepx, stepy, vspace;
-  int tside, hside;
   pathend_t tend, hend;
 
-  fwdedge.out.base.data = (Agrec_t *)&fwdedgei;
+  fwdedge.out.base.data = &fwdedgei.hdr;
 
   /* Get sample edge; normalize to go from left to right */
-  e = edges[ind];
+  edge_t *e = *edges;
   bool isAdjacent = ED_adjacent(e) != 0;
   if (ED_tree_index(e) & BWDEDGE) {
-    MAKEFWDEDGE(&fwdedge.out, e);
+    makefwdedge(&fwdedge.out, e);
     e = &fwdedge.out;
   }
   for (unsigned i = 1; i < cnt; i++) {
-    if (ED_adjacent(edges[ind + i])) {
+    if (ED_adjacent(edges[i])) {
       isAdjacent = true;
       break;
     }
   }
-  /* The lead edge edges[ind] might not have been marked earlier as adjacent,
-   * so check them all.
-   */
+  // The lead edge edges[0] might not have been marked earlier as adjacent, so
+  // check them all.
   if (isAdjacent) {
-    make_flat_adj_edges(g, edges, ind, cnt, e, et);
-    return;
+    return make_flat_adj_edges(g, edges, cnt, e, et);
   }
   if (ED_label(e)) { /* edges with labels aren't multi-edges */
     make_flat_labeled_edge(g, sp, P, e, et);
-    return;
+    return 0;
   }
 
   if (et == EDGETYPE_LINE) {
-    makeSimpleFlat(agtail(e), aghead(e), edges, ind, cnt, et);
-    return;
+    makeSimpleFlat(agtail(e), aghead(e), edges, cnt, et);
+    return 0;
   }
 
-  tside = ED_tail_port(e).side;
-  hside = ED_head_port(e).side;
+  const int tside = ED_tail_port(e).side;
+  const int hside = ED_head_port(e).side;
   if ((tside == BOTTOM && hside != TOP) || (hside == BOTTOM && tside != TOP)) {
-    make_flat_bottom_edges(g, sp, P, edges, ind, cnt, e, et == EDGETYPE_SPLINE);
-    return;
+    make_flat_bottom_edges(g, sp, P, edges, cnt, e, et == EDGETYPE_SPLINE);
+    return 0;
   }
 
-  tn = agtail(e);
-  hn = aghead(e);
-  r = ND_rank(tn);
+  node_t *tn = agtail(e);
+  node_t *hn = aghead(e);
+  const int r = ND_rank(tn);
   if (r > 0) {
     rank_t *prevr;
     if (GD_has_labels(g->root) & EDGE_LABEL)
@@ -1627,7 +1565,7 @@ static void make_flat_edge(graph_t *g, spline_info_t *sp, path *P,
   } else {
     vspace = GD_ranksep(g);
   }
-  stepx = sp->Multisep / (cnt + 1);
+  stepx = sp.Multisep / (cnt + 1);
   stepy = vspace / (cnt + 1);
 
   makeFlatEnd(g, sp, P, tn, e, &tend, true);
@@ -1635,7 +1573,7 @@ static void make_flat_edge(graph_t *g, spline_info_t *sp, path *P,
 
   for (unsigned i = 0; i < cnt; i++) {
     boxf b;
-    e = edges[ind + i];
+    e = edges[i];
     size_t boxn = 0;
 
     boxf boxes[3];
@@ -1674,12 +1612,13 @@ static void make_flat_edge(graph_t *g, spline_info_t *sp, path *P,
       ps = routepolylines(P, &pn);
     if (pn == 0) {
       free(ps);
-      return;
+      return 0;
     }
     clip_and_install(e, aghead(e), ps, pn, &sinfo);
     free(ps);
     P->nbox = 0;
   }
+  return 0;
 }
 
 /// Return true if p3 is to left of ray p1->p2
@@ -1687,8 +1626,7 @@ static bool leftOf(pointf p1, pointf p2, pointf p3) {
   return (p1.y - p2.y) * (p3.x - p2.x) - (p3.y - p2.y) * (p1.x - p2.x) > 0;
 }
 
-/* makeLineEdge:
- * Create an edge as line segment. We guarantee that the points
+/* Create an edge as line segment. We guarantee that the points
  * are always drawn downwards. This means that for flipped edges,
  * we draw from the head to the tail. The routine returns the
  * end node of the edge in *hp. The points are stored in the
@@ -1747,19 +1685,19 @@ static int makeLineEdge(graph_t *g, edge_t *fe, points_t *points, node_t **hp) {
       lp.y += height / 2.0;
     }
 
-    points_append(points, startp);
-    points_append(points, startp);
-    points_append(points, lp);
-    points_append(points, lp);
-    points_append(points, lp);
-    points_append(points, endp);
-    points_append(points, endp);
+    LIST_APPEND(points, startp);
+    LIST_APPEND(points, startp);
+    LIST_APPEND(points, lp);
+    LIST_APPEND(points, lp);
+    LIST_APPEND(points, lp);
+    LIST_APPEND(points, endp);
+    LIST_APPEND(points, endp);
     pn = 7;
   } else {
-    points_append(points, startp);
-    points_append(points, startp);
-    points_append(points, endp);
-    points_append(points, endp);
+    LIST_APPEND(points, startp);
+    LIST_APPEND(points, startp);
+    LIST_APPEND(points, endp);
+    LIST_APPEND(points, endp);
     pn = 4;
   }
 
@@ -1767,38 +1705,39 @@ static int makeLineEdge(graph_t *g, edge_t *fe, points_t *points, node_t **hp) {
 }
 
 static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
-                              edge_t **edges, unsigned ind, unsigned cnt,
-                              int et) {
+                              edge_t **edges, unsigned cnt, int et) {
   node_t *tn, *hn;
   Agedgeinfo_t fwdedgeai, fwdedgebi, fwdedgei;
   Agedgepair_t fwdedgea, fwdedgeb, fwdedge;
   edge_t *e, *fe, *le, *segfirst;
   pathend_t tend, hend;
   boxf b;
-  int sl, si;
+  int sl;
   points_t pointfs = {0};
   points_t pointfs2 = {0};
 
-  fwdedgea.out.base.data = (Agrec_t *)&fwdedgeai;
-  fwdedgeb.out.base.data = (Agrec_t *)&fwdedgebi;
-  fwdedge.out.base.data = (Agrec_t *)&fwdedgei;
+  fwdedgea.out.base.data = &fwdedgeai.hdr;
+  fwdedgeb.out.base.data = &fwdedgebi.hdr;
+  fwdedge.out.base.data = &fwdedgei.hdr;
 
   sl = 0;
-  e = edges[ind];
+  e = *edges;
   bool hackflag = false;
   if (abs(ND_rank(agtail(e)) - ND_rank(aghead(e))) > 1) {
-    fwdedgeai = *(Agedgeinfo_t *)e->base.data;
+    fwdedgeai = *(Agedgeinfo_t *)((uintptr_t)e->base.data -
+                                  offsetof(Agedgeinfo_t, hdr));
     fwdedgea.out = *e;
     fwdedgea.in = *AGOUT2IN(e);
-    fwdedgea.out.base.data = (Agrec_t *)&fwdedgeai;
+    fwdedgea.out.base.data = &fwdedgeai.hdr;
     if (ED_tree_index(e) & BWDEDGE) {
-      MAKEFWDEDGE(&fwdedgeb.out, e);
+      makefwdedge(&fwdedgeb.out, e);
       agtail(&fwdedgea.out) = aghead(e);
       ED_tail_port(&fwdedgea.out) = ED_head_port(e);
     } else {
-      fwdedgebi = *(Agedgeinfo_t *)e->base.data;
+      fwdedgebi = *(Agedgeinfo_t *)((uintptr_t)e->base.data -
+                                    offsetof(Agedgeinfo_t, hdr));
       fwdedgeb.out = *e;
-      fwdedgeb.out.base.data = (Agrec_t *)&fwdedgebi;
+      fwdedgeb.out.base.data = &fwdedgebi.hdr;
       agtail(&fwdedgea.out) = agtail(e);
       fwdedgeb.in = *AGOUT2IN(e);
     }
@@ -1814,7 +1753,7 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
     hackflag = true;
   } else {
     if (ED_tree_index(e) & BWDEDGE) {
-      MAKEFWDEDGE(&fwdedgea.out, e);
+      makefwdedge(&fwdedgea.out, e);
       e = &fwdedgea.out;
     }
   }
@@ -1829,32 +1768,33 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
     segfirst = e;
     tn = agtail(e);
     hn = aghead(e);
-    b = tend.nb = maximal_bbox(g, sp, tn, NULL, e);
-    beginpath(P, e, REGULAREDGE, &tend, spline_merge(tn));
+    b = tend.nb = maximal_bbox(g, *sp, tn, NULL, e);
+    beginpath(P, e, /* is_flat_edge = */ false, &tend, spline_merge(tn));
     b.UR.y = tend.boxes[tend.boxn - 1].UR.y;
     b.LL.y = tend.boxes[tend.boxn - 1].LL.y;
     b = makeregularend(b, BOTTOM, ND_coord(tn).y - GD_rank(g)[ND_rank(tn)].ht1);
     if (b.LL.x < b.UR.x && b.LL.y < b.UR.y)
       tend.boxes[tend.boxn++] = b;
     bool smode = false;
-    si = -1;
+    bool si = false;
     while (ND_node_type(hn) == VIRTUAL && !sinfo.splineMerge(hn)) {
-      boxes_append(&boxes, rank_box(sp, g, ND_rank(tn)));
+      LIST_APPEND(&boxes, rank_box(sp, g, ND_rank(tn)));
       if (!smode && ((sl = straight_len(hn)) >=
                      ((GD_has_labels(g->root) & EDGE_LABEL) ? 4 + 1 : 2 + 1))) {
         smode = true;
-        si = 1, sl -= 2;
+        si = true;
+        sl -= 2;
       }
-      if (!smode || si > 0) {
-        si--;
-        boxes_append(&boxes, maximal_bbox(g, sp, hn, e, ND_out(hn).list[0]));
+      if ((!smode || si) && ND_out(hn).size > 0) {
+        si = false;
+        LIST_APPEND(&boxes, maximal_bbox(g, *sp, hn, e, ND_out(hn).list[0]));
         e = ND_out(hn).list[0];
         tn = agtail(e);
         hn = aghead(e);
         continue;
       }
-      hend.nb = maximal_bbox(g, sp, hn, e, ND_out(hn).list[0]);
-      endpath(P, e, REGULAREDGE, &hend, spline_merge(aghead(e)));
+      hend.nb = maximal_bbox(g, *sp, hn, e, ND_out(hn).list[0]);
+      endpath(P, e, /* is_flat_edge = */ false, &hend, spline_merge(aghead(e)));
       b = makeregularend(hend.boxes[hend.boxn - 1], TOP,
                          ND_coord(hn).y + GD_rank(g)[ND_rank(hn)].ht2);
       if (b.LL.x < b.UR.x && b.LL.y < b.UR.y)
@@ -1875,24 +1815,30 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
       }
       if (pn == 0) {
         free(ps);
-        boxes_free(&boxes);
-        points_free(&pointfs);
-        points_free(&pointfs2);
+        LIST_FREE(&boxes);
+        LIST_FREE(&pointfs);
+        LIST_FREE(&pointfs2);
         return;
       }
 
       for (size_t i = 0; i < pn; i++) {
-        points_append(&pointfs, ps[i]);
+        LIST_APPEND(&pointfs, ps[i]);
       }
       free(ps);
       e = straight_path(ND_out(hn).list[0], sl, &pointfs);
       recover_slack(segfirst, P);
+      if (e == NULL) {
+        LIST_FREE(&boxes);
+        LIST_FREE(&pointfs);
+        LIST_FREE(&pointfs2);
+        return;
+      }
       segfirst = e;
       tn = agtail(e);
       hn = aghead(e);
-      boxes_clear(&boxes);
-      tend.nb = maximal_bbox(g, sp, tn, ND_in(tn).list[0], e);
-      beginpath(P, e, REGULAREDGE, &tend, spline_merge(tn));
+      LIST_CLEAR(&boxes);
+      tend.nb = maximal_bbox(g, *sp, tn, ND_in(tn).list[0], e);
+      beginpath(P, e, /* is_flat_edge = */ false, &tend, spline_merge(tn));
       b = makeregularend(tend.boxes[tend.boxn - 1], BOTTOM,
                          ND_coord(tn).y - GD_rank(g)[ND_rank(tn)].ht1);
       if (b.LL.x < b.UR.x && b.LL.y < b.UR.y)
@@ -1900,9 +1846,9 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
       P->start.theta = -M_PI / 2, P->start.constrained = true;
       smode = false;
     }
-    boxes_append(&boxes, rank_box(sp, g, ND_rank(tn)));
-    b = hend.nb = maximal_bbox(g, sp, hn, e, NULL);
-    endpath(P, hackflag ? &fwdedgeb.out : e, REGULAREDGE, &hend,
+    LIST_APPEND(&boxes, rank_box(sp, g, ND_rank(tn)));
+    b = hend.nb = maximal_bbox(g, *sp, hn, e, NULL);
+    endpath(P, hackflag ? &fwdedgeb.out : e, /* is_flat_edge = */ false, &hend,
             spline_merge(aghead(e)));
     b.UR.y = hend.boxes[hend.boxn - 1].UR.y;
     b.LL.y = hend.boxes[hend.boxn - 1].LL.y;
@@ -1910,7 +1856,7 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
     if (b.LL.x < b.UR.x && b.LL.y < b.UR.y)
       hend.boxes[hend.boxn++] = b;
     completeregularpath(P, segfirst, e, &tend, &hend, &boxes);
-    boxes_free(&boxes);
+    LIST_FREE(&boxes);
     pointf *ps = NULL;
     size_t pn = 0;
     if (is_spline)
@@ -1928,12 +1874,12 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
     }
     if (pn == 0) {
       free(ps);
-      points_free(&pointfs);
-      points_free(&pointfs2);
+      LIST_FREE(&pointfs);
+      LIST_FREE(&pointfs2);
       return;
     }
     for (size_t i = 0; i < pn; i++) {
-      points_append(&pointfs, ps[i]);
+      LIST_APPEND(&pointfs, ps[i]);
     }
     free(ps);
     recover_slack(segfirst, P);
@@ -1943,39 +1889,37 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
   /* make copies of the spline points, one per multi-edge */
 
   if (cnt == 1) {
-    points_sync(&pointfs);
-    clip_and_install(fe, hn, points_front(&pointfs), points_size(&pointfs),
-                     &sinfo);
-    points_free(&pointfs);
-    points_free(&pointfs2);
+    LIST_SYNC(&pointfs);
+    clip_and_install(fe, hn, LIST_FRONT(&pointfs), LIST_SIZE(&pointfs), &sinfo);
+    LIST_FREE(&pointfs);
+    LIST_FREE(&pointfs2);
     return;
   }
   const double dx = sp->Multisep * (cnt - 1) / 2;
-  for (size_t k = 1; k + 1 < points_size(&pointfs); k++)
-    points_at(&pointfs, k)->x -= dx;
+  for (size_t k = 1; k + 1 < LIST_SIZE(&pointfs); k++)
+    LIST_AT(&pointfs, k)->x -= dx;
 
-  for (size_t k = 0; k < points_size(&pointfs); k++)
-    points_append(&pointfs2, points_get(&pointfs, k));
-  points_sync(&pointfs2);
-  clip_and_install(fe, hn, points_front(&pointfs2), points_size(&pointfs2),
-                   &sinfo);
+  for (size_t k = 0; k < LIST_SIZE(&pointfs); k++)
+    LIST_APPEND(&pointfs2, LIST_GET(&pointfs, k));
+  LIST_SYNC(&pointfs2);
+  clip_and_install(fe, hn, LIST_FRONT(&pointfs2), LIST_SIZE(&pointfs2), &sinfo);
   for (unsigned j = 1; j < cnt; j++) {
-    e = edges[ind + j];
+    e = edges[j];
     if (ED_tree_index(e) & BWDEDGE) {
-      MAKEFWDEDGE(&fwdedge.out, e);
+      makefwdedge(&fwdedge.out, e);
       e = &fwdedge.out;
     }
-    for (size_t k = 1; k + 1 < points_size(&pointfs); k++)
-      points_at(&pointfs, k)->x += sp->Multisep;
-    points_clear(&pointfs2);
-    for (size_t k = 0; k < points_size(&pointfs); k++)
-      points_append(&pointfs2, points_get(&pointfs, k));
-    points_sync(&pointfs2);
-    clip_and_install(e, aghead(e), points_front(&pointfs2),
-                     points_size(&pointfs2), &sinfo);
+    for (size_t k = 1; k + 1 < LIST_SIZE(&pointfs); k++)
+      LIST_AT(&pointfs, k)->x += sp->Multisep;
+    LIST_CLEAR(&pointfs2);
+    for (size_t k = 0; k < LIST_SIZE(&pointfs); k++)
+      LIST_APPEND(&pointfs2, LIST_GET(&pointfs, k));
+    LIST_SYNC(&pointfs2);
+    clip_and_install(e, aghead(e), LIST_FRONT(&pointfs2), LIST_SIZE(&pointfs2),
+                     &sinfo);
   }
-  points_free(&pointfs);
-  points_free(&pointfs2);
+  LIST_FREE(&pointfs);
+  LIST_FREE(&pointfs2);
 }
 
 /* regular edges */
@@ -1983,10 +1927,8 @@ static void make_regular_edge(graph_t *g, spline_info_t *sp, path *P,
 static void completeregularpath(path *P, edge_t *first, edge_t *last,
                                 pathend_t *tendp, pathend_t *hendp,
                                 const boxes_t *boxes) {
-  edge_t *uleft, *uright, *lleft, *lright;
-
-  uleft = uright = NULL;
-  uleft = top_bound(first, -1), uright = top_bound(first, 1);
+  edge_t *uleft = top_bound(first, -1);
+  edge_t *uright = top_bound(first, 1);
   if (uleft) {
     if (getsplinepoints(uleft) == NULL)
       return;
@@ -1995,8 +1937,8 @@ static void completeregularpath(path *P, edge_t *first, edge_t *last,
     if (getsplinepoints(uright) == NULL)
       return;
   }
-  lleft = lright = NULL;
-  lleft = bot_bound(last, -1), lright = bot_bound(last, 1);
+  edge_t *lleft = bot_bound(last, -1);
+  edge_t *lright = bot_bound(last, 1);
   if (lleft) {
     if (getsplinepoints(lleft) == NULL)
       return;
@@ -2008,16 +1950,15 @@ static void completeregularpath(path *P, edge_t *first, edge_t *last,
   for (int i = 0; i < tendp->boxn; i++)
     add_box(P, tendp->boxes[i]);
   const size_t fb = P->nbox + 1;
-  const size_t lb = fb + boxes_size(boxes) - 3;
-  for (size_t i = 0; i < boxes_size(boxes); i++)
-    add_box(P, boxes_get(boxes, i));
+  const size_t lb = fb + LIST_SIZE(boxes) - 3;
+  for (size_t i = 0; i < LIST_SIZE(boxes); i++)
+    add_box(P, LIST_GET(boxes, i));
   for (int i = hendp->boxn - 1; i >= 0; i--)
     add_box(P, hendp->boxes[i]);
   adjustregularpath(P, fb, lb);
 }
 
-/* makeregularend:
- * Add box to fill between node and interrank space. Needed because
+/* Add box to fill between node and interrank space. Needed because
  * nodes in a given rank can differ in height.
  * for now, regular edges always go from top to bottom
  */
@@ -2029,8 +1970,7 @@ static boxf makeregularend(boxf b, int side, double y) {
   return (boxf){{b.LL.x, b.UR.y}, {b.UR.x, y}};
 }
 
-/* adjustregularpath:
- * make sure the path is wide enough.
+/* make sure the path is wide enough.
  * the % 2 was so that in rank boxes would only be grown if
  * they were == 0 while inter-rank boxes could be stretched to a min
  * width.
@@ -2080,13 +2020,10 @@ static void adjustregularpath(path *P, size_t fb, size_t lb) {
 }
 
 static boxf rank_box(spline_info_t *sp, graph_t *g, int r) {
-  boxf b;
-  node_t *left0, *left1;
-
-  b = sp->Rank_box[r];
+  boxf b = sp->Rank_box[r];
   if (b.LL.x == b.UR.x) {
-    left0 = GD_rank(g)[r].v[0];
-    left1 = GD_rank(g)[r + 1].v[0];
+    node_t *const left0 = GD_rank(g)[r].v[0];
+    node_t *const left1 = GD_rank(g)[r + 1].v[0];
     b.LL.x = sp->LeftBound;
     b.LL.y = ND_coord(left1).y + GD_rank(g)[r + 1].ht2;
     b.UR.x = sp->RightBound;
@@ -2102,7 +2039,7 @@ static int straight_len(node_t *n) {
   node_t *v;
 
   v = n;
-  while (1) {
+  while (ND_out(v).size > 0) {
     v = aghead(ND_out(v).list[0]);
     if (ND_node_type(v) != VIRTUAL)
       break;
@@ -2120,9 +2057,9 @@ static edge_t *straight_path(edge_t *e, int cnt, points_t *plist) {
 
   while (cnt--)
     f = ND_out(aghead(f)).list[0];
-  assert(!points_is_empty(plist));
-  points_append(plist, points_get(plist, points_size(plist) - 1));
-  points_append(plist, points_get(plist, points_size(plist) - 1));
+  assert(!LIST_IS_EMPTY(plist));
+  LIST_APPEND(plist, LIST_GET(plist, LIST_SIZE(plist) - 1));
+  LIST_APPEND(plist, LIST_GET(plist, LIST_SIZE(plist) - 1));
 
   return f;
 }
@@ -2137,14 +2074,21 @@ static void recover_slack(edge_t *e, path *p) {
       b++;
     if (b >= p->nbox)
       break;
-    if (p->boxes[b].UR.y < ND_coord(vn).y)
+    if (p->boxes[b].UR.y < ND_coord(vn).y) {
+      if (ND_out(vn).size == 0) {
+        break;
+      }
       continue;
+    }
     if (ND_label(vn))
       resize_vn(vn, p->boxes[b].LL.x, p->boxes[b].UR.x,
                 p->boxes[b].UR.x + ND_rw(vn));
     else
       resize_vn(vn, p->boxes[b].LL.x, (p->boxes[b].LL.x + p->boxes[b].UR.x) / 2,
                 p->boxes[b].UR.x);
+    if (ND_out(vn).size == 0) {
+      break;
+    }
   }
 }
 
@@ -2207,7 +2151,7 @@ static Agraph_t *cl_bound(graph_t *g, node_t *n, node_t *adj) {
   edge_t *orig;
 
   rv = NULL;
-  if (ND_node_type(n) == NORMAL)
+  if (ND_node_type(n) == NORMAL || ND_out(n).size == 0)
     tcl = hcl = ND_clust(n);
   else {
     orig = ED_to_orig(ND_out(n).list[0]);
@@ -2232,8 +2176,7 @@ static Agraph_t *cl_bound(graph_t *g, node_t *n, node_t *adj) {
   return rv;
 }
 
-/* maximal_bbox:
- * Return an initial bounding box to be used for building the
+/* Return an initial bounding box to be used for building the
  * beginning or ending of the path of boxes.
  * Height reflects height of tallest node on rank.
  * The extra space provided by FUDGE allows begin/endpath to create a box
@@ -2242,8 +2185,8 @@ static Agraph_t *cl_bound(graph_t *g, node_t *n, node_t *adj) {
  */
 #define FUDGE 4
 
-static boxf maximal_bbox(graph_t *g, spline_info_t *sp, node_t *vn, edge_t *ie,
-                         edge_t *oe) {
+static boxf maximal_bbox(graph_t *g, const spline_info_t sp, node_t *vn,
+                         edge_t *ie, edge_t *oe) {
   double b, nb;
   graph_t *left_cl, *right_cl;
   node_t *left, *right;
@@ -2255,19 +2198,19 @@ static boxf maximal_bbox(graph_t *g, spline_info_t *sp, node_t *vn, edge_t *ie,
   b = (double)(ND_coord(vn).x - ND_lw(vn) - FUDGE);
   if ((left = neighbor(g, vn, ie, oe, -1))) {
     if ((left_cl = cl_bound(g, vn, left)))
-      nb = GD_bb(left_cl).UR.x + sp->Splinesep;
+      nb = GD_bb(left_cl).UR.x + sp.Splinesep;
     else {
       nb = (double)(ND_coord(left).x + ND_mval(left));
       if (ND_node_type(left) == NORMAL)
         nb += GD_nodesep(g) / 2.;
       else
-        nb += sp->Splinesep;
+        nb += sp.Splinesep;
     }
     if (nb < b)
       b = nb;
     rv.LL.x = round(b);
   } else
-    rv.LL.x = fmin(round(b), sp->LeftBound);
+    rv.LL.x = fmin(round(b), sp.LeftBound);
 
   /* we have to leave room for our own label! */
   if (ND_node_type(vn) == VIRTUAL && ND_label(vn))
@@ -2276,19 +2219,19 @@ static boxf maximal_bbox(graph_t *g, spline_info_t *sp, node_t *vn, edge_t *ie,
     b = (double)(ND_coord(vn).x + ND_rw(vn) + FUDGE);
   if ((right = neighbor(g, vn, ie, oe, 1))) {
     if ((right_cl = cl_bound(g, vn, right)))
-      nb = GD_bb(right_cl).LL.x - sp->Splinesep;
+      nb = GD_bb(right_cl).LL.x - sp.Splinesep;
     else {
       nb = ND_coord(right).x - ND_lw(right);
       if (ND_node_type(right) == NORMAL)
         nb -= GD_nodesep(g) / 2.;
       else
-        nb -= sp->Splinesep;
+        nb -= sp.Splinesep;
     }
     if (nb > b)
       b = nb;
     rv.UR.x = round(b);
   } else
-    rv.UR.x = fmax(round(b), sp->RightBound);
+    rv.UR.x = fmax(round(b), sp.RightBound);
 
   if (ND_node_type(vn) == VIRTUAL && ND_label(vn)) {
     rv.UR.x -= ND_rw(vn);
@@ -2305,7 +2248,7 @@ static node_t *neighbor(graph_t *g, node_t *vn, edge_t *ie, edge_t *oe,
                         int dir) {
   int i;
   node_t *n, *rv = NULL;
-  rank_t *rank = &(GD_rank(g)[ND_rank(vn)]);
+  rank_t *rank = &GD_rank(g)[ND_rank(vn)];
 
   for (i = ND_order(vn) + dir; i >= 0 && i < rank->n; i += dir) {
     n = rank->v[i];

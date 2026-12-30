@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -21,7 +21,7 @@
 
 static size_t file_data_provider_get_bytes(void *info, void *buffer, size_t count)
 {
-	return fread(buffer, 1, count, (FILE*)info);
+	return fread(buffer, 1, count, info);
 }
 
 static void file_data_provider_rewind(void *info)
@@ -33,7 +33,7 @@ static void file_data_provider_rewind(void *info)
 
 static off_t file_data_provider_skip_forward(void *info, off_t count)
 {
-	fseek((FILE*)info, count, SEEK_CUR);
+	fseek(info, count, SEEK_CUR);
 	return count;
 }
 
@@ -50,7 +50,7 @@ static CGDataProviderSequentialCallbacks file_data_provider_callbacks = {
 
 static void file_data_provider_skip_bytes(void *info, size_t count)
 {
-	fseek((FILE*)info, count, SEEK_CUR);
+	fseek(info, count, SEEK_CUR);
 }
 
 /* bridge FILE* to a sequential CGDataProvider */
@@ -116,11 +116,13 @@ static CGImageRef quartz_loadimage(GVJ_t * job, usershape_t *us)
 			break;
 		}
 		CFStringRef uti_hint = format_to_uti(hint_format_type);
+		const void *keys[] = {kCGImageSourceTypeIdentifierHint};
+		const void *values[] = {uti_hint};
 		CFDictionaryRef options = hint_format_type == FORMAT_NONE ? NULL : CFDictionaryCreate(
-			kCFAllocatorDefault,
-			(const void **)&kCGImageSourceTypeIdentifierHint,
-			(const void **)&uti_hint,
-			1,
+			NULL,
+			keys,
+			values,
+			sizeof(keys) / sizeof(keys[0]),
 			&kCFTypeDictionaryKeyCallBacks,
 			&kCFTypeDictionaryValueCallBacks);
 

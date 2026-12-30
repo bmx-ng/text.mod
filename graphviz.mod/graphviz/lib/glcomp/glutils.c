@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <glcomp/glutils.h>
 #include <stdbool.h>
@@ -16,81 +18,72 @@
 #include <glcomp/glcompdefs.h>
 
 /*transforms 2d windows location to 3d gl coords but depth is calculated unlike the previous function*/
-int GetOGLPosRef(int x, int y, float *X, float *Y) {
-    double wwinX;
-    double wwinY;
+void GetOGLPosRef(int x, int y, float *X, float *Y) {
     double wwinZ;
-    double posX, posY, posZ;
+    double posX, posY;
 
     int32_t viewport[4];
     double modelview[16];
     double projection[16];
-    float winX, winY;
     glGetDoublev(GL_MODELVIEW_MATRIX, modelview);
     glGetDoublev(GL_PROJECTION_MATRIX, projection);
     glGetIntegerv(GL_VIEWPORT, viewport);
 
-    //draw a point  to a not important location to get window coordinates
+    // draw a point to an unimportant location to get window coordinates
     glColor4f(0.0f, 0.0f, 0.0f, 0.001f);
 
     glBegin(GL_POINTS);
     glVertex3f(-100.0f, -100.0f, 0.0f);
     glEnd();
     gluProject(-100.0, -100.0, 0.00, modelview, projection, viewport,
-	       &wwinX, &wwinY, &wwinZ);
-    winX = (float) x;
-    winY = (float) viewport[3] - (float) y;
+               &(double){0}, &(double){0}, &wwinZ);
+    const double winX = x;
+    const double winY = (double)viewport[3] - y;
     gluUnProject(winX, winY, wwinZ, modelview, projection, viewport, &posX,
-		 &posY, &posZ);
+                 &posY, &(double){0}); // ignore Z that the caller does not need
 
     *X = (float) posX;
     *Y = (float) posY;
-    (void)posZ; // ignore Z that the caller does not need
-
-    return 1;
 }
 
-float GetOGLDistance(float l) {
-    double wwinX;
-    double wwinY;
+double GetOGLDistance(double l) {
     double wwinZ;
-    double posX, posY, posZ;
-    double posXX, posYY, posZZ;
+    double posX;
+    double posXX;
 
     int32_t viewport[4];
     double modelview[16];
     double projection[16];
-    float winX, winY;
 
     glGetDoublev(GL_MODELVIEW_MATRIX, modelview);
     glGetDoublev(GL_PROJECTION_MATRIX, projection);
     glGetIntegerv(GL_VIEWPORT, viewport);
 
-    //draw a point  to a not important location to get window coordinates
+    // draw a point to an unimportant location to get window coordinates
     glColor4f(0.0f, 0.0f, 0.0f, 0.001f);
 
     glBegin(GL_POINTS);
     glVertex3f(10.0f, 10.0f, 1.0f);
     glEnd();
-    gluProject(10.0, 10.0, 1.00, modelview, projection, viewport, &wwinX,
-	       &wwinY, &wwinZ);
-    float x = 50.0f;
-    const float y = 50.0f;
-    winX = x;
-    winY = (float) viewport[3] - y;
+    gluProject(10.0, 10.0, 1.0, modelview, projection, viewport, &(double){0},
+               &(double){0}, &wwinZ);
+    double x = 50.0;
+    const double y = 50.0;
+    double winX = x;
+    double winY = viewport[3] - y;
     gluUnProject(winX, winY, wwinZ, modelview, projection, viewport, &posX,
-		 &posY, &posZ);
+                 &(double){0}, &(double){0});
     x += l;
     winX = x;
-    winY = (float) viewport[3] - y;
+    winY = viewport[3] - y;
     gluUnProject(winX, winY, wwinZ, modelview, projection, viewport,
-		 &posXX, &posYY, &posZZ);
-    return ((float) (posXX - posX));
+                 &posXX, &(double){0}, &(double){0});
+    return posXX - posX;
 }
 
 /*
-	functions def: returns opengl coordinates of firt hit object by using screen coordinates
-	x,y; 2D screen coordiantes (usually received from mouse events
+	functions def: returns opengl coordinates of first hit object by using screen coordinates
+	x,y; 2D screen coordinates (usually received from mouse events
 	X,Y,Z; pointers to coordinates values to be calculated
 	return value: no return value
 
@@ -103,7 +96,6 @@ void to3D(int x, int y, float *X, float *Y, float *Z) {
     int32_t viewport[4];
     double modelview[16];
     double projection[16];
-    float winX, winY;
     float winZ[400];
     double posX, posY, posZ;
     int idx;
@@ -112,8 +104,8 @@ void to3D(int x, int y, float *X, float *Y, float *Z) {
     glGetDoublev(GL_PROJECTION_MATRIX, projection);
     glGetIntegerv(GL_VIEWPORT, viewport);
 
-    winX = (float) x;
-    winY = (float) viewport[3] - (float) y;
+    const double winX = x;
+    const double winY = (double)viewport[3] - y;
 
     glReadPixels(x - WIDTH / 2, (int) winY - WIDTH / 2, WIDTH, WIDTH,
 		 GL_DEPTH_COMPONENT, GL_FLOAT, &winZ);
@@ -129,17 +121,13 @@ void to3D(int x, int y, float *X, float *Y, float *Z) {
     *X = (float)posX;
     *Y = (float)posY;
     *Z = (float)posZ;
-    return;
 }
 
 #include <math.h>
 
 static glCompPoint sub(glCompPoint p, glCompPoint q)
 {
-    p.x -= q.x;
-    p.y -= q.y;
-    p.z -= q.z;
-    return p;
+    return (glCompPoint){.x = p.x - q.x, .y = p.y - q.y, .z = p.z - q.z};
 }
 
 static double dot(glCompPoint p, glCompPoint q)
@@ -255,7 +243,7 @@ void glCompCalcWidget(glCompCommon * parent, glCompCommon * child,
     case glAlignNone:
 	break;
     }
-    if (child->align == glAlignNone)	// No alignment , chekc anchors
+    if (child->align == glAlignNone)	// No alignment, check anchors
     {
 	ref->pos.x = parent->refPos.x + child->pos.x + borderWidth;
 	ref->pos.y = parent->refPos.y + child->pos.y + borderWidth;
@@ -282,16 +270,15 @@ void glCompCalcWidget(glCompCommon * parent, glCompCommon * child,
     child->height = ref->height;
 }
 
-static void glCompQuadVertex(glCompPoint * p0, glCompPoint * p1,
-			     glCompPoint * p2, glCompPoint * p3)
-{
-    glVertex3f(p0->x, p0->y, p0->z);
-    glVertex3f(p1->x, p1->y, p1->z);
-    glVertex3f(p2->x, p2->y, p2->z);
-    glVertex3f(p3->x, p3->y, p3->z);
+static void glCompQuadVertex(glCompPoint p0, glCompPoint p1, glCompPoint p2,
+                             glCompPoint p3) {
+    glVertex3f(p0.x, p0.y, p0.z);
+    glVertex3f(p1.x, p1.y, p1.z);
+    glVertex3f(p2.x, p2.y, p2.z);
+    glVertex3f(p3.x, p3.y, p3.z);
 }
 
-void glCompSetColor(glCompColor c) { glColor4f(c.R, c.G, c.B, c.A); }
+void glCompSetColor(glCompColor c) { glColor4d(c.R, c.G, c.B, c.A); }
 
 void glCompDrawRectangle(glCompRect * r)
 {
@@ -303,63 +290,44 @@ void glCompDrawRectangle(glCompRect * r)
     glEnd();
 }
 
-void glCompDrawRectPrism(glCompPoint *p, float w, float h, float b, float d,
-                         glCompColor *c, bool bumped) {
-    float color_fac;
-    glCompPoint A, B, C, D, E, F, G, H;
+void glCompDrawRectPrism(glCompPoint p, float w, float h, float b,
+                         glCompColor c, bool bumped) {
+    const float d = 0.01f;
+    float color_fac = 1.0f / 1.3f;
     float dim = 1;
     if (!bumped) {
 	color_fac = 1.3f;
-	b = b - 2;
+	b -= 2;
 	dim = 0.5;
-    } else
-	color_fac = 1.0f / 1.3f;
+    }
 
-
-    A.x = p->x;
-    A.y = p->y;
-    A.z = p->z;
-    B.x = p->x + w;
-    B.y = p->y;
-    B.z = p->z;
-    C.x = p->x + w;
-    C.y = p->y + h;
-    C.z = p->z;
-    D.x = p->x;
-    D.y = p->y + h;
-    D.z = p->z;
-    G.x = p->x + b;
-    G.y = p->y + b;
-    G.z = p->z + d;
-    H.x = p->x + w - b;
-    H.y = p->y + b;
-    H.z = p->z + d;
-    E.x = p->x + b;
-    E.y = p->y + h - b;
-    E.z = p->z + d;
-    F.x = p->x + w - b;
-    F.y = p->y + h - b;
-    F.z = p->z + d;
+    const glCompPoint A = {.x = p.x,         .y = p.y,         .z = p.z    };
+    const glCompPoint B = {.x = p.x + w,     .y = p.y,         .z = p.z    };
+    const glCompPoint C = {.x = p.x + w,     .y = p.y + h,     .z = p.z    };
+    const glCompPoint D = {.x = p.x,         .y = p.y + h,     .z = p.z    };
+    const glCompPoint G = {.x = p.x + b,     .y = p.y + b,     .z = p.z + d};
+    const glCompPoint H = {.x = p.x + w - b, .y = p.y + b,     .z = p.z + d};
+    const glCompPoint E = {.x = p.x + b,     .y = p.y + h - b, .z = p.z + d};
+    const glCompPoint F = {.x = p.x + w - b, .y = p.y + h - b, .z = p.z + d};
     glBegin(GL_QUADS);
-    glColor4f(c->R * dim, c->G * dim, c->B * dim, c->A);
-    glCompQuadVertex(&G, &H, &F, &E);
+    glColor4d(c.R * dim, c.G * dim, c.B * dim, c.A);
+    glCompQuadVertex(G, H, F, E);
 
-    glColor4f(c->R * color_fac * dim, c->G * color_fac * dim,
-	      c->B * color_fac * dim, c->A);
-    glCompQuadVertex(&A, &B, &H, &G);
-    glCompQuadVertex(&B, &H, &F, &C);
+    glColor4d(c.R * color_fac * dim, c.G * color_fac * dim,
+              c.B * color_fac * dim, c.A);
+    glCompQuadVertex(A, B, H, G);
+    glCompQuadVertex(B, H, F, C);
 
-    glColor4f(c->R / color_fac * dim, c->G / color_fac * dim,
-	      c->B / color_fac * dim, c->A);
-    glCompQuadVertex(&A, &G, &E, &D);
-    glCompQuadVertex(&E, &F, &C, &D);
+    glColor4d(c.R / color_fac * dim, c.G / color_fac * dim,
+              c.B / color_fac * dim, c.A);
+    glCompQuadVertex(A, G, E, D);
+    glCompQuadVertex(E, F, C, D);
     glEnd();
-
 }
 
-float distBetweenPts(glCompPoint A, glCompPoint B, float R) {
-    float rv = (A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y) + (A.z - B.z) * (A.z - B.z);
-    rv=sqrtf(rv);
+double distBetweenPts(glCompPoint A, glCompPoint B, double R) {
+    double rv = (A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y) + (A.z - B.z) * (A.z - B.z);
+    rv = sqrt(rv);
     if (rv <=R)
 	return 0;
     return rv;

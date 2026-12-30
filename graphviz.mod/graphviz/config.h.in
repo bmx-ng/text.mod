@@ -100,20 +100,11 @@
 /* Define to 1 if you have the <expat.h> header file. */
 #undef HAVE_EXPAT_H
 
-/* Define if you have the GDI+ framework for Windows */
-#undef HAVE_GDIPLUS
-
-/* Define if you have the gdlib library */
-#undef HAVE_GDLIB
-
 /* Define if the GD library supports FONTCONFIG */
 #undef HAVE_GD_FONTCONFIG
 
 /* Define if the GD library supports FREETYPE */
 #undef HAVE_GD_FREETYPE
-
-/* Define if the GD library supports GIF */
-#undef HAVE_GD_GIF
 
 /* Define if the GD library supports JPEG */
 #undef HAVE_GD_JPEG
@@ -123,18 +114,6 @@
 
 /* Define if the GD library supports XPM */
 #undef HAVE_GD_XPM
-
-/* Define if you have the GLUT library */
-#undef HAVE_GLUT
-
-/* Define if you have the gs library */
-#undef HAVE_GS
-
-/* Define if you have the gtk library */
-#undef HAVE_GTK
-
-/* Define if you have the gtkgl library */
-#undef HAVE_GTKGL
 
 /* Define if you have the gts library */
 #undef HAVE_GTS
@@ -147,9 +126,6 @@
 
 /* Define to 1 if you have the <inttypes.h> header file. */
 #undef HAVE_INTTYPES_H
-
-/* Define if you have the lasi library */
-#undef HAVE_LASI
 
 /* Define if you have the libdl library or equivalent. */
 #undef HAVE_LIBDL
@@ -166,17 +142,11 @@
 /* Define if you have the Z library */
 #undef HAVE_LIBZ
 
-/* Define to 1 if you have the `lrand48' function. */
-#undef HAVE_LRAND48
-
 /* Define this if a modern libltdl is already installed */
 #undef HAVE_LTDL
 
 /* Define to 1 if you have the <mach-o/dyld.h> header file. */
 #undef HAVE_MACH_O_DYLD_H
-
-/* Define to 1 if you have the <memory.h> header file. */
-#undef HAVE_MEMORY_H
 
 /* Define to 1 if you have the `memrchr' function. */
 #undef HAVE_MEMRCHR
@@ -195,6 +165,9 @@
 
 /* Define if libtool can extract symbol lists from object files. */
 #undef HAVE_PRELOADED_SYMBOLS
+
+/* Define if you have the Quartz framework for macOS */
+#undef HAVE_QUARTZ
 
 /* Define to 1 if you have the `readdir' function. */
 #undef HAVE_READDIR
@@ -216,6 +189,9 @@
 
 /* Define to 1 if you have the <stdint.h> header file. */
 #undef HAVE_STDINT_H
+
+/* Define to 1 if you have the <stdio.h> header file. */
+#undef HAVE_STDIO_H
 
 /* Define to 1 if you have the <stdlib.h> header file. */
 #undef HAVE_STDLIB_H
@@ -261,9 +237,6 @@
 
 /* Define if you have the tcl library */
 #undef HAVE_TCL
-
-/* Define if triangle.[ch] are available. */
-#undef HAVE_TRIANGLE
 
 /* Define to 1 if you have the <unistd.h> header file. */
 #undef HAVE_UNISTD_H
@@ -332,7 +305,9 @@
 /* Define if you want SFDP */
 #undef SFDP
 
-/* Define to 1 if you have the ANSI C header files. */
+/* Define to 1 if all of the C90 standard headers exist (not just the ones
+   required in a freestanding environment). This macro is provided for
+   backward compatibility; new code need not use it. */
 #undef STDC_HEADERS
 
 /* Historical artifact - always true */
@@ -345,19 +320,19 @@
    `char[]'. */
 #undef YYTEXT_POINTER
 
+/* Number of bits in a file offset, on hosts where this is settable. */
+#undef _FILE_OFFSET_BITS
+
+/* Define for large files, on AIX-style hosts. */
+#undef _LARGE_FILES
+
 /* Define so that glibc/gnulib argp.h does not typedef error_t. */
 #undef __error_t_defined
 
 /* Define to a type to use for 'error_t' if it is not otherwise available. */
 #undef error_t
 
-/* Define to `__inline__' or `__inline' if that's what the C compiler
-   calls it, or to nothing if 'inline' is not supported under any name.  */
-#ifndef __cplusplus
-#undef inline
-#endif
-
-/* Define to `int' if <sys/types.h> does not define. */
+/* Define as a signed integer type capable of holding a process identifier. */
 #undef pid_t
 
 /* Define to `int' if <sys/types.h> does not define. */

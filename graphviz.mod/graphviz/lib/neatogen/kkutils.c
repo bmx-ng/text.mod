@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <neatogen/bfs.h>
 #include <neatogen/dijkstra.h>
@@ -41,15 +43,13 @@ void fill_neighbors_vec_unweighted(vtx_data * graph, int vtx, int *vtx_vec)
 void empty_neighbors_vec(vtx_data * graph, int vtx, int *vtx_vec)
 {
     /* a node is NOT a neighbor of itself! */
-    /* unlike the other version ofthis function */
+    /* unlike the other version of this function */
     for (size_t j = 1; j < graph[vtx].nedges; j++) {
 	vtx_vec[graph[vtx].edges[j]] = 0;
     }
 }
 
-/* compute_apsp_dijkstra:
- * Assumes the graph has weights
- */
+/// assumes the graph has weights
 static DistType **compute_apsp_dijkstra(vtx_data * graph, int n)
 {
     int i;
@@ -60,7 +60,7 @@ static DistType **compute_apsp_dijkstra(vtx_data * graph, int n)
 	dij[i] = storage + i * n;
 
     for (i = 0; i < n; i++) {
-	dijkstra(i, graph, n, dij[i]);
+	ngdijkstra(i, graph, n, dij[i]);
     }
     return dij;
 }
@@ -142,24 +142,6 @@ void quicksort_placef(float *place, int *ordering, int first, int last)
     if (first < last) {
 	gv_sort(ordering + first, last - first + 1, sizeof(ordering[0]), fcmpf, place);
     }
-}
-
-static int cmp(const void *a, const void *b, void *context) {
-  const int *x = a;
-  const int *y = b;
-  const double *place = context;
-
-  if (place[*x] < place[*y]) {
-    return -1;
-  }
-  if (place[*x] > place[*y]) {
-    return 1;
-  }
-  return 0;
-}
-
-void quicksort_place(double *place, int *ordering, int size) {
-  gv_sort(ordering, size, sizeof(ordering[0]), cmp, place);
 }
 
 void compute_new_weights(vtx_data * graph, int n)

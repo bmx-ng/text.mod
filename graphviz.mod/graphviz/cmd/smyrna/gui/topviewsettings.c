@@ -1,18 +1,21 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include "topviewfuncs.h"
 #include "topviewsettings.h"
 #include "gui.h"
 #include <common/colorprocs.h>
 #include <stdint.h>
+#include <util/itos.h>
 #include <util/startswith.h>
 #include "viewport.h"
 
@@ -50,7 +53,7 @@ void on_settingsCancelBtn_clicked(GtkWidget *widget, void *user_data) {
 }
 static void copy_attr(Agraph_t *destG, char *attrib, Agraph_t *g)
 {
-    agattr(g, AGRAPH, attrib, agget(destG, attrib));
+    agattr_text(g, AGRAPH, attrib, agget(destG, attrib));
 }
 
 
@@ -90,7 +93,7 @@ static void get_color_button_widget_to_attribute(char *attrib,
 	    (int) ((float) color.red / 65535.0 * 255.0),
 	    (int) ((float) color.green / 65535.0 * 255.0),
 	    (int) ((float) color.blue / 65535.0 * 255.0));
-    agattr(g, AGRAPH, attrib, buf);
+    agattr_text(g, AGRAPH, attrib, buf);
 }
 
 static void get_text_widget_to_attribute(char *attrib, char *widget_name,
@@ -98,7 +101,7 @@ static void get_text_widget_to_attribute(char *attrib, char *widget_name,
 {
     if (strlen(attrib) > 512)
 	return;
-    agattr(g, AGRAPH, attrib, gtk_entry_get_text((GtkEntry*)
+    agattr_text(g, AGRAPH, attrib, gtk_entry_get_text((GtkEntry*)
 			       glade_xml_get_widget(xml, widget_name)));
 }
 
@@ -142,14 +145,10 @@ static void set_checkbox_widget(char *attrib, char *widget_name) {
 static void get_checkbox_widget_to_attribute(char *attrib, char *widget_name,
 					    Agraph_t * g)
 {
-    int value;
-    char buf[100];
-
-    value = (int) gtk_toggle_button_get_active((GtkToggleButton *)
+    const int value = (int)gtk_toggle_button_get_active((GtkToggleButton *)
 					       glade_xml_get_widget(xml,
 								    widget_name));
-    snprintf(buf, sizeof(buf), "%d", value);
-    agattr(g, AGRAPH, attrib, buf);
+    agattr_text(g, AGRAPH, attrib, ITOS(value));
 }
 
 static void set_spinbtn_widget(char *attrib, char *widget_name) {
@@ -180,7 +179,7 @@ static void get_spinbtn_widget_to_attribute(char *attrib,
 					      glade_xml_get_widget(xml,
 								   widget_name));
     snprintf(buf, sizeof(buf), "%f", value);
-    agattr(g, AGRAPH, attrib, buf);
+    agattr_text(g, AGRAPH, attrib, buf);
 }
 static void get_scalebtn_widget_to_attribute(char *attrib, char *widget_name,
 					    Agraph_t * g)
@@ -192,7 +191,7 @@ static void get_scalebtn_widget_to_attribute(char *attrib, char *widget_name,
 					glade_xml_get_widget(xml,
 							     widget_name));
     snprintf(buf, sizeof(buf), "%f", value);
-    agattr(g, AGRAPH, attrib, buf);
+    agattr_text(g, AGRAPH, attrib, buf);
 }
 
 static void set_scalebtn_widget_to_attribute(char *attrib, char *widget_name) {
@@ -232,15 +231,10 @@ static void set_combobox_widget(char *attrib, char *widget_name) {
 static void get_combobox_widget_to_attribute(char *attrib, char *widget_name,
 					    Agraph_t * g)
 {
-    char buf[25];
-    int value;
-
-    value = (int)
-	gtk_combo_box_get_active((GtkComboBox *)
+    const int value = (int)gtk_combo_box_get_active((GtkComboBox *)
 				 glade_xml_get_widget(xml, widget_name));
 
-    snprintf(buf, sizeof(buf), "%d", value);
-    agattr(g, AGRAPH, attrib, buf);
+    agattr_text(g, AGRAPH, attrib, ITOS(value));
 }
 
 void load_settings_from_graph(void) {
@@ -315,6 +309,6 @@ void show_settings_form(void) {
 							  GTK_BUTTONS_OK,
 							  "No active graph");
 	gtk_dialog_run(dlg);
-	gtk_widget_hide(dlg);
+	gtk_widget_destroy(dlg);
     }
 }

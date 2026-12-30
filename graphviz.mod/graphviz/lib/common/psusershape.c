@@ -3,16 +3,19 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <sys/stat.h>
 #include <common/render.h>
 #include <gvc/gvio.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <util/alloc.h>
@@ -73,9 +76,8 @@ static usershape_t *user_init(const char *str)
 	us->macro_id = N_EPSF_files++;
 	fstat(fileno(fp), &statbuf);
 	char *contents = us->data = gv_calloc((size_t)statbuf.st_size + 1, sizeof(char));
-	rewind(fp);
-	size_t rc = fread(contents, (size_t)statbuf.st_size, 1, fp);
-	if (rc == 1) {
+	if (fseek(fp, 0, SEEK_SET) == 0 &&
+	    fread(contents, (size_t)statbuf.st_size, 1, fp) == 1) {
             contents[statbuf.st_size] = '\0';
             dtinsert(EPSF_contents, us);
             us->must_inline = must_inline;
@@ -244,18 +246,10 @@ charsetOf (char* s)
     return r;
 }
 
-/* ps_string:
- * internally, strings are always utf8. If chset is CHAR_LATIN1, we know
- * all of the values can be represented by latin-1; if chset is
- * CHAR_UTF8, we use the string as is; otherwise, we test to see if the
- * string is ascii, latin-1 or non-latin, and translate to latin-l if
- * possible.
- */
 char *ps_string(char *ins, int chset)
 {
     char *base;
-    static agxbuf  xb;
-    static int warned;
+    static atomic_flag warned;
 
     switch (chset) {
     case CHAR_UTF8 :
@@ -273,9 +267,8 @@ char *ps_string(char *ins, int chset)
 	    base = utf8ToLatin1 (ins);
 	    break;
 	case NONLATIN :
-	    if (!warned) {
+	    if (!atomic_flag_test_and_set(&warned)) {
 		agwarningf("UTF-8 input uses non-Latin1 characters which cannot be handled by this PostScript driver\n");
-		warned = 1;
 	    }
 	    base = ins;
 	    break;
@@ -285,6 +278,7 @@ char *ps_string(char *ins, int chset)
 	}
     }
 
+    agxbuf xb = {0};
     agxbputc (&xb, LPAREN);
     char *s = base;
     while (*s) {
@@ -294,6 +288,5 @@ char *ps_string(char *ins, int chset)
     }
     agxbputc (&xb, RPAREN);
     if (base != ins) free (base);
-    s = agxbuse(&xb);
-    return s;
+    return agxbdisown(&xb);
 }

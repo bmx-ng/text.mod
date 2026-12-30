@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -26,13 +26,15 @@
  */
 
 #include <assert.h>
-#include <cgraph/gv_ctype.h>
 #include <expr/exop.h>
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ast/ast.h>
+#include <util/arena.h>
+#include <util/gv_ctype.h>
 #include <util/streq.h>
 
 %}
@@ -183,9 +185,7 @@ program		:	statement_list action_list
 					exfreenode(expr.program, expr.program->main.value);
 				if ($1->op == S2B)
 				{
-					Exnode_t*	x;
-
-					x = $1;
+					Exnode_t *x = $1;
 					$1 = x->data.operand.left;
 					x->data.operand.left = 0;
 					exfreenode(expr.program, x);
@@ -216,23 +216,21 @@ action		:	LABEL ':' {
 				}
 			} statement_list
 		{
-			expr.procedure = 0;
+			expr.procedure = NULL;
 			if (expr.program->frame)
 			{
 				expr.program->symbols = expr.program->frame->view;
 				dtview(expr.program->frame, NULL);
-				expr.program->frame = 0;
+				expr.program->frame = NULL;
 			}
 			if ($4 && $4->op == S2B)
 			{
-				Exnode_t*	x;
-
-				x = $4;
+				Exnode_t *x = $4;
 				$4 = x->data.operand.left;
 				x->data.operand.left = 0;
 				exfreenode(expr.program, x);
 			}
-			$1->value->data.operand.right = excast(expr.program, $4, $1->type, NULL, 0);
+			$1->value->data.procedure.body = excast(expr.program, $4, $1->type, NULL, 0);
 		}
 		;
 
@@ -355,8 +353,7 @@ statement	:	'{' statement_list '}'
 			$$ = exnewnode(expr.program, $1->index, true, INTEGER, $3, exnewnode(expr.program, DEFAULT, true, 0, sw->defcase, sw->firstcase));
 			expr.swstate = expr.swstate->prev;
 			free(sw->base);
-			if (sw != &swstate)
-				free(sw);
+			free(sw);
 			expr.declare = 0;
 		}
 		|	BREAK expr_opt ';'
@@ -391,31 +388,18 @@ switch_list	:	/* empty */
 		{
 			Switch_t*		sw;
 
-			if (expr.swstate)
-			{
-				if (!(sw = calloc(1, sizeof(Switch_t))))
-				{
-					exnospace();
-					sw = &swstate;
-				}
-				sw->prev = expr.swstate;
-			}
-			else
-				sw = &swstate;
-			expr.swstate = sw;
-			sw->type = expr.declare;
-			sw->firstcase = 0;
-			sw->lastcase = 0;
-			sw->defcase = 0;
-			sw->def = 0;
-			size_t n = 8;
-			if (!(sw->base = calloc(n, sizeof(Extype_t*))))
-			{
+			if (!(sw = calloc(1, sizeof(Switch_t)))) {
 				exnospace();
-				n = 0;
+			} else {
+				expr.swstate = sw;
+				sw->type = expr.declare;
+				size_t n = 8;
+				if (!(sw->base = calloc(n, sizeof(Extype_t*)))) {
+					exnospace();
+					n = 0;
+				}
+				sw->cap = n;
 			}
-			sw->cur = sw->base;
-			sw->last = sw->base + n;
 		}
 		|	switch_list switch_item
 		;
@@ -425,18 +409,19 @@ switch_item	:	case_list statement_list
 			Switch_t*	sw = expr.swstate;
 
 			$$ = exnewnode(expr.program, CASE, true, 0, $2, NULL);
-			if (sw->cur > sw->base)
+			if (sw->cur > 0)
 			{
 				if (sw->lastcase)
 					sw->lastcase->data.select.next = $$;
 				else
 					sw->firstcase = $$;
 				sw->lastcase = $$;
-				size_t n = (size_t)(sw->cur - sw->base);
-				sw->cur = sw->base;
-				$$->data.select.constant = exalloc(expr.program, (n + 1) * sizeof(Extype_t*));
+				const size_t n = sw->cap;
+				sw->cur = 0;
+				$$->data.select.constant = gv_arena_alloc(&expr.program->vm,
+				                                          alignof(Extype_t *),
+				                                          (n + 1) * sizeof(Extype_t*));
 				memcpy($$->data.select.constant, sw->base, n * sizeof(Extype_t*));
-				$$->data.select.constant[n] = 0;
 			}
 			else
 				$$->data.select.constant = 0;
@@ -457,21 +442,20 @@ case_list	:	case_item
 
 case_item	:	CASE constant ':'
 		{
-			if (expr.swstate->cur >= expr.swstate->last)
+			if (expr.swstate->cur >= expr.swstate->cap)
 			{
-				size_t n = (size_t)(expr.swstate->cur - expr.swstate->base);
+				size_t n = expr.swstate->cap;
 				if (!(expr.swstate->base = realloc(expr.swstate->base, sizeof(Extype_t*) * 2 * n)))
 				{
 					exerror("too many case labels for switch");
 					n = 0;
 				}
-				expr.swstate->cur = expr.swstate->base + n;
-				expr.swstate->last = expr.swstate->base + 2 * n;
+				expr.swstate->cap = 2 * n;
 			}
-			if (expr.swstate->cur)
+			if (expr.swstate->base != NULL)
 			{
 				$2 = excast(expr.program, $2, expr.swstate->type, NULL, 0);
-				*expr.swstate->cur++ = &($2->data.constant.value);
+				expr.swstate->base[expr.swstate->cur++] = &$2->data.constant.value;
 			}
 		}
 		|	DEFAULT ':'
@@ -613,7 +597,7 @@ expr		:	'(' expr ')'
 				 */
 				if ($$->type == STRING) {
 					$$->data.constant.value.string =
-						vmstrdup(expr.program->vm, $$->data.constant.value.string);
+						gv_arena_strdup(&expr.program->vm, $$->data.constant.value.string);
 				}
 				$$->binary = false;
 				$$->op = CONSTANT;
@@ -776,6 +760,11 @@ expr		:	'(' expr ')'
 		{
 			if ($2->local == NULL)
               			exerror("cannot apply '#' operator to non-array %s", $2->name);
+			$$ = exnewnode(expr.program, '#', false, INTEGER, NULL, NULL);
+			$$->data.variable.symbol = $2;
+		}
+		|	'#' ARRAY
+		{
 			$$ = exnewnode(expr.program, '#', false, INTEGER, NULL, NULL);
 			$$->data.variable.symbol = $2;
 		}
@@ -953,8 +942,17 @@ expr		:	'(' expr ')'
 		{
 			if ($3->local == NULL)
               			exerror("cannot apply IN to non-array %s", $3->name);
-			if (($3->index_type > 0) && ($1->type != $3->index_type))
+			if ($3->index_type > 0 && $1->type != $3->index_type)
             		    exerror("%s indices must have type %s, not %s", 
+				$3->name, extypename(expr.program, $3->index_type),extypename(expr.program, $1->type));
+			$$ = exnewnode(expr.program, IN_OP, false, INTEGER, NULL, NULL);
+			$$->data.variable.symbol = $3;
+			$$->data.variable.index = $1;
+		}
+		|	expr IN_OP ARRAY
+		{
+			if ($3->index_type > 0 && $1->type != $3->index_type)
+            		    exerror("%s indices must have type %s, not %s",
 				$3->name, extypename(expr.program, $3->index_type),extypename(expr.program, $1->type));
 			$$ = exnewnode(expr.program, IN_OP, false, INTEGER, NULL, NULL);
 			$$->data.variable.symbol = $3;
@@ -1024,7 +1022,7 @@ variable	:	ID members
 			n->data.variable.reference = 0;
 			if (((n->data.variable.index = $2) == 0) != ($1->local == NULL))
 				exerror("%s: is%s an array", $1->name, $1->local != NULL ? "" : " not");
-			if ($1->local != NULL && ($1->index_type > 0)) {
+			if ($1->local != NULL && $1->index_type > 0) {
 				if ($2->type != $1->index_type)
 					exerror("%s: indices must have type %s, not %s", 
 						$1->name, extypename(expr.program, $1->index_type),extypename(expr.program, $2->type));
@@ -1152,8 +1150,7 @@ members	:	/* empty */
 		{
 			Exref_t*	r;
 
-			r = ALLOCATE(expr.program, Exref_t);
-			*r = (Exref_t){0};
+			r = ARENA_NEW(&expr.program->vm, Exref_t);
 			r->symbol = $1;
 			expr.refs = r;
 			r->next = 0;
@@ -1165,13 +1162,11 @@ members	:	/* empty */
 			Exref_t*	r;
 			Exref_t*	l;
 
-			r = ALLOCATE(expr.program, Exref_t);
-			*r = (Exref_t){0};
+			r = ARENA_NEW(&expr.program->vm, Exref_t);
 			r->symbol = $3;
 			r->index = 0;
 			r->next = 0;
-			l = ALLOCATE(expr.program, Exref_t);
-			*l = (Exref_t){0};
+			l = ARENA_NEW(&expr.program->vm, Exref_t);
 			l->symbol = $2;
 			l->index = 0;
 			l->next = r;
@@ -1220,15 +1215,18 @@ initialize	:	assign
 			} ')' '{' statement_list '}'
 		{
 			$$ = expr.procedure;
-			expr.procedure = 0;
+			expr.procedure = NULL;
 			if (expr.program->frame)
 			{
 				expr.program->symbols = expr.program->frame->view;
 				dtview(expr.program->frame, NULL);
-				expr.program->frame = 0;
+				expr.program->frame = NULL;
 			}
-			$$->data.operand.left = $3;
-			$$->data.operand.right = excast(expr.program, $7, $$->type, NULL, 0);
+			// dictionary of locals no longer required, now that we have parsed the body
+			(void)dtclose($$->data.procedure.frame);
+			$$->data.procedure.frame = NULL;
+			$$->data.procedure.args = $3;
+			$$->data.procedure.body = excast(expr.program, $7, $$->type, NULL, 0);
 
 			/*
 			 * NOTE: procedure definition was slipped into the

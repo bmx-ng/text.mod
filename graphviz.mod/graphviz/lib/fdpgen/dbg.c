@@ -1,13 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
 
 /* dbg.c:
  * Written by Emden R. Gansner
@@ -92,7 +93,6 @@ static void dumpSG(graph_t * g)
  */
 void dump(graph_t *g, int level) {
     node_t *n;
-    boxf bb;
     double w, h;
     pointf pos;
 
@@ -195,7 +195,7 @@ static void pswrite(Agraph_t * g, FILE * fp, int expMode)
     char *p;
     double theta;
     double arrow_w, arrow_l;
-    int portColor;
+    int portColor = 0;
 
     fprintf(fp, "%s", plog);
 
@@ -290,17 +290,6 @@ static void pswrite(Agraph_t * g, FILE * fp, int expMode)
 	}
     }
 
-#ifdef BOX
-    for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	float wd, ht;
-
-	data = getData(n);
-	wd = data->wd;
-	ht = data->ht;
-	fprintf(fp, "%f %f %f %f doBox\n", wd, ht,
-		data->pos.x - wd / 2, data->pos.y - ht / 2);
-    }
-#else
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
 	fprintf(fp, "%% %s\n", agnameof(n));
 	if (expMode) {
@@ -329,7 +318,6 @@ static void pswrite(Agraph_t * g, FILE * fp, int expMode)
 	fprintf(fp, "%f inch %f inch %f fillCircle\n", ND_pos(n)[0],
 		ND_pos(n)[1], 3 / scale);
     }
-#endif
 
     fprintf(fp, "0.667 1.000 1.000 sethsbcolor\n");
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {

@@ -1,16 +1,21 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include "../tcl-compat.h"
 #include "tcldot.h"
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
+#include <util/itos.h>
 #include <util/streq.h>
 
 static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
@@ -21,8 +26,7 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
   gctx_t *gctx = (gctx_t *)clientData;
   ictx_t *ictx = gctx->ictx;
   Agsym_t *a;
-  char buf[12], **argv2;
-  int j, argc2;
+  const char **argv2;
   GVC_t *gvc = ictx->gvc;
 
   if (argc < 2) {
@@ -37,7 +41,7 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
   }
 
   if (streq("addedge", argv[1])) {
-    if ((argc < 4) || (argc % 2)) {
+    if (argc < 4 || argc % 2 != 0) {
       Tcl_AppendResult(
           interp, "wrong # args: should be \"", argv[0],
           " addedge tail head ?attributename attributevalue? ?...?\"", NULL);
@@ -71,7 +75,7 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
     }
     e = agedge(g, tail, head, NULL, 1);
     Tcl_AppendResult(interp, obj2cmd(e), NULL);
-    setedgeattributes(agroot(g), e, &argv[4], argc - 4);
+    setedgeattributes(agroot(g), e, &argv[4], (Tcl_Size)argc - 4);
     return TCL_OK;
 
   } else if (streq("addnode", argv[1])) {
@@ -85,7 +89,7 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
       i = 2;
     }
     Tcl_AppendResult(interp, obj2cmd(n), NULL);
-    setnodeattributes(agroot(g), n, &argv[i], argc - i);
+    setnodeattributes(agroot(g), n, &argv[i], (Tcl_Size)argc - i);
     return TCL_OK;
 
   } else if (streq("addsubgraph", argv[1])) {
@@ -104,17 +108,15 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
       sg = agsubg(g, NULL, 1); /* anon subgraph */
       i = 2;
     }
-    setgraphattributes(sg, &argv[i], argc - i);
+    setgraphattributes(sg, &argv[i], (Tcl_Size)argc - i);
     return TCL_OK;
 
   } else if (streq("countnodes", argv[1])) {
-    snprintf(buf, sizeof(buf), "%d", agnnodes(g));
-    Tcl_AppendResult(interp, buf, NULL);
+    Tcl_AppendResult(interp, ITOS(agnnodes(g)), NULL);
     return TCL_OK;
 
   } else if (streq("countedges", argv[1])) {
-    snprintf(buf, sizeof(buf), "%d", agnedges(g));
-    Tcl_AppendResult(interp, buf, NULL);
+    Tcl_AppendResult(interp, ITOS(agnedges(g)), NULL);
     return TCL_OK;
 
   } else if (streq("delete", argv[1])) {
@@ -156,13 +158,7 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
     Tcl_AppendResult(interp, obj2cmd(n), NULL);
     return TCL_OK;
 
-  } else if (streq("layoutedges", argv[1])) {
-    g = agroot(g);
-    if (!aggetrec(g, "Agraphinfo_t", 0))
-      tcldot_layout(gvc, g, (argc > 2) ? argv[2] : NULL);
-    return TCL_OK;
-
-  } else if (streq("layoutnodes", argv[1])) {
+  } else if (streq("layout", argv[1])) {
     g = agroot(g);
     if (!aggetrec(g, "Agraphinfo_t", 0))
       tcldot_layout(gvc, g, (argc > 2) ? argv[2] : NULL);
@@ -208,18 +204,24 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("queryattributes", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindgraphattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindgraphattr(g, arg))) {
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -227,19 +229,25 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("queryattributevalues", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindgraphattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, argv2[j]);
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindgraphattr(g, arg))) {
+          Tcl_AppendElement(interp, arg);
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -247,18 +255,24 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("queryedgeattributes", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindedgeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindedgeattr(g, arg))) {
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -266,19 +280,25 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("queryedgeattributevalues", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindedgeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, argv2[j]);
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindedgeattr(g, arg))) {
+          Tcl_AppendElement(interp, arg);
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -286,18 +306,24 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("querynodeattributes", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindnodeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindnodeattr(g, arg))) {
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -305,19 +331,25 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("querynodeattributevalues", argv[1])) {
     for (int i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindnodeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, argv2[j]);
-          Tcl_AppendElement(interp, agxget(g, a));
-        } else {
-          Tcl_AppendResult(interp, " No attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindnodeattr(g, arg))) {
+          Tcl_AppendElement(interp, arg);
+          Tcl_AppendElement(interp, agxget(g, a));
+        } else {
+          Tcl_AppendResult(interp, " No attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -350,10 +382,10 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
   } else if (streq("setattributes", argv[1])) {
     if (argc == 3) {
-      if (Tcl_SplitList(interp, argv[2], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[2], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      if ((argc2 == 0) || (argc2 % 2)) {
+      if (argc2 == 0 || argc2 % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
@@ -361,30 +393,32 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
         Tcl_Free((char *)argv2);
         return TCL_ERROR;
       }
-      setgraphattributes(g, argv2, argc2);
+      char **argv2_copy = tcldot_argv_dup(argc2, argv2);
+      setgraphattributes(g, argv2_copy, argc2);
+      tcldot_argv_free(argc2, argv2_copy);
       Tcl_Free((char *)argv2);
     }
     if (argc == 4 && streq(argv[2], "viewport")) {
       /* special case to allow viewport to be set without resetting layout */
-      setgraphattributes(g, &argv[2], argc - 2);
+      setgraphattributes(g, &argv[2], (Tcl_Size)argc - 2);
     } else {
-      if ((argc < 4) || (argc % 2)) {
+      if (argc < 4 || argc % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
                          NULL);
         return TCL_ERROR;
       }
-      setgraphattributes(g, &argv[2], argc - 2);
+      setgraphattributes(g, &argv[2], (Tcl_Size)argc - 2);
     }
     return TCL_OK;
 
   } else if (streq("setedgeattributes", argv[1])) {
     if (argc == 3) {
-      if (Tcl_SplitList(interp, argv[2], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[2], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      if ((argc2 == 0) || (argc2 % 2)) {
+      if (argc2 == 0 || argc2 % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setedgeattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
@@ -392,25 +426,27 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
         Tcl_Free((char *)argv2);
         return TCL_ERROR;
       }
-      setedgeattributes(g, NULL, argv2, argc2);
+      char **argv2_copy = tcldot_argv_dup(argc2, argv2);
+      setedgeattributes(g, NULL, argv2_copy, argc2);
+      tcldot_argv_free(argc2, argv2_copy);
       Tcl_Free((char *)argv2);
     } else {
-      if ((argc < 4) || (argc % 2)) {
+      if (argc < 4 || argc % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setedgeattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
                          NULL);
       }
-      setedgeattributes(g, NULL, &argv[2], argc - 2);
+      setedgeattributes(g, NULL, &argv[2], (Tcl_Size)argc - 2);
     }
     return TCL_OK;
 
   } else if (streq("setnodeattributes", argv[1])) {
     if (argc == 3) {
-      if (Tcl_SplitList(interp, argv[2], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[2], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      if ((argc2 == 0) || (argc2 % 2)) {
+      if (argc2 == 0 || argc2 % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setnodeattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
@@ -418,16 +454,18 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
         Tcl_Free((char *)argv2);
         return TCL_ERROR;
       }
-      setnodeattributes(g, NULL, argv2, argc2);
+      char **argv2_copy = tcldot_argv_dup(argc2, argv2);
+      setnodeattributes(g, NULL, argv2_copy, argc2);
+      tcldot_argv_free(argc2, argv2_copy);
       Tcl_Free((char *)argv2);
     } else {
-      if ((argc < 4) || (argc % 2)) {
+      if (argc < 4 || argc % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setnodeattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
                          NULL);
       }
-      setnodeattributes(g, NULL, &argv[2], argc - 2);
+      setnodeattributes(g, NULL, &argv[2], (Tcl_Size)argc - 2);
     }
     return TCL_OK;
 
@@ -489,8 +527,8 @@ static int graphcmd_internal(ClientData clientData, Tcl_Interp *interp,
 
 int graphcmd(ClientData clientData, Tcl_Interp *interp, int argc,
              const char *argv[]) {
-  char **argv_copy = tcldot_argv_dup(argc, argv);
+  char **argv_copy = tcldot_argv_dup((Tcl_Size)argc, argv);
   int rc = graphcmd_internal(clientData, interp, argc, argv_copy);
-  tcldot_argv_free(argc, argv_copy);
+  tcldot_argv_free((Tcl_Size)argc, argv_copy);
   return rc;
 }

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -20,6 +20,8 @@
 // 4) Fisheye - Ploar                //
 //                                   // 
 ///////////////////////////////////////
+
+#include "config.h"
 
 #include <assert.h>
 #include <limits.h>
@@ -88,24 +90,6 @@ static double *smooth_vec(double *vec, int *ordering, size_t n, int interval) {
     return smoothed_vec;
 }
 
-static int cmp(const void *a, const void *b, void *context) {
-  const int *x = a;
-  const int *y = b;
-  const double *place = context;
-
-  if (place[*x] < place[*y]) {
-    return -1;
-  }
-  if (place[*x] > place[*y]) {
-    return 1;
-  }
-  return 0;
-}
-
-void quicksort_place(double *place, int *ordering, size_t size) {
-  gv_sort(ordering, size, sizeof(ordering[0]), cmp, place);
-}
-
 #define DIST(x1, y1, x2, y2) hypot((x1) - (x2), (y1) - (y2))
 
 static void rescale_layout_polarFocus(v_data *graph, size_t n, double *x_coords,
@@ -116,7 +100,6 @@ static void rescale_layout_polarFocus(v_data *graph, size_t n, double *x_coords,
     double *densities = NULL;
     double *distances = gv_calloc(n, sizeof(double));
     double *orig_distances = gv_calloc(n, sizeof(double));
-    double ratio;
 
     for (size_t i = 0; i < n; i++)
 	{
@@ -130,7 +113,7 @@ static void rescale_layout_polarFocus(v_data *graph, size_t n, double *x_coords,
 	{
 		ordering[i] = (int)i;
     }
-    quicksort_place(distances, ordering, n);
+    sort_place(distances, ordering, n);
 
     densities = compute_densities(graph, n, x_coords, y_coords);
     double *smoothed_densities = smooth_vec(densities, ordering, n, interval);
@@ -147,16 +130,8 @@ static void rescale_layout_polarFocus(v_data *graph, size_t n, double *x_coords,
 		}
     } else 
 	{
-		double factor;
 		// just to make milder behavior:
-		if (distortion >= 0) 
-		{
-			factor = sqrt(distortion);
-		} 
-		else 
-		{
-			factor = -sqrt(-distortion);
-		}
+		const double factor = (signbit(distortion) ? -1 : 1) * sqrt(fabs(distortion));
 		for (size_t i = 1; i < n; i++)
 		{
 			distances[ordering[i]] =
@@ -171,14 +146,8 @@ static void rescale_layout_polarFocus(v_data *graph, size_t n, double *x_coords,
     // compute new coordinate:
     for (size_t i = 0; i < n; i++)
 	{
-		if (orig_distances[i] == 0) 
-		{
-			ratio = 0;
-		} 
-		else 
-		{
-			ratio = distances[i] / orig_distances[i];
-		}
+		const double ratio =
+		  orig_distances[i] > 0 ? distances[i] / orig_distances[i] : 0;
 		x_coords[i] = x_focus + (x_coords[i] - x_focus) * ratio;
 		y_coords[i] = y_focus + (y_coords[i] - y_focus) * ratio;
     }

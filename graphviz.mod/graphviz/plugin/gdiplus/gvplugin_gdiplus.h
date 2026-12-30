@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -16,7 +16,7 @@
 #include <windows.h>
 #include <gdiplus.h>
 
-typedef enum {
+enum {
 	FORMAT_NONE,
 	FORMAT_METAFILE,
 	FORMAT_BMP,
@@ -26,22 +26,21 @@ typedef enum {
 	FORMAT_JPEG,
 	FORMAT_PNG,
 	FORMAT_TIFF
-} format_type;
+};
 
 /* RAII for GetDC/ReleaseDC */
 
 struct DeviceContext
 {
-	HWND hwnd;
 	HDC hdc;
 
-	DeviceContext(HWND wnd = nullptr): hwnd(wnd), hdc(GetDC(wnd))
+	DeviceContext(): hdc(GetDC(nullptr))
 	{
 	}
 
 	~DeviceContext()
 	{
-		ReleaseDC(hwnd, hdc);
+		ReleaseDC(nullptr, hdc);
 	}
 
 };
@@ -56,9 +55,7 @@ struct Layout
 	Layout(char *fontname, double fontsize, char* string);
 };
 
-static const int BYTES_PER_PIXEL = 4;		/* bytes per pixel */
-
-void gdiplus_free_layout(void *layout);
+extern "C" void gdiplus_free_layout(void *layout);
 
 void UseGdiplus();
 const Gdiplus::StringFormat* GetGenericTypographic();

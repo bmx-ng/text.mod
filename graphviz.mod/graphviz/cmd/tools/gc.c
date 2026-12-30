@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -18,6 +18,8 @@
  * Written by Emden Gansner
  */
 
+#include "config.h"
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,10 +28,10 @@
 #include <cgraph/cgraph.h>
 #include <cgraph/cghdr.h>
 #include <cgraph/ingraphs.h>
-#include <cgraph/list.h>
 #include <common/render.h>
 #include <common/utils.h>
 #include <util/exit.h>
+#include <util/list.h>
 
 typedef struct {
     Agrec_t h;
@@ -148,21 +150,20 @@ static void init(int argc, char *argv[])
     outfile = stdout;
 }
 
-DEFINE_LIST(node_stack, Agnode_t *)
-static node_stack_t Stk;
+static LIST(Agnode_t *) Stk;
 
 static void push(Agnode_t * np)
 {
     ND_dfs_mark(np) = -1;
-    node_stack_push_back(&Stk, np);
+    LIST_PUSH_BACK(&Stk, np);
 }
 
 static Agnode_t *pop(void)
 {
-    if (node_stack_is_empty(&Stk)) {
+    if (LIST_IS_EMPTY(&Stk)) {
 	return 0;
     }
-    return node_stack_pop_back(&Stk);
+    return LIST_POP_BACK(&Stk);
 }
 
 static void cc_dfs(Agraph_t * g, Agnode_t * n)
@@ -280,7 +281,7 @@ static int eval(Agraph_t * g, int root)
     }
 
     if ((flags & CL) && root)
-        agapply(g, (Agobj_t *) g, cntCluster, &cl_count, false);
+        agapply(g, &g->base, cntCluster, &cl_count, false);
 
     emit(g, root, cl_count);
 
@@ -317,7 +318,7 @@ int main(int argc, char *argv[])
     if (n_graphs > 1)
 	wcp(tot_nodes, tot_edges, tot_cc, tot_cl, "total", 0);
 
-    node_stack_free(&Stk);
+    LIST_FREE(&Stk);
 
     graphviz_exit(rv);
 }

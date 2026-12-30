@@ -1,21 +1,25 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include "../tcl-compat.h"
 #include "tcldot.h"
+#include <stdlib.h>
 #include <string.h>
 #include <util/streq.h>
 
 static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
                             char *argv[]) {
-  char **argv2;
-  int i, j, argc2;
+  const char **argv2;
+  int i;
   Agraph_t *g;
   Agedge_t *e;
   Agsym_t *a;
@@ -48,18 +52,24 @@ static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
   } else if (streq("queryattributes", argv[1])) {
     for (i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindedgeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, agxget(e, a));
-        } else {
-          Tcl_AppendResult(interp, "no attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindedgeattr(g, arg))) {
+          Tcl_AppendElement(interp, agxget(e, a));
+        } else {
+          Tcl_AppendResult(interp, "no attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -67,19 +77,25 @@ static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
   } else if (streq("queryattributevalues", argv[1])) {
     for (i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindedgeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, argv2[j]);
-          Tcl_AppendElement(interp, agxget(e, a));
-        } else {
-          Tcl_AppendResult(interp, "no attribute named \"", argv2[j], "\"",
-                           NULL);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if (arg == NULL) {
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        if ((a = agfindedgeattr(g, arg))) {
+          Tcl_AppendElement(interp, arg);
+          Tcl_AppendElement(interp, agxget(e, a));
+        } else {
+          Tcl_AppendResult(interp, "no attribute named \"", arg, "\"", NULL);
+          free(arg);
+          Tcl_Free((char *)argv2);
+          return TCL_ERROR;
+        }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -87,10 +103,10 @@ static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
   } else if (streq("setattributes", argv[1])) {
     if (argc == 3) {
-      if (Tcl_SplitList(interp, argv[2], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[2], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      if ((argc2 == 0) || (argc2 % 2)) {
+      if (argc2 == 0 || argc2 % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
@@ -98,17 +114,19 @@ static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
         Tcl_Free((char *)argv2);
         return TCL_ERROR;
       }
-      setedgeattributes(agroot(g), e, argv2, argc2);
+      char **argv2_copy = tcldot_argv_dup(argc2, argv2);
+      setedgeattributes(agroot(g), e, argv2_copy, argc2);
+      tcldot_argv_free(argc2, argv2_copy);
       Tcl_Free((char *)argv2);
     } else {
-      if ((argc < 4) || (argc % 2)) {
+      if (argc < 4 || argc % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
                          NULL);
         return TCL_ERROR;
       }
-      setedgeattributes(agroot(g), e, &argv[2], argc - 2);
+      setedgeattributes(agroot(g), e, &argv[2], (Tcl_Size)argc - 2);
     }
     return TCL_OK;
 
@@ -128,8 +146,8 @@ static int edgecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
 int edgecmd(ClientData clientData, Tcl_Interp *interp, int argc,
             const char *argv[]) {
-  char **argv_copy = tcldot_argv_dup(argc, argv);
+  char **argv_copy = tcldot_argv_dup((Tcl_Size)argc, argv);
   int rc = edgecmd_internal(clientData, interp, argc, argv_copy);
-  tcldot_argv_free(argc, argv_copy);
+  tcldot_argv_free((Tcl_Size)argc, argv_copy);
   return rc;
 }

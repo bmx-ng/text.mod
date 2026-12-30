@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include "glcompui.h"
 #include <glcomp/glcompbutton.h>
@@ -25,7 +27,7 @@
 #include <stdlib.h>
 #include "frmobjectui.h"
 
-static glCompPanel *sel = NULL;
+static glCompPanel *sel;
 static glCompButton *to3DBtn;
 static glCompButton *to2DBtn;
 static glCompButton *toFisheye;
@@ -154,18 +156,6 @@ static void CBglCompMouseUp(glCompObj *obj, float x, float y, glMouseButtonType 
     sel->base.common.pos.x = -5000;
 }
 
-static void CBglCompMouseRightClick(glCompObj *obj, float x, float y,
-			     glMouseButtonType t)
-{
-    (void)obj;
-
-    if (t == glMouseRightButton) 
-	{
-		float X, Y, Z = 0;
-		to3D((int) x, (int) y, &X, &Y, &Z);
-    }
-}
-
 static void attrList(glCompObj *obj, float x, float y, glMouseButtonType t) {
 	(void)obj;
 	(void)x;
@@ -183,8 +173,7 @@ static void glCompMouseMove(glCompObj *obj, float x, float y) {
 
     sel->base.common.visible = 1;
 
-    if ((m->down) && (m->t == glMouseRightButton)) 
-    {
+    if (m->down && m->t == glMouseRightButton) {
 	sel->base.common.pos.x = m->x - m->dragX;
 	sel->base.common.pos.y = m->y - m->dragY;
 	sel->base.common.width = m->dragX;
@@ -219,8 +208,6 @@ glCompSet *glcreate_gl_topview_menu(void)
     glCompPanel *p = NULL;
     glCompButton *b = NULL;
     glCompImage *i = NULL;
-    glCompColor c;
-    s->base.common.callbacks.click = CBglCompMouseRightClick;
 
     p = glCompPanelNew(s, 25, 25, 45, 47);
     p->base.common.align = glAlignLeft;
@@ -297,10 +284,7 @@ glCompSet *glcreate_gl_topview_menu(void)
     p->base.common.borderWidth = 1;
     p->shadowwidth = 0;
 
-    c.R = 0.80f;
-    c.G = 0.6f;
-    c.B = 0.6f;
-    c.A = 1.6f;
+    const glCompColor c = {.R = 0.8, .G = 0.6, .B = 0.6, .A = 1.6};
 
     y = 1;
 

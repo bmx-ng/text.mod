@@ -1,8 +1,8 @@
-/* A Bison parser, made by GNU Bison 3.5.1.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
 /* Bison interface for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2020 Free Software Foundation,
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
    Inc.
 
    This program is free software: you can redistribute it and/or modify
@@ -16,7 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -31,8 +31,9 @@
    This special exception was added by the Free Software Foundation in
    version 2.2 of Bison.  */
 
-/* Undocumented macros, especially those whose name start with YY_,
-   are private implementation details.  Do not rely on them.  */
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
 
 #ifndef YY_EX_EXPARSE_H_INCLUDED
 # define YY_EX_EXPARSE_H_INCLUDED
@@ -52,92 +53,101 @@
 extern int ex_debug;
 #endif
 
-/* Token type.  */
+/* Token kinds.  */
 #ifndef EX_TOKENTYPE
 # define EX_TOKENTYPE
   enum ex_tokentype
   {
-    MINTOKEN = 258,
-    INTEGER = 259,
-    UNSIGNED = 260,
-    CHARACTER = 261,
-    FLOATING = 262,
-    STRING = 263,
-    VOIDTYPE = 264,
-    ADDRESS = 265,
-    ARRAY = 266,
-    BREAK = 267,
-    CALL = 268,
-    CASE = 269,
-    CONSTANT = 270,
-    CONTINUE = 271,
-    DECLARE = 272,
-    DEFAULT = 273,
-    DYNAMIC = 274,
-    ELSE = 275,
-    EXIT = 276,
-    FOR = 277,
-    FUNCTION = 278,
-    GSUB = 279,
-    ITERATE = 280,
-    ITERATOR = 281,
-    ID = 282,
-    IF = 283,
-    LABEL = 284,
-    MEMBER = 285,
-    NAME = 286,
-    POS = 287,
-    PRAGMA = 288,
-    PRE = 289,
-    PRINT = 290,
-    PRINTF = 291,
-    PROCEDURE = 292,
-    QUERY = 293,
-    RAND = 294,
-    RETURN = 295,
-    SCANF = 296,
-    SPLIT = 297,
-    SPRINTF = 298,
-    SRAND = 299,
-    SSCANF = 300,
-    SUB = 301,
-    SUBSTR = 302,
-    SWITCH = 303,
-    TOKENS = 304,
-    UNSET = 305,
-    WHILE = 306,
-    F2I = 307,
-    F2S = 308,
-    I2F = 309,
-    I2S = 310,
-    S2B = 311,
-    S2F = 312,
-    S2I = 313,
-    F2X = 314,
-    I2X = 315,
-    S2X = 316,
-    X2F = 317,
-    X2I = 318,
-    X2S = 319,
-    X2X = 320,
-    XPRINT = 321,
-    OR = 322,
-    AND = 323,
-    EQ = 324,
-    NE = 325,
-    LE = 326,
-    GE = 327,
-    LSH = 328,
-    RSH = 329,
-    IN_OP = 330,
-    UNARY = 331,
-    INC = 332,
-    DEC = 333,
-    CAST = 334,
-    MAXTOKEN = 335
+    EX_EMPTY = -2,
+    EX_EOF = 0,                    /* "end of file"  */
+    EX_error = 256,                /* error  */
+    EX_UNDEF = 257,                /* "invalid token"  */
+    MINTOKEN = 258,                /* MINTOKEN  */
+    INTEGER = 259,                 /* INTEGER  */
+    UNSIGNED = 260,                /* UNSIGNED  */
+    CHARACTER = 261,               /* CHARACTER  */
+    FLOATING = 262,                /* FLOATING  */
+    STRING = 263,                  /* STRING  */
+    VOIDTYPE = 264,                /* VOIDTYPE  */
+    ADDRESS = 265,                 /* ADDRESS  */
+    ARRAY = 266,                   /* ARRAY  */
+    BREAK = 267,                   /* BREAK  */
+    CALL = 268,                    /* CALL  */
+    CASE = 269,                    /* CASE  */
+    CONSTANT = 270,                /* CONSTANT  */
+    CONTINUE = 271,                /* CONTINUE  */
+    DECLARE = 272,                 /* DECLARE  */
+    DEFAULT = 273,                 /* DEFAULT  */
+    DYNAMIC = 274,                 /* DYNAMIC  */
+    ELSE = 275,                    /* ELSE  */
+    EXIT = 276,                    /* EXIT  */
+    FOR = 277,                     /* FOR  */
+    FUNCTION = 278,                /* FUNCTION  */
+    GSUB = 279,                    /* GSUB  */
+    ITERATE = 280,                 /* ITERATE  */
+    ITERATOR = 281,                /* ITERATOR  */
+    ID = 282,                      /* ID  */
+    IF = 283,                      /* IF  */
+    LABEL = 284,                   /* LABEL  */
+    MEMBER = 285,                  /* MEMBER  */
+    NAME = 286,                    /* NAME  */
+    POS = 287,                     /* POS  */
+    PRAGMA = 288,                  /* PRAGMA  */
+    PRE = 289,                     /* PRE  */
+    PRINT = 290,                   /* PRINT  */
+    PRINTF = 291,                  /* PRINTF  */
+    PROCEDURE = 292,               /* PROCEDURE  */
+    QUERY = 293,                   /* QUERY  */
+    RAND = 294,                    /* RAND  */
+    RETURN = 295,                  /* RETURN  */
+    SCANF = 296,                   /* SCANF  */
+    SPLIT = 297,                   /* SPLIT  */
+    SPRINTF = 298,                 /* SPRINTF  */
+    SRAND = 299,                   /* SRAND  */
+    SSCANF = 300,                  /* SSCANF  */
+    SUB = 301,                     /* SUB  */
+    SUBSTR = 302,                  /* SUBSTR  */
+    SWITCH = 303,                  /* SWITCH  */
+    TOKENS = 304,                  /* TOKENS  */
+    UNSET = 305,                   /* UNSET  */
+    WHILE = 306,                   /* WHILE  */
+    F2I = 307,                     /* F2I  */
+    F2S = 308,                     /* F2S  */
+    I2F = 309,                     /* I2F  */
+    I2S = 310,                     /* I2S  */
+    S2B = 311,                     /* S2B  */
+    S2F = 312,                     /* S2F  */
+    S2I = 313,                     /* S2I  */
+    F2X = 314,                     /* F2X  */
+    I2X = 315,                     /* I2X  */
+    S2X = 316,                     /* S2X  */
+    X2F = 317,                     /* X2F  */
+    X2I = 318,                     /* X2I  */
+    X2S = 319,                     /* X2S  */
+    X2X = 320,                     /* X2X  */
+    XPRINT = 321,                  /* XPRINT  */
+    OR = 322,                      /* OR  */
+    AND = 323,                     /* AND  */
+    EQ = 324,                      /* EQ  */
+    NE = 325,                      /* NE  */
+    LE = 326,                      /* LE  */
+    GE = 327,                      /* GE  */
+    LSH = 328,                     /* LSH  */
+    RSH = 329,                     /* RSH  */
+    IN_OP = 330,                   /* IN_OP  */
+    UNARY = 331,                   /* UNARY  */
+    INC = 332,                     /* INC  */
+    DEC = 333,                     /* DEC  */
+    CAST = 334,                    /* CAST  */
+    MAXTOKEN = 335                 /* MAXTOKEN  */
   };
+  typedef enum ex_tokentype ex_token_kind_t;
 #endif
-/* Tokens.  */
+/* Token kinds.  */
+#define EX_EMPTY -2
+#define EX_EOF 0
+#define EX_error 256
+#define EX_UNDEF 257
 #define MINTOKEN 258
 #define INTEGER 259
 #define UNSIGNED 260
@@ -221,7 +231,7 @@ extern int ex_debug;
 #if ! defined EX_STYPE && ! defined EX_STYPE_IS_DECLARED
 union EX_STYPE
 {
-#line 41 "../../lib/expr/exparse.y"
+#line 43 "../../lib/expr/exparse.y"
 
 	struct Exnode_s*expr;
 	double		floating;
@@ -231,7 +241,7 @@ union EX_STYPE
 	int		op;
 	char*		string;
 
-#line 235 "exparse.h"
+#line 245 "exparse.h"
 
 };
 typedef union EX_STYPE EX_STYPE;
@@ -242,6 +252,8 @@ typedef union EX_STYPE EX_STYPE;
 
 extern EX_STYPE ex_lval;
 
+
 int ex_parse (void);
+
 
 #endif /* !YY_EX_EXPARSE_H_INCLUDED  */

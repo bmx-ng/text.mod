@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -20,13 +22,13 @@
 #include "frmobjectui.h"
 #include <assert.h>
 #include "gvprpipe.h"
-#include <cgraph/strview.h>
 #include <stdint.h>
 #include <string.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
 #include <util/strcasecmp.h>
 #include <util/startswith.h>
+#include <util/strview.h>
 #include <util/unreachable.h>
 
 static int sel_node;
@@ -111,19 +113,19 @@ static attr_list *attr_list_new(bool with_widgets) {
 
     if (with_widgets) {
 	for (id = 0; id < MAX_FILTERED_ATTR_COUNT; id++) {
-	    l->fLabels[id] = (GtkLabel *) gtk_label_new("");
+	    l->fLabels[id] = gtk_label_new("");
 
-	    gtk_widget_add_events((GtkWidget *) l->fLabels[id],
+	    gtk_widget_add_events(l->fLabels[id],
 				  GDK_BUTTON_MOTION_MASK |
 				  GDK_POINTER_MOTION_MASK |
 				  GDK_BUTTON_PRESS_MASK | GDK_KEY_PRESS |
 				  GDK_BUTTON_RELEASE_MASK |
 				  GDK_SCROLL | GDK_VISIBILITY_NOTIFY_MASK);
 
-	    gtk_widget_show((GtkWidget *) l->fLabels[id]);
-	    Color_Widget_bg("blue", (GtkWidget *) l->fLabels[id]);
+	    gtk_widget_show(l->fLabels[id]);
+	    Color_Widget_bg("blue", l->fLabels[id]);
 	    gtk_fixed_put((GtkFixed *) glade_xml_get_widget(xml, "fixed6"),
-			  (GtkWidget *) l->fLabels[id], 10, 110 + id * 13);
+			  l->fLabels[id], 10, 110 + id * 13);
 	}
     }
     return l;
@@ -135,18 +137,17 @@ static int attr_compare_core(const void *key, const void *candidate) {
   return strcasecmp(k, (*c)->name);
 }
 
-static int attr_compare(const attr_t **a, const attr_t **b) {
+static int attr_compare(const void *x, const void *y) {
+  const attr_t *const *a = x;
+  const attr_t *const *b = y;
   return attr_compare_core((*a)->name, b);
 }
 
 static void attr_list_add(attr_list *l, attr_t *a) {
     if (!l || !a)
 	return;
-    attrs_append(&l->attributes, a);
-    attrs_sort(&l->attributes, attr_compare);
-    /*update indices */
-    for (size_t id = 0; id < attrs_size(&l->attributes); ++id)
-	attrs_get(&l->attributes, id)->index = id;
+    LIST_APPEND(&l->attributes, a);
+    LIST_SORT(&l->attributes, attr_compare);
 }
 
 static attr_data_type get_attr_data_type(char c)
@@ -154,16 +155,12 @@ static attr_data_type get_attr_data_type(char c)
     switch (c) {
     case 'A':
 	return attr_alpha;
-	break;
     case 'F':
 	return attr_float;
-	break;
     case 'B':
 	return attr_bool;
-	break;
     case 'I':
 	return attr_int;
-	break;
     default:
 	break;
     }
@@ -206,9 +203,9 @@ static void set_attr_object_type(const char *str, int *t) {
 }
 
 static attr_t *binarySearch(attr_list *l, const char *searchKey) {
-  attrs_sync(&l->attributes);
-  attr_t **attrp = bsearch(searchKey, attrs_front(&l->attributes),
-                           attrs_size(&l->attributes), sizeof(attr_t*),
+  LIST_SYNC(&l->attributes);
+  attr_t **attrp = bsearch(searchKey, LIST_FRONT(&l->attributes),
+                           LIST_SIZE(&l->attributes), sizeof(attr_t*),
                            attr_compare_core);
   if (attrp != NULL) {
     return *attrp;
@@ -228,22 +225,30 @@ static void create_filtered_list(const char *prefix, attr_list *sl,
     if (strlen(prefix) == 0)
 	return;
     /*locate first occurrence */
-    attrs_sync(&sl->attributes);
-    attr_t *at = bsearch(prefix, attrs_front(&sl->attributes),
-                         attrs_size(&sl->attributes), sizeof(attr_t), cmp);
-    if (!at)
+    LIST_SYNC(&sl->attributes);
+    attr_t **attrp = bsearch(prefix, LIST_FRONT(&sl->attributes),
+                             LIST_SIZE(&sl->attributes), sizeof(attr_t *), cmp);
+    if (!attrp)
 	return;
 
     /*go backward to get the first */
-    for (int res = 0; at->index > 0 && res == 0; ) {
-	at = attrs_get(&sl->attributes, at->index - 1);
-	res = strncasecmp(prefix, at->name, strlen(prefix));
+    for (int res = 0; attrp > LIST_FRONT(&sl->attributes) && res == 0; ) {
+	--attrp;
+	res = strncasecmp(prefix, (*attrp)->name, strlen(prefix));
     }
-    for (int res = 0; at->index < attrs_size(&sl->attributes) && res == 0; ) {
-	at = attrs_get(&sl->attributes, at->index + 1);
-	res = strncasecmp(prefix, at->name, strlen(prefix));
-	if (res == 0 && at->objType[objKind] == 1)
-	    attr_list_add(tl, new_attr_ref(at));
+    // step forward past the non-matching one we landed on
+    if (strncasecmp(prefix, (*attrp)->name, strlen(prefix)) != 0) {
+	++attrp;
+    }
+    // copy matching entries
+    for (int res = 0; res == 0; ) {
+	res = strncasecmp(prefix, (*attrp)->name, strlen(prefix));
+	if (res == 0 && (*attrp)->objType[objKind] == 1)
+	    attr_list_add(tl, new_attr_ref(*attrp));
+	if (attrp == LIST_BACK(&sl->attributes)) {
+	    break;
+	}
+	++attrp;
     }
 }
 
@@ -256,12 +261,12 @@ static void filter_attributes(const char *prefix, topview *t) {
     attr_list *fl = attr_list_new(false);
     reset_attr_list_widgets(l);
     create_filtered_list(prefix, l, fl);
-    for (size_t ind = 0; ind < attrs_size(&fl->attributes); ++ind) {
-	gtk_label_set_text(l->fLabels[ind], attrs_get(&fl->attributes, ind)->name);
+    for (size_t ind = 0; ind < LIST_SIZE(&fl->attributes); ++ind) {
+	gtk_label_set_text(l->fLabels[ind], LIST_GET(&fl->attributes, ind)->name);
     }
 
     Color_Widget_bg("white", glade_xml_get_widget(xml, "txtAttr"));
-    if (attrs_is_empty(&fl->attributes))
+    if (LIST_IS_EMPTY(&fl->attributes))
 	Color_Widget_bg("red", glade_xml_get_widget(xml, "txtAttr"));
     /*a new attribute can be entered */
 
@@ -291,8 +296,8 @@ static void filter_attributes(const char *prefix, topview *t) {
 	Color_Widget_bg("white", glade_xml_get_widget(xml, "txtAttr"));
     }
 
-    for (size_t ind = 0; ind < attrs_size(&fl->attributes); ++ind) {
-	if (strcasecmp(prefix, attrs_get(&fl->attributes, ind)->name) == 0) { // an existing attribute
+    for (size_t ind = 0; ind < LIST_SIZE(&fl->attributes); ++ind) {
+	if (strcasecmp(prefix, LIST_GET(&fl->attributes, ind)->name) == 0) { // an existing attribute
 
 	    Color_Widget_bg("green", glade_xml_get_widget(xml, "txtAttr"));
 
@@ -300,17 +305,17 @@ static void filter_attributes(const char *prefix, topview *t) {
 		gtk_entry_set_text((GtkEntry *)
 				   glade_xml_get_widget(xml,
 							"txtDefValue"),
-				   attrs_get(&fl->attributes, 0)->defValG);
+				   LIST_GET(&fl->attributes, 0)->defValG);
 	    if (get_object_type() == AGNODE)
 		gtk_entry_set_text((GtkEntry *)
 				   glade_xml_get_widget(xml,
 							"txtDefValue"),
-				   attrs_get(&fl->attributes, 0)->defValN);
+				   LIST_GET(&fl->attributes, 0)->defValN);
 	    if (get_object_type() == AGEDGE)
 		gtk_entry_set_text((GtkEntry *)
 				   glade_xml_get_widget(xml,
 							"txtDefValue"),
-				   attrs_get(&fl->attributes, 0)->defValE);
+				   LIST_GET(&fl->attributes, 0)->defValE);
 	    gtk_widget_set_sensitive(glade_xml_get_widget
 				     (xml, "txtDefValue"), 0);
 	    gtk_widget_hide(glade_xml_get_widget(xml, "attrAddBtn"));
@@ -320,10 +325,13 @@ static void filter_attributes(const char *prefix, topview *t) {
 	    gtk_toggle_button_set_active((GtkToggleButton *)
 					 glade_xml_get_widget(xml,
 							      "attrProg"),
-					 attrs_get(&fl->attributes, 0)->propagate);
+					 LIST_GET(&fl->attributes, 0)->propagate);
 	    break;
 	}
     }
+
+    LIST_FREE(&fl->attributes);
+    free(fl);
 
     tmp = (objKind == AGNODE && sel_node)
        || (objKind == AGEDGE && sel_edge)
@@ -368,9 +376,9 @@ static void doApply(void)
     attr = binarySearch(view->Topview->attributes, attr_name);
     assert(attr);
     attr->propagate = prog;
-    sym = agattr(g, objKind, attr_name, NULL);
+    sym = agattr_text(g, objKind, attr_name, NULL);
     if (!sym)			/*it shouldnt be null, just in case it is null */
-	sym = agattr(g, objKind, attr_name, def_val);
+	sym = agattr_text(g, objKind, attr_name, def_val);
     /*graph */
     if (objKind == AGRAPH)
 	agset(g, attr_name, value);
@@ -444,28 +452,26 @@ _BB void on_attrAddBtn_clicked(GtkWidget *widget, void *user_data) {
     attr = binarySearch(t->attributes, attr_name);
     if (!attr) {
 	attr = new_attr();
-	attr->index = 0;
 	attr->name = safestrdup(attr_name);
 	attr->type = attr_alpha;
 	attr->value = gv_strdup("");
-	attr->widget = NULL;
 	attr_list_add(t->attributes, attr);
     }
     attr->propagate = 0;
 
     if (objKind == AGRAPH) {
-	agattr(g, AGRAPH, attr_name, defValue);
+	agattr_text(g, AGRAPH, attr_name, defValue);
 	attr->defValG = safestrdup(defValue);
 	attr->objType[0] = 1;
     }
 
     /*nodes */
     else if (objKind == AGNODE) {
-	agattr(g, AGNODE, attr_name, defValue);
+	agattr_text(g, AGNODE, attr_name, defValue);
 	attr->defValN = safestrdup(defValue);
 	attr->objType[1] = 1;
     } else if (objKind == AGEDGE) {
-	agattr(g, AGEDGE, attr_name, defValue);
+	agattr_text(g, AGEDGE, attr_name, defValue);
 	attr->defValE = safestrdup(defValue);
 	attr->objType[2] = 1;
     } else
@@ -489,10 +495,9 @@ attr_list *load_attr_list(Agraph_t * g)
     l = attr_list_new(true);
     file = fopen(smyrna_attrs, "r");
     if (file != NULL) {
-	for (size_t i = 0; fgets(buffer, sizeof(buffer), file) != NULL; ++i) {
+	while (fgets(buffer, sizeof(buffer), file) != NULL) {
 	    attr = new_attr();
 	    a = strtok(buffer, ",");
-	    attr->index = i;
 	    attr->type = get_attr_data_type(a[0]);
 	    for (int idx = 0; (a = strtok(NULL, ",")); ++idx) {
 		/*C,(0)color, (1)black, (2)EDGE Or NODE Or CLUSTER, (3)ALL_ENGINES */
@@ -555,15 +560,12 @@ static void set_header_text(void)
     int nodeCnt = 0;
     int edgeCnt = 0;
     char buf[512];
-    Agedge_t* ep;
-    Agnode_t* v;
-    Agraph_t* g;
 
-    g = view->g[view->activeGraph];
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) {
+    Agraph_t *g = view->g[view->activeGraph];
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
 	if (ND_selected(v))
 	    nodeCnt++;
-	for (ep = agfstout(g, v); ep; ep = agnxtout(g, ep)) {
+	for (Agedge_t *ep = agfstout(g, v); ep; ep = agnxtout(g, ep)) {
 	    if (ND_selected(v))
 		edgeCnt++;
 	}
@@ -582,6 +584,15 @@ static void set_header_text(void)
 }
 
 void showAttrsWidget(void) {
+    if (view->activeGraph < 0) {
+	void *const dlg = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL,
+	                                         GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK,
+	                                         "No active graph");
+	(void)gtk_dialog_run(dlg);
+	gtk_widget_destroy(dlg);
+	return;
+    }
+
     gtk_widget_hide(glade_xml_get_widget(xml, "dlgSettings"));
     gtk_widget_show(glade_xml_get_widget(xml, "dlgSettings"));
     gtk_notebook_set_current_page((GtkNotebook *)
@@ -593,10 +604,6 @@ void showAttrsWidget(void) {
 
 static void gvpr_select(const char *attrname, const char *regex_str,
                         int objType) {
-
-    char *bf2;
-    int i, argc;
-
     agxbuf sf = {0};
 
     if (objType == AGNODE)
@@ -604,19 +611,13 @@ static void gvpr_select(const char *attrname, const char *regex_str,
     else if (objType == AGEDGE)
 	agxbprint(&sf, "E[%s==\"%s\"]{selected = \"1\"}", attrname, regex_str);
 
-    bf2 = agxbdisown(&sf);
+    char *const bf2 = agxbdisown(&sf);
 
-    argc = 1;
-    if (*bf2 != '\0')
-	argc++;
-    char *argv[3] = {0};
-    size_t j = 0;
-    argv[j++] = "smyrna";
-    argv[j++] = bf2;
+    enum { argc = 2 };
+    char *argv[argc + 1] = {"smyrna", bf2};
 
-    run_gvpr(view->g[view->activeGraph], j, argv);
-    for (i = 1; i < argc; i++)
-	free(argv[i]);
+    run_gvpr(view->g[view->activeGraph], argc, argv);
+    free(bf2);
     set_header_text();
 }
 

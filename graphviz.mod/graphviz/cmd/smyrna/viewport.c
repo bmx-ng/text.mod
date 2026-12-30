@@ -1,12 +1,15 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -15,16 +18,16 @@
 #include "draw.h"
 #include <common/color.h>
 #include <glade/glade.h>
-#include "gui.h"
+#include "gui/gui.h"
 #include <limits.h>
-#include "menucallbacks.h"
+#include "gui/menucallbacks.h"
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
-#include "glcompui.h"
+#include "gui/glcompui.h"
 #include "gltemplate.h"
 #include <common/colorprocs.h>
-#include "topviewsettings.h"
+#include "gui/topviewsettings.h"
 #include "arcball.h"
 #include "hotkeymap.h"
 #include "topviewfuncs.h"
@@ -46,22 +49,16 @@ static void *get_glut_font(int ind)
     switch (ind) {
     case 0:
 	return GLUT_BITMAP_9_BY_15;
-	break;
     case 1:
 	return GLUT_BITMAP_8_BY_13;
-	break;
     case 2:
 	return GLUT_BITMAP_TIMES_ROMAN_10;
-	break;
     case 3:
 	return GLUT_BITMAP_HELVETICA_10;
-	break;
     case 4:
 	return GLUT_BITMAP_HELVETICA_12;
-	break;
     case 5:
 	return GLUT_BITMAP_HELVETICA_18;
-	break;
     default:
 	return GLUT_BITMAP_TIMES_ROMAN_10;
     }
@@ -86,46 +83,43 @@ void set_viewport_settings_from_template(ViewInfo *vi, Agraph_t *g) {
     gvcolor_t cl;
     colorxlate(get_attribute_value("bordercolor", vi, g), &cl,
 	       RGBA_DOUBLE);
-    vi->borderColor.R = (float)cl.u.RGBA[0];
-    vi->borderColor.G = (float)cl.u.RGBA[1];
-    vi->borderColor.B = (float)cl.u.RGBA[2];
+    vi->borderColor.R = cl.u.RGBA[0];
+    vi->borderColor.G = cl.u.RGBA[1];
+    vi->borderColor.B = cl.u.RGBA[2];
 
-    vi->borderColor.A =
-	(float)atof(get_attribute_value("bordercoloralpha", vi, g));
+    vi->borderColor.A = atof(get_attribute_value("bordercoloralpha", vi, g));
 
     vi->bdVisible = atoi(get_attribute_value("bordervisible", vi, g));
 
     const char *buf = get_attribute_value("gridcolor", vi, g);
     colorxlate(buf, &cl, RGBA_DOUBLE);
-    vi->gridColor.R = (float)cl.u.RGBA[0];
-    vi->gridColor.G = (float)cl.u.RGBA[1];
-    vi->gridColor.B = (float)cl.u.RGBA[2];
-    vi->gridColor.A =
-	(float) atof(get_attribute_value("gridcoloralpha", vi, g));
+    vi->gridColor.R = cl.u.RGBA[0];
+    vi->gridColor.G = cl.u.RGBA[1];
+    vi->gridColor.B = cl.u.RGBA[2];
+    vi->gridColor.A = atof(get_attribute_value("gridcoloralpha", vi, g));
 
-    vi->gridSize = (float)atof(buf = get_attribute_value("gridsize", vi, g));
+    vi->gridSize = (float)atof(get_attribute_value("gridsize", vi, g));
 
     vi->gridVisible = atoi(get_attribute_value("gridvisible", vi, g));
 
     //background color , default white
     colorxlate(get_attribute_value("bgcolor", vi, g), &cl, RGBA_DOUBLE);
 
-    vi->bgColor.R = (float)cl.u.RGBA[0];
-    vi->bgColor.G = (float)cl.u.RGBA[1];
-    vi->bgColor.B = (float)cl.u.RGBA[2];
-    vi->bgColor.A = 1.0f;
+    vi->bgColor.R = cl.u.RGBA[0];
+    vi->bgColor.G = cl.u.RGBA[1];
+    vi->bgColor.B = cl.u.RGBA[2];
+    vi->bgColor.A = 1.0;
 
     //selected nodes are drawn with this color
     colorxlate(get_attribute_value("selectednodecolor", vi, g), &cl,
 	       RGBA_DOUBLE);
-    vi->selectedNodeColor.R = (float)cl.u.RGBA[0];
-    vi->selectedNodeColor.G = (float)cl.u.RGBA[1];
-    vi->selectedNodeColor.B = (float)cl.u.RGBA[2];
-    vi->selectedNodeColor.A = (float)
+    vi->selectedNodeColor.R = cl.u.RGBA[0];
+    vi->selectedNodeColor.G = cl.u.RGBA[1];
+    vi->selectedNodeColor.B = cl.u.RGBA[2];
+    vi->selectedNodeColor.A =
 	atof(get_attribute_value("selectednodecoloralpha", vi, g));
 
-    vi->defaultnodealpha = (float)
-	atof(get_attribute_value("defaultnodealpha", vi, g));
+    vi->defaultnodealpha = atof(get_attribute_value("defaultnodealpha", vi, g));
 
     /*default line width */
     vi->LineWidth =
@@ -139,30 +133,15 @@ void set_viewport_settings_from_template(ViewInfo *vi, Agraph_t *g) {
 
     vi->glutfont =
 	get_glut_font(atoi(get_attribute_value("labelglutfont", vi, g)));
-    colorxlate(get_attribute_value("nodelabelcolor", vi, g), &cl,
-	       RGBA_DOUBLE);
-    vi->nodelabelcolor.R = (float)cl.u.RGBA[0];
-    vi->nodelabelcolor.G = (float)cl.u.RGBA[1];
-    vi->nodelabelcolor.B = (float)cl.u.RGBA[2];
-    vi->nodelabelcolor.A =
-	(float) atof(get_attribute_value("defaultnodealpha", vi, g));
-    colorxlate(get_attribute_value("edgelabelcolor", vi, g), &cl,
-	       RGBA_DOUBLE);
-    vi->edgelabelcolor.R = (float)cl.u.RGBA[0];
-    vi->edgelabelcolor.G = (float)cl.u.RGBA[1];
-    vi->edgelabelcolor.B = (float)cl.u.RGBA[2];
-    vi->edgelabelcolor.A =
-	(float) atof(get_attribute_value("defaultedgealpha", vi, g));
     vi->labelnumberofnodes =
-	atof(get_attribute_value("labelnumberofnodes", vi, g));
-    vi->labelshownodes = atoi(get_attribute_value("labelshownodes", vi, g));
-    vi->labelshowedges = atoi(get_attribute_value("labelshowedges", vi, g));
+	atoi(get_attribute_value("labelnumberofnodes", vi, g));
     vi->colschms =
 	create_color_theme(atoi
 			   (get_attribute_value("colortheme", vi, g)));
 
     if (vi->graphCount > 0)
-	glClearColor(vi->bgColor.R, vi->bgColor.G, vi->bgColor.B, vi->bgColor.A);	//background color
+	glClearColor((float)vi->bgColor.R, (float)vi->bgColor.G, (float)vi->bgColor.B,
+	             (float)vi->bgColor.A); // background color
 }
 
 static gboolean gl_main_expose(void *data) {
@@ -183,7 +162,6 @@ static void get_data_dir(void)
 }
 
 static void clear_color_theme(colorschemaset *cs) {
-  free(cs->s);
   *cs = (colorschemaset){0};
 }
 
@@ -279,11 +257,10 @@ void init_viewport(ViewInfo *vi) {
     //default view settings, camera is not active
     vi->panx = 0;
     vi->pany = 0;
-    vi->panz = 0;
 
     vi->zoom = -20;
 
-    vi->mouse.down = 0;
+    vi->mouse.down = false;
     vi->activeGraph = -1;
     vi->Topview = gv_alloc(sizeof(topview));
     vi->Topview->fisheyeParams.fs = 0;
@@ -292,9 +269,9 @@ void init_viewport(ViewInfo *vi) {
     /* init topfish parameters */
     vi->Topview->fisheyeParams.level.num_fine_nodes = 10;
     vi->Topview->fisheyeParams.level.coarsening_rate = 2.5;
-    vi->Topview->fisheyeParams.hier.dist2_limit = 1;
-    vi->Topview->fisheyeParams.repos.width = (int)(vi->bdxRight - vi->bdxLeft);
-    vi->Topview->fisheyeParams.repos.height = (int)(vi->bdyTop - vi->bdyBottom);
+    vi->Topview->fisheyeParams.dist2_limit = true;
+    vi->Topview->fisheyeParams.repos.width = round(vi->bdxRight - vi->bdxLeft);
+    vi->Topview->fisheyeParams.repos.height = round(vi->bdyTop - vi->bdyBottom);
     vi->Topview->fisheyeParams.repos.distortion = 1.0;
     /*create timer */
     vi->timer = g_timer_new();
@@ -328,7 +305,7 @@ void init_viewport(ViewInfo *vi) {
  */
 static void update_graph_params(Agraph_t * graph)
 {
-    agattr(graph, AGRAPH, "GraphFileName",
+    agattr_text(graph, AGRAPH, "GraphFileName",
 	   view->Topview->Graphdata.GraphFileName);
 }
 
@@ -349,7 +326,7 @@ static Agraph_t *loadGraph(char *filename)
 
     /* If no position info, run layout with -Txdot
      */
-    if (!agattr(g, AGNODE, "pos", NULL)) {
+    if (!agattr_text(g, AGNODE, "pos", NULL)) {
 	g_print("There is no position info in graph %s in %s\n", agnameof(g), filename);
 	agclose (g);
 	return 0;
@@ -373,15 +350,15 @@ int add_graph_to_viewport_from_file(char *fileName)
  */
 void updateRecord (Agraph_t* g)
 {
-    GN_size(g) = agattr (g, AGNODE, "size", 0);
-    GN_visible(g) = agattr (g, AGNODE, "visible", 0);
-    GN_selected(g) = agattr (g, AGNODE, "selected", 0);
-    GN_labelattribute(g) = agattr (g, AGNODE, "nodelabelattribute", 0);
+    GN_size(g) = agattr_text (g, AGNODE, "size", 0);
+    GN_visible(g) = agattr_text (g, AGNODE, "visible", 0);
+    GN_selected(g) = agattr_text (g, AGNODE, "selected", 0);
+    GN_labelattribute(g) = agattr_text (g, AGNODE, "nodelabelattribute", 0);
 
-    GE_pos(g)=agattr(g,AGEDGE,"pos",0);
-    GE_visible(g) = agattr (g, AGEDGE, "visible", 0);
-    GE_selected(g) = agattr (g, AGEDGE, "selected", 0);
-    GE_labelattribute(g) = agattr (g, AGEDGE, "edgelabelattribute", 0);
+    GE_pos(g)=agattr_text(g,AGEDGE,"pos",0);
+    GE_visible(g) = agattr_text (g, AGEDGE, "visible", 0);
+    GE_selected(g) = agattr_text (g, AGEDGE, "selected", 0);
+    GE_labelattribute(g) = agattr_text (g, AGEDGE, "edgelabelattribute", 0);
 }
 
 /* graphRecord:
@@ -397,12 +374,12 @@ graphRecord (Agraph_t* g)
 {
     agbindrec(g, "graphRec", sizeof(graphRec), true);
 
-    GG_nodelabelcolor(g) = agattr (g, AGRAPH, "nodelabelcolor", 0);
-    GG_edgelabelcolor(g) = agattr (g, AGRAPH, "edgelabelcolor", 0);
-    GG_labelattribute(g) = agattr (g, AGRAPH, "nodelabelattribute", 0);
-    GG_elabelattribute(g) = agattr (g, AGRAPH, "edgelabelattribute", 0);
+    GG_nodelabelcolor(g) = agattr_text (g, AGRAPH, "nodelabelcolor", 0);
+    GG_edgelabelcolor(g) = agattr_text (g, AGRAPH, "edgelabelcolor", 0);
+    GG_labelattribute(g) = agattr_text (g, AGRAPH, "nodelabelattribute", 0);
+    GG_elabelattribute(g) = agattr_text (g, AGRAPH, "edgelabelattribute", 0);
 
-    GN_pos(g) = agattr (g, AGNODE, "pos", 0);
+    GN_pos(g) = agattr_text (g, AGNODE, "pos", 0);
 
 
     updateRecord (g);
@@ -542,8 +519,8 @@ void glexpose(void)
     expose_event(view->drawing_area, NULL, NULL);
 }
 
-static float interpol(float minv, float maxv, float minc, float maxc, float x)
-{
+static double interpol(double minv, double maxv, double minc, double maxc,
+                       double x) {
     return (x - minv) * (maxc - minc) / (maxv - minv) + minc;
 }
 
@@ -553,7 +530,7 @@ void getcolorfromschema(const colorschemaset sc, float l, float maxl,
     float percl = l / maxl;
 
     // For smooth schemas, s[0].perc = 0, so we start with ind=1
-    for (ind = 1; ind + 1 < sc.schemacount; ind++) {
+    for (ind = 1; ind + 1 < sizeof(sc.s) / sizeof(sc.s[0]); ind++) {
 	if (percl < sc.s[ind].perc)
 	    break;
     }
@@ -570,13 +547,12 @@ void getcolorfromschema(const colorschemaset sc, float l, float maxl,
 /* set_color_theme_color:
  * Convert colors as strings to RGB
  */
-static void set_color_theme_color(colorschemaset * sc, char **colorstr)
-{
-    const size_t colorcnt = sc->schemacount;
+static void set_color_theme_color(colorschemaset *sc, const char **colorstr) {
+    const size_t colorcnt = sizeof(sc->s) / sizeof(sc->s[0]);
     gvcolor_t cl;
     float av_perc;
 
-    av_perc = 1.0 / (float) (colorcnt-1);
+    av_perc = 1.0f / (float)(colorcnt - 1);
     for (size_t ind = 0; ind < colorcnt; ind++) {
         colorxlate(colorstr[ind], &cl, RGBA_DOUBLE);
         sc->s[ind].c.R = cl.u.RGBA[0];
@@ -587,28 +563,26 @@ static void set_color_theme_color(colorschemaset * sc, char **colorstr)
     }
 }
 
-static char *deep_blue[] = {
+static const char *deep_blue[SCHEMACOUNT] = {
     "#C8CBED", "#9297D3", "#0000FF", "#2C2E41"
 };
-static char *pastel[] = {
+static const char *pastel[SCHEMACOUNT] = {
     "#EBBE29", "#D58C4A", "#74AE09", "#893C49"
 };
-static char *magma[] = {
+static const char *magma[SCHEMACOUNT] = {
     "#E0061E", "#F0F143", "#95192B", "#EB712F"
 };
-static char *rain_forest[] = {
+static const char *rain_forest[SCHEMACOUNT] = {
     "#1E6A10", "#2ABE0E", "#AEDD39", "#5EE88B"
 };
-#define CSZ(x) (sizeof(x)/sizeof(char*))
 typedef struct {
-    size_t cnt;
-    char **colors;
+    const char **colors;
 } colordata;
-static colordata palette[] = {
-    {CSZ(deep_blue), deep_blue},
-    {CSZ(pastel), pastel},
-    {CSZ(magma), magma},
-    {CSZ(rain_forest), rain_forest},
+static const colordata palette[] = {
+    {deep_blue},
+    {pastel},
+    {magma},
+    {rain_forest},
 };
 #define NUM_SCHEMES (sizeof(palette)/sizeof(colordata))
 
@@ -621,8 +595,6 @@ static colorschemaset create_color_theme(int themeid) {
     colorschemaset s = {0};
     clear_color_theme(&view->colschms);
 
-    s.schemacount = palette[themeid].cnt;
-    s.s = gv_calloc(s.schemacount, sizeof(colorschema));
     set_color_theme_color(&s, palette[themeid].colors);
 
     return s;

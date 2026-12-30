@@ -1,22 +1,23 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
 
+#include <common/types.h>
+#include <neatogen/adjust.h>
 #include <stdbool.h>
 #include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include <neatogen/adjust.h>
 
 #ifdef GVDLL
 #ifdef NEATOGEN_EXPORTS
@@ -42,13 +43,10 @@ extern "C" {
     NEATOPROCS_API void makeSpline(edge_t *, Ppoly_t **, int, bool);
     NEATOPROCS_API int init_nop(graph_t * g, int);
     NEATOPROCS_API void neato_cleanup(graph_t * g);
-    NEATOPROCS_API node_t *neato_dequeue(void);
-    NEATOPROCS_API void neato_enqueue(node_t *);
     NEATOPROCS_API void neato_init_node(node_t * n);
     NEATOPROCS_API void neato_layout(Agraph_t * g);
     NEATOPROCS_API int Plegal_arrangement(Ppoly_t ** polys, int n_polys);
     NEATOPROCS_API void randompos(Agnode_t *, int);
-    NEATOPROCS_API void s1(graph_t *, node_t *);
     NEATOPROCS_API int scan_graph(graph_t *);
     NEATOPROCS_API int scan_graph_mode(graph_t * G, int mode);
     NEATOPROCS_API void free_scan_graph(graph_t *);

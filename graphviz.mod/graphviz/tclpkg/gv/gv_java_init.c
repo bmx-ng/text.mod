@@ -1,40 +1,27 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include <stdio.h>
-#include <stdlib.h>
+#include "config.h"
+
+#include <stddef.h>
 #include <gvc/gvc.h>
 #include <gvc/gvplugin.h>
 #include <gvc/gvcjob.h>
 #include <gvc/gvcint.h>
 #include "gv_channel.h"
-
-typedef struct {
-    char* data;
-    size_t sz;       /* buffer size */
-    size_t len;      /* length of array */
-} BA;
+#include <util/agxbuf.h>
 
 static size_t gv_string_writer(GVJ_t *job, const char *s, size_t len)
 {
-    BA* bap = (BA*)(job->output_file);
-    size_t newlen = bap->len + len;
-    if (newlen > bap->sz) {
-	bap->sz *= 2;
-	if (newlen > bap->sz)
-	    bap->sz = 2*newlen;
-        bap->data = realloc(bap->data, bap->sz);
-    }
-    memcpy (bap->data+bap->len, s, len); 
-    bap->len = newlen;
-    return len;
+    agxbuf *const buffer = (agxbuf *)job->output_file;
+    return agxbput_n(buffer, s, len);
 }
 
 void gv_string_writer_init(GVC_t *gvc)

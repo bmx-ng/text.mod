@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,9 +13,12 @@
  * order to reduce/remove node overlaps.
  */
 
+#include "config.h"
+#include <neatogen/prism.h>
+
 #include <assert.h>
-#include <cgraph/gv_ctype.h>
 #include <neatogen/neato.h>
+#include <cgraph/cgraph.h>
 #include <common/utils.h>
 #include <float.h>
 #include <math.h>
@@ -23,9 +26,8 @@
 #include <neatogen/info.h>
 #include <neatogen/edges.h>
 #include <neatogen/site.h>
-#include <neatogen/hedges.h>
 #include <neatogen/digcola.h>
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if (defined(HAVE_GTS) || defined(BMX_PRISM)) && defined(SFDP)
 #include <neatogen/overlap.h>
 #endif
 #include <stdbool.h>
@@ -36,6 +38,8 @@
 #include <stddef.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/debug.h>
+#include <util/gv_ctype.h>
 #include <util/startswith.h>
 #include <util/strcasecmp.h>
 
@@ -69,7 +73,6 @@ static void freeNodes(void)
     for (size_t i = 0; i < nsites; i++) {
 	breakPoly(&nodeInfo[i].poly);
     }
-    polyFree();
     if (nodeInfo != NULL) {
 	free(nodeInfo->verts); // Free vertices
     }
@@ -121,8 +124,7 @@ static int makeInfo(Agraph_t * graph)
 {
     int (*polyf)(Poly *, Agnode_t *, double, double);
 
-    assert(agnnodes(graph) >= 0);
-    nsites = (size_t)agnnodes(graph);
+    nsites = agnnodes_z(graph);
     geominit();
 
     nodeInfo = gv_calloc(nsites, sizeof(Info_t));
@@ -151,7 +153,6 @@ static int makeInfo(Agraph_t * graph)
         }
 
 	ip->site.sitenbr = i;
-	ip->site.refcnt = 1;
 	ip->node = node;
 	ip->verts = NULL;
 	ip->n_verts = 0;
@@ -188,7 +189,6 @@ static void sortSites(state_t *st) {
 	st->sites[i] = &ip->site;
 	ip->verts = NULL;
 	ip->n_verts = 0;
-	ip->site.refcnt = 1;
     }
 
     qsort(st->sites, nsites, sizeof(Site *), scomp);
@@ -413,19 +413,6 @@ static void newPos(const state_t *st, bool doAll) {
     }
 }
 
-/* Cleanup voronoi memory.
- * Note that ELcleanup relies on the number
- * of sites, so should at least be reset every time we use vAdjust.
- * This could be optimized, over multiple components or
- * even multiple graphs, but probably not worth it.
- */
-static void cleanup(void)
-{
-    ELcleanup();
-    siteinit();			/* free memory */
-    edgeinit();			/* free memory */
-}
-
 static int vAdjust(state_t *st) {
     unsigned iterCnt = 0;
     unsigned badLevel = 0;
@@ -467,12 +454,9 @@ static int vAdjust(state_t *st) {
 	voronoi(nextOne, st);
     }
 
-    if (Verbose) {
-	fprintf(stderr, "Number of iterations = %u\n", iterCnt);
-	fprintf(stderr, "Number of increases = %u\n", increaseCnt);
-    }
+    GV_DEBUG("Number of iterations = %u", iterCnt);
+    GV_DEBUG("Number of increases = %u", increaseCnt);
 
-    cleanup();
     return 1;
 }
 
@@ -528,7 +512,7 @@ static void updateGraph(void)
 /// Set up array of half sizes in inches.
 double *getSizes(Agraph_t * g, pointf pad, int* n_elabels, int** elabels)
 {
-    double *sizes = gv_calloc(Ndim * agnnodes(g), sizeof(double));
+    double *sizes = gv_calloc(Ndim * agnnodes_z(g), sizeof(double));
     int nedge_nodes = 0;
 
     for (Agnode_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
@@ -588,8 +572,8 @@ SparseMatrix makeMatrix(Agraph_t *g) {
 	}
     }
 
-    SparseMatrix A = SparseMatrix_from_coordinate_arrays(nedges, nnodes, nnodes,
-                                                         I, J, val,
+    SparseMatrix A = SparseMatrix_from_coordinate_arrays((size_t)nedges, (size_t)nnodes,
+                                                         nnodes, I, J, val,
                                                          MATRIX_TYPE_REAL,
                                                          sizeof(double));
 
@@ -600,11 +584,11 @@ SparseMatrix makeMatrix(Agraph_t *g) {
     return A;
 }
 
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if (defined(HAVE_GTS) || defined(BMX_PRISM)) && defined(SFDP)
 static void fdpAdjust(graph_t *g, adjust_data *am) {
     SparseMatrix A0 = makeMatrix(g);
     SparseMatrix A = A0;
-    double *pos = gv_calloc(Ndim * agnnodes(g), sizeof(double));
+    double *pos = gv_calloc(Ndim * agnnodes_z(g), sizeof(double));
     expand_t sep = sepFactor(g);
     pointf pad;
 
@@ -654,7 +638,7 @@ static int
 vpscAdjust(graph_t* G)
 {
     enum { dim = 2 };
-    int nnodes = agnnodes(G);
+    const size_t nnodes = agnnodes_z(G);
     ipsep_options opt;
     pointf *nsize = gv_calloc(nnodes, sizeof(pointf));
     float* coords[dim];
@@ -689,7 +673,7 @@ vpscAdjust(graph_t* G)
     }
     opt.nsize = nsize;
 
-    removeoverlaps(nnodes, coords, &opt);
+    removeoverlaps((int)nnodes, coords, &opt);
 
     j = 0;
     for (Agnode_t *v = agfstnode(G); v; v = agnxtnode(G, v)) {
@@ -792,10 +776,14 @@ typedef struct {
  */
 static const lookup_t adjustMode[] = {
     {AM_NONE, "", "none"},
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if defined(HAVE_GTS) && defined(SFDP)
     {AM_PRISM, "prism", "prism"},
 #endif
     {AM_VOR, "voronoi", "Voronoi"},
+#ifdef BMX_PRISM
+    // Keep Voronoi at index 1 for overlap=false. Prism is opt-in.
+    {AM_PRISM, "prism", "prism"},
+#endif
     {AM_NSCALE, "scale", "scaling"},
     {AM_COMPRESS, "compress", "compress"},
     {AM_VPSC, "vpsc", "vpsc"},
@@ -810,7 +798,7 @@ static const lookup_t adjustMode[] = {
     {AM_PORTHO_YX, "portho_yx", "pseudo-orthogonal constraints"},
     {AM_PORTHOXY, "porthoxy", "xy pseudo-orthogonal constraints"},
     {AM_PORTHOYX, "porthoyx", "yx pseudo-orthogonal constraints"},
-#if !((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if !((defined(HAVE_GTS) || defined(BMX_PRISM)) && defined(SFDP))
     {AM_PRISM, "prism", 0},
 #endif
     {0}
@@ -937,12 +925,6 @@ removeOverlapWith (graph_t * G, adjust_data* am)
 	case AM_SCALEXY:
 	    ret = scAdjust(G, 0);
 	    break;
-	case AM_PUSH:
-        ret = 0;
-	    break;
-	case AM_PUSHPULL:
-        ret = 0;
-	    break;
 	case AM_PORTHO_YX:
 	case AM_PORTHO:
 	case AM_PORTHOXY:
@@ -957,7 +939,7 @@ removeOverlapWith (graph_t * G, adjust_data* am)
 	case AM_COMPRESS:
 	    ret = scAdjust(G, -1);
 	    break;
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE)) && defined(SFDP))
+#if (defined(HAVE_GTS) || defined(BMX_PRISM)) && defined(SFDP)
 	case AM_PRISM:
 	    fdpAdjust(G, am);
 	    ret = 0;
@@ -966,7 +948,6 @@ removeOverlapWith (graph_t * G, adjust_data* am)
 #ifdef IPSEPCOLA
 	case AM_IPSEP:
 	    return nret;   /* handled during layout */
-	    break;
 	case AM_VPSC:
 	    ret = vpscAdjust(G);
 	    break;

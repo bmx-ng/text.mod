@@ -12,11 +12,11 @@
  */
 
 /*************************************************************************
- * Copyright (c) 2011 AT&T Intellectual Property 
+ * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -24,9 +24,10 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
-#include "types.h"
 #include "gvplugin.h"
+#include "types.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,7 +48,7 @@ extern "C" {
 /// @defgroup gvc_api Graphviz context library (GVC) API
 /// @ingroup public_apis
 /// @{
-	
+
 #define LAYOUT_DONE(g) (agbindrec(g, "Agraphinfo_t", 0, true) && GD_drawing(g))
 
 /* misc */
@@ -60,12 +61,13 @@ GVC_API GVC_t *gvNEWcontext(const lt_symlist_t *builtins, int demand_loading);
 /*  set up a graphviz context - and init graph - retaining old API */
 GVC_API GVC_t *gvContext(void);
 /*  set up a graphviz context - and init graph - with builtins */
-GVC_API GVC_t *gvContextPlugins(const lt_symlist_t *builtins, int demand_loading);
+GVC_API GVC_t *gvContextPlugins(const lt_symlist_t *builtins,
+                                int demand_loading);
 
 /* get information associated with a graphviz context */
-GVC_API char **gvcInfo(GVC_t*);
-GVC_API char *gvcVersion(GVC_t*);
-GVC_API char *gvcBuildDate(GVC_t*);
+GVC_API char **gvcInfo(GVC_t *);
+GVC_API char *gvcVersion(GVC_t *);
+GVC_API char *gvcBuildDate(GVC_t *);
 
 /* parse command line args - minimally argv[0] sets layout engine */
 GVC_API int gvParseArgs(GVC_t *gvc, int argc, char **argv);
@@ -88,16 +90,19 @@ GVC_API void attach_attrs(graph_t *g);
 GVC_API int gvRender(GVC_t *gvc, graph_t *g, const char *format, FILE *out);
 
 /* Render layout in a specified format to a file with the given name */
-GVC_API int gvRenderFilename(GVC_t *gvc, graph_t *g, const char *format, const char *filename);
+GVC_API int gvRenderFilename(GVC_t *gvc, graph_t *g, const char *format,
+                             const char *filename);
 
 /* Render layout in a specified format to an GVC_APIal context */
-GVC_API int gvRenderContext(GVC_t *gvc, graph_t *g, const char *format, void *context);
+GVC_API int gvRenderContext(GVC_t *gvc, graph_t *g, const char *format,
+                            void *context);
 
 /* Render layout in a specified format to a malloc'ed string */
-GVC_API int gvRenderData(GVC_t *gvc, graph_t *g, const char *format, char **result, unsigned int *length);
+GVC_API int gvRenderData(GVC_t *gvc, graph_t *g, const char *format,
+                         char **result, size_t *length);
 
 /* Free memory allocated and pointed to by *result in gvRenderData */
-GVC_API void gvFreeRenderData (char* data);
+GVC_API void gvFreeRenderData(char *data);
 
 /* Render layout according to -T and -o options found by gvParseArgs */
 GVC_API int gvRenderJobs(GVC_t *gvc, graph_t *g);

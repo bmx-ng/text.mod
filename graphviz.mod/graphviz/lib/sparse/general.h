@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -49,29 +49,23 @@ extern unsigned char Verbose;
 extern double _statistics[10];
 #endif
 
-
-extern int irand(int n);
 extern double drand(void);
-extern int *random_permutation(int n);/* random permutation of 0 to n-1 */
 
-
-double* vector_subtract_to(int n, double *x, double *y);/* y = x-y */
+double *vector_subtract_to(size_t n, double *x, double *y); ///< y = x-y
 
 double vector_product(int n, double *x, double *y);
 
-double* vector_saxpy(int n, double *x, double *y, double beta); /* y = x+beta*y */
+double *vector_saxpy(size_t n, double *x, double *y, double beta); ///< y = x+beta*y
 
-
-double* vector_saxpy2(int n, double *x, double *y, double beta);/* x = x+beta*y */
+double *vector_saxpy2(size_t n, double *x, double *y, double beta); ///< x = x+beta*y
 
 /* take m elements v[p[i]]],i=1,...,m and oput in u. u will be assigned if *u = NULL */
-void vector_float_take(int n, float *v, int m, int *p, float **u);
+void vector_float_take(size_t n, float *v, size_t m, size_t *p, float **u);
 
-/* give the position of the smallest, second smallest etc in vector v.
-   results in p. If *p == NULL, p is assigned.
-*/
-void vector_ordering(int n, double *v, int **p);
-void vector_sort_int(int n, int *v);
+/// give the position of the smallest, second smallest etc in vector v
+///
+/// @return Positional order
+size_t *vector_ordering(size_t n, double *v);
 
 #define MACHINEACC 1.0e-16
 #define SQRT_MACHINEACC 1.0e-8
@@ -84,7 +78,7 @@ enum {UNMATCHED = -1};
 double distance(double *x, int dim, int i, int j);
 double distance_cropped(double *x, int dim, int i, int j);
 
-double point_distance(double *p1, double *p2, int dim);
+double point_distance(const double *p1, const double *p2, int dim);
 
 char *strip_dir(char *s);
 

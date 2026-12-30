@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,21 +13,30 @@
 #include <gvc/gvplugin_device.h>
 #include <IL/il.h>
 #include <IL/ilu.h>
+#include <stdint.h>
+#include <string.h>
+#include <util/gv_math.h>
 
-static void
-Y_inv ( unsigned int width, unsigned int height, char *data)
-{
-        unsigned int x, y, *a, *b, t;
+/// flip the row ordering of image data
+///
+/// @param width Width of the image in pixels
+/// @param height Height of the image in pixels
+/// @param data [in,out] Image content in 4-byte-per-pixel, row-major format
+static void Y_inv(unsigned width, unsigned height, unsigned char *data) {
+        unsigned int x, y;
 
-	a = (unsigned int*)data;
-        b = a + (height-1) * width;
+        unsigned char *a = data;
+        unsigned char *b = a + (height - 1) * width * sizeof(uint32_t);
         for (y = 0; y < height/2; y++) {
                 for (x = 0; x < width; x++) {
-			t = *a;
-			*a++ = *b;
-			*b++ = t;
+			uint32_t t;
+			memcpy(&t, a, sizeof(t));
+			memcpy(a, b, sizeof(t));
+			a += sizeof(uint32_t);
+			memcpy(b, &t, sizeof(t));
+			b += sizeof(uint32_t);
                 }
-                b -= 2*width;
+                b -= 2 * width * sizeof(uint32_t);
         }
 }
 
@@ -56,7 +65,7 @@ static void devil_format(GVJ_t * job)
     // let the DevIL do its thing
     (void)ilTexImage(job->width, job->height,
     		1,		// Depth
-    		4,		// Bpp
+    		BYTES_PER_PIXEL,
     		IL_BGRA,	// Format
     		IL_UNSIGNED_BYTE,// Type
     		job->imagedata);

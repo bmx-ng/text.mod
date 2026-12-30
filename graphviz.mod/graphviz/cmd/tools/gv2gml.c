@@ -16,24 +16,24 @@
 *              AT&T Research, Florham Park NJ             *
 **********************************************************/
 
+#include "config.h"
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <inttypes.h>
 
 #include <getopt.h>
 
 #include <cgraph/cgraph.h>
-#include <cgraph/gv_ctype.h>
 #include <cgraph/ingraphs.h>
-#include <cgraph/strview.h>
-#include <cgraph/tokenize.h>
-#include <common/types.h>
-#include <common/utils.h>
 #include <util/exit.h>
+#include <util/gv_ctype.h>
 #include <util/streq.h>
+#include <util/strview.h>
+#include <util/tokenize.h>
 #include <util/unreachable.h>
+#include <util/xml.h>
 #include "openFile.h"
 
 static FILE *outFile;
@@ -206,7 +206,7 @@ static void emitSpline(char *s, int ix) {
 }
 
 // `fputs` wrapper to handle the difference in calling convention to what
-// `xml_escape`’s `cb` expects
+// `gv_xml_escape`’s `cb` expects
 static inline int put(void *stream, const char *s) {
   return fputs(s, stream);
 }
@@ -214,7 +214,7 @@ static inline int put(void *stream, const char *s) {
 // write a string to the given file, XML-escaping the input
 static inline int xml_puts(FILE *stream, const char *s) {
   const xml_flags_t flags = {.dash = 1, .nbsp = 1};
-  return xml_escape(s, flags, put, stream);
+  return gv_xml_escape(s, flags, put, stream);
 }
 
 static void emitAttr(char *name, char *value, int ix) {
@@ -236,7 +236,7 @@ static void emitAttr(char *name, char *value, int ix) {
 static void  emitNodeAttrs(Agraph_t *G, Agnode_t *np, int ix) {
     Agsym_t*  s;
     char* v;
-    node_attrs attrs;
+    node_attrs attrs = {0};
     int doGraphics = 0;
     int doLabelGraphics = 0;
     char* label = 0;
@@ -244,7 +244,6 @@ static void  emitNodeAttrs(Agraph_t *G, Agnode_t *np, int ix) {
     double x, y;
 
     /* First, process the attributes, saving the graphics attributes */
-    memset(&attrs,0, sizeof(attrs));
     for (s = agnxtattr (G, AGNODE, NULL); s; s = agnxtattr (G, AGNODE, s)) {
 	if (streq(s->name, "style")) { /* hasFill outlineStyle invis */
 	    if (*(v = agxget (np, s))) {
@@ -433,14 +432,13 @@ static void emitNode(Agraph_t *G, Agnode_t *n) {
 static void emitEdgeAttrs(Agraph_t *G, Agedge_t *ep, int ix) {
     Agsym_t*  s;
     char* v;
-    edge_attrs attrs;
+    edge_attrs attrs = {0};
     int doGraphics = 0;
     int doLabelGraphics = 0;
     char* label = 0;
     int style;
 
     /* First, process the attributes, saving the graphics attributes */
-    memset(&attrs,0, sizeof(attrs));
     for (s = agnxtattr (G, AGEDGE, NULL); s; s = agnxtattr (G, AGEDGE, s)) {
 	if (streq(s->name, "style")) { /* hasFill outlineStyle invis */
 	    if (*(v = agxget (ep, s))) {
@@ -599,10 +597,9 @@ static void emitEdge(Agraph_t *G, Agedge_t *e) {
 }
 
 static void emitGraphAttrs(Agraph_t *G) {
-    Agsym_t*  s;
     char* v;
 
-    for (s = agnxtattr (G, AGRAPH, NULL); s; s = agnxtattr (G, AGRAPH, s)) {
+    for (Agsym_t *s = agnxtattr(G, AGRAPH, NULL); s; s = agnxtattr(G, AGRAPH, s)) {
 	if (*(v = agxget (G, s))) {
 	    emitAttr(s->name, v, 1);
 	}

@@ -1,8 +1,8 @@
-/* A Bison parser, made by GNU Bison 3.5.1.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
 /* Bison interface for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2020 Free Software Foundation,
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
    Inc.
 
    This program is free software: you can redistribute it and/or modify
@@ -16,7 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -31,8 +31,9 @@
    This special exception was added by the Free Software Foundation in
    version 2.2 of Bison.  */
 
-/* Undocumented macros, especially those whose name start with YY_,
-   are private implementation details.  Do not rely on them.  */
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
 
 #ifndef YY_HTML_HTMLPARSE_H_INCLUDED
 # define YY_HTML_HTMLPARSE_H_INCLUDED
@@ -54,62 +55,71 @@ extern int htmldebug;
 /* "%code requires" blocks.  */
 #line 26 "../../lib/common/htmlparse.y"
 
-#include <cgraph/list.h>
-#include <cgraph/strview.h>
 #include <common/htmllex.h>
 #include <common/htmltable.h>
 #include <common/textspan.h>
 #include <gvc/gvcext.h>
 #include <util/agxbuf.h>
+#include <util/list.h>
+#include <util/strview.h>
 
-#line 66 "htmlparse.h"
+#line 67 "htmlparse.h"
 
-/* Token type.  */
+/* Token kinds.  */
 #ifndef HTMLTOKENTYPE
 # define HTMLTOKENTYPE
   enum htmltokentype
   {
-    T_end_br = 258,
-    T_end_img = 259,
-    T_row = 260,
-    T_end_row = 261,
-    T_html = 262,
-    T_end_html = 263,
-    T_end_table = 264,
-    T_end_cell = 265,
-    T_end_font = 266,
-    T_string = 267,
-    T_error = 268,
-    T_n_italic = 269,
-    T_n_bold = 270,
-    T_n_underline = 271,
-    T_n_overline = 272,
-    T_n_sup = 273,
-    T_n_sub = 274,
-    T_n_s = 275,
-    T_HR = 276,
-    T_hr = 277,
-    T_end_hr = 278,
-    T_VR = 279,
-    T_vr = 280,
-    T_end_vr = 281,
-    T_BR = 282,
-    T_br = 283,
-    T_IMG = 284,
-    T_img = 285,
-    T_table = 286,
-    T_cell = 287,
-    T_font = 288,
-    T_italic = 289,
-    T_bold = 290,
-    T_underline = 291,
-    T_overline = 292,
-    T_sup = 293,
-    T_sub = 294,
-    T_s = 295
+    HTMLEMPTY = -2,
+    HTMLEOF = 0,                   /* "end of file"  */
+    HTMLerror = 256,               /* error  */
+    HTMLUNDEF = 257,               /* "invalid token"  */
+    T_end_br = 258,                /* T_end_br  */
+    T_end_img = 259,               /* T_end_img  */
+    T_row = 260,                   /* T_row  */
+    T_end_row = 261,               /* T_end_row  */
+    T_html = 262,                  /* T_html  */
+    T_end_html = 263,              /* T_end_html  */
+    T_end_table = 264,             /* T_end_table  */
+    T_end_cell = 265,              /* T_end_cell  */
+    T_end_font = 266,              /* T_end_font  */
+    T_string = 267,                /* T_string  */
+    T_error = 268,                 /* T_error  */
+    T_n_italic = 269,              /* T_n_italic  */
+    T_n_bold = 270,                /* T_n_bold  */
+    T_n_underline = 271,           /* T_n_underline  */
+    T_n_overline = 272,            /* T_n_overline  */
+    T_n_sup = 273,                 /* T_n_sup  */
+    T_n_sub = 274,                 /* T_n_sub  */
+    T_n_s = 275,                   /* T_n_s  */
+    T_HR = 276,                    /* T_HR  */
+    T_hr = 277,                    /* T_hr  */
+    T_end_hr = 278,                /* T_end_hr  */
+    T_VR = 279,                    /* T_VR  */
+    T_vr = 280,                    /* T_vr  */
+    T_end_vr = 281,                /* T_end_vr  */
+    T_BR = 282,                    /* T_BR  */
+    T_br = 283,                    /* T_br  */
+    T_IMG = 284,                   /* T_IMG  */
+    T_img = 285,                   /* T_img  */
+    T_table = 286,                 /* T_table  */
+    T_cell = 287,                  /* T_cell  */
+    T_font = 288,                  /* T_font  */
+    T_italic = 289,                /* T_italic  */
+    T_bold = 290,                  /* T_bold  */
+    T_underline = 291,             /* T_underline  */
+    T_overline = 292,              /* T_overline  */
+    T_sup = 293,                   /* T_sup  */
+    T_sub = 294,                   /* T_sub  */
+    T_s = 295                      /* T_s  */
   };
+  typedef enum htmltokentype htmltoken_kind_t;
 #endif
-/* Tokens.  */
+/* Token kinds.  */
+#define HTMLEMPTY -2
+#define HTMLEOF 0
+#define HTMLerror 256
+#define HTMLUNDEF 257
 #define T_end_br 258
 #define T_end_img 259
 #define T_row 260
@@ -153,7 +163,7 @@ extern int htmldebug;
 #if ! defined HTMLSTYPE && ! defined HTMLSTYPE_IS_DECLARED
 union HTMLSTYPE
 {
-#line 180 "../../lib/common/htmlparse.y"
+#line 174 "../../lib/common/htmlparse.y"
 
   int    i;
   htmltxt_t*  txt;
@@ -163,7 +173,7 @@ union HTMLSTYPE
   htmlimg_t*   img;
   row_t *p;
 
-#line 167 "htmlparse.h"
+#line 177 "htmlparse.h"
 
 };
 typedef union HTMLSTYPE HTMLSTYPE;
@@ -173,18 +183,16 @@ typedef union HTMLSTYPE HTMLSTYPE;
 
 
 
+
 int htmlparse (htmlscan_t *scanner);
+
 /* "%code provides" blocks.  */
 #line 36 "../../lib/common/htmlparse.y"
 
 
-DEFINE_LIST(sfont, textfont_t *)
-
 static inline void free_ti(textspan_t item) {
   free(item.str);
 }
-
-DEFINE_LIST_WITH_DTOR(textspans, textspan_t, free_ti)
 
 static inline void free_hi(htextspan_t item) {
   for (size_t i = 0; i < item.nitems; i++) {
@@ -193,15 +201,13 @@ static inline void free_hi(htextspan_t item) {
   free(item.items);
 }
 
-DEFINE_LIST_WITH_DTOR(htextspans, htextspan_t, free_hi)
-
 struct htmlparserstate_s {
   htmllabel_t* lbl;       /* Generated label */
   htmltbl_t*   tblstack;  /* Stack of tables maintained during parsing */
-  textspans_t  fitemList;
-  htextspans_t fspanList;
+  LIST(textspan_t)  fitemList;
+  LIST(htextspan_t) fspanList;
   agxbuf*      str;       /* Buffer for text */
-  sfont_t      fontstack;
+  LIST(textfont_t *)      fontstack;
   GVC_t*       gvc;
 };
 
@@ -229,6 +235,6 @@ struct htmlscan_s {
   htmlparserstate_t parser;
 };
 
-#line 233 "htmlparse.h"
+#line 239 "htmlparse.h"
 
 #endif /* !YY_HTML_HTMLPARSE_H_INCLUDED  */

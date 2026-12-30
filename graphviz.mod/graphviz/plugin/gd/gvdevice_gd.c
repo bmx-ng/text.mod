@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -39,7 +39,7 @@ void gvdevice_gd_putC (gdIOCtx *context, int C)
 }
 
 #ifdef HAVE_PANGOCAIRO
-typedef enum {
+enum {
 	FORMAT_GIF,
 	FORMAT_JPEG,
 	FORMAT_PNG,
@@ -47,13 +47,25 @@ typedef enum {
 	FORMAT_GD,
 	FORMAT_GD2,
 	FORMAT_XBM,
-} format_type;
+};
+
+/// convert a double to unsigned, clamping as necessary
+static unsigned d2u(double v) {
+  if (v > UINT_MAX) {
+    return UINT_MAX;
+  }
+  if (v < 0) {
+    return 0;
+  }
+  const double rounded = round(v);
+  return (unsigned)rounded;
+}
 
 static void gd_format(GVJ_t * job)
 {
     gdImagePtr im;
     unsigned int x, y;
-    const unsigned char *data = (unsigned char *)job->imagedata;
+    const unsigned char *data = job->imagedata;
     unsigned int width = job->width;
     unsigned int height = job->height;
     gd_context_t gd_context;
@@ -80,6 +92,8 @@ static void gd_format(GVJ_t * job)
 	        im->tpixels[y][x] = color;
 	    }
         }
+        gdImageResolutionX(im) = d2u(job->dpi.x);
+        gdImageResolutionY(im) = d2u(job->dpi.y);
         break;
 #endif
     default:
@@ -107,12 +121,10 @@ static void gd_format(GVJ_t * job)
     }
 
     switch (job->device.id) {
-#ifdef HAVE_GD_GIF
     case FORMAT_GIF:
 	gdImageTrueColorToPalette(im, 0, 256);
 	gdImageGifCtx(im, &gd_context.ctx);
         break;
-#endif
 
 #ifdef HAVE_GD_JPEG
     case FORMAT_JPEG:
@@ -148,16 +160,12 @@ static void gd_format(GVJ_t * job)
 	gdImageGd2(im, job->output_file, GD2_CHUNKSIZE, GD2_COMPRESSED);
 	break;
 
-#ifdef HAVE_GD_GIF
     case FORMAT_WBMP:
 	{
 	    /* Use black for the foreground color for the B&W wbmp image. */
             int black = gdImageColorResolveAlpha(im, 0, 0, 0, gdAlphaOpaque);
 	    gdImageWBMPCtx(im, black, &gd_context.ctx);
 	}
-	break;
-#endif
-
 	break;
     default:
 	break;
@@ -192,11 +200,8 @@ static gvdevice_features_t device_features_gd_no_writer = {
 
 gvplugin_installed_t gvdevice_gd_types[] = {
 #ifdef HAVE_PANGOCAIRO
-
-#ifdef HAVE_GD_GIF
     {FORMAT_GIF, "gif:cairo", 10, &gd_engine, &device_features_gd},
     {FORMAT_WBMP, "wbmp:cairo", 5, &gd_engine, &device_features_gd},
-#endif
 
 #ifdef HAVE_GD_JPEG
     {FORMAT_JPEG, "jpe:cairo", 5, &gd_engine, &device_features_gd},

@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -61,9 +61,6 @@ extern "C" {
 	    } \
 	  } \
 	}
-
-/* extensions to sfvprintf/sfvscanf */
-#define FP_SET(fp,fn)	(fp < 0 ? (fn += 1) : (fn = fp) )
 
     typedef union {
 	int i, *ip;
@@ -129,7 +126,6 @@ extern "C" {
 #define _Sfneg10	(_Sftable.sf_neg10)
 #define _Sfdec		(_Sftable.sf_dec)
 #define _Sfdigits	(_Sftable.sf_digits)
-#define _Sfcvinit	(_Sftable.sf_cvinit)
 #define _Sffmtintf	(_Sftable.sf_fmtintf)
 #define _Sfcv36		(_Sftable.sf_cv36)
 #define _Sfcv64		(_Sftable.sf_cv64)
@@ -139,58 +135,11 @@ extern "C" {
 	long double sf_neg10[SF_MAXEXP10]; ///< negative powers of 10
 	uchar sf_dec[200];	/* ascii reps of values < 100   */
 	char *sf_digits;	/* digits for general bases     */
-	int sf_cvinit;		/* initialization state         */
-	char *(*sf_fmtintf) (const char *, int *);
+	const char *(*sf_fmtintf)(const char *);
 	uchar sf_cv36[UCHAR_MAX + 1];	/* conversion for base [2-36]   */
 	uchar sf_cv64[UCHAR_MAX + 1];	/* conversion for base [37-64]  */
 	uchar sf_type[UCHAR_MAX + 1];	/* conversion formats&types     */
     } Sftab_t;
-
-/* sfucvt() converts decimal integers to ASCII */
-#define SFDIGIT(v,scale,digit) \
-	{ if(v < 5*scale) \
-		if(v < 2*scale) \
-			if(v < 1*scale) \
-				{ digit = '0'; } \
-			else	{ digit = '1'; v -= 1*scale; } \
-		else	if(v < 3*scale) \
-				{ digit = '2'; v -= 2*scale; } \
-			else if(v < 4*scale) \
-				{ digit = '3'; v -= 3*scale; } \
-			else	{ digit = '4'; v -= 4*scale; } \
-	  else	if(v < 7*scale) \
-			if(v < 6*scale) \
-				{ digit = '5'; v -= 5*scale; } \
-			else	{ digit = '6'; v -= 6*scale; } \
-		else	if(v < 8*scale) \
-				{ digit = '7'; v -= 7*scale; } \
-			else if(v < 9*scale) \
-				{ digit = '8'; v -= 8*scale; } \
-			else	{ digit = '9'; v -= 9*scale; } \
-	}
-#define sfucvt(v,s,n,list,type,utype) \
-	{ while((utype)v >= 10000) \
-	  {	n = v; v = (type)(((utype)v)/10000); \
-		n = (type)((utype)n - ((utype)v)*10000); \
-	  	s -= 4; SFDIGIT(n,1000,s[0]); SFDIGIT(n,100,s[1]); \
-			s[2] = *(list = (char*)_Sfdec + (n <<= 1)); s[3] = *(list+1); \
-	  } \
-	  if(v < 100) \
-	  { if(v < 10) \
-	    { 	s -= 1; s[0] = (char)('0'+v); \
-	    } else \
-	    { 	s -= 2; s[0] = *(list = (char*)_Sfdec + (v <<= 1)); s[1] = *(list+1); \
-	    } \
-	  } else \
-	  { if(v < 1000) \
-	    { 	s -= 3; SFDIGIT(v,100,s[0]); \
-			s[1] = *(list = (char*)_Sfdec + (v <<= 1)); s[2] = *(list+1); \
-	    } else \
-	    {	s -= 4; SFDIGIT(v,1000,s[0]); SFDIGIT(v,100,s[1]); \
-			s[2] = *(list = (char*)_Sfdec + (v <<= 1)); s[3] = *(list+1); \
-	    } \
-	  } \
-	}
 
     extern Sftab_t _Sftable;
 

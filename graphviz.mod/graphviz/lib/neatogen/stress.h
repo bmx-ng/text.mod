@@ -1,14 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
+
+#include <util/api.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,21 +32,21 @@ extern "C" {
 
     /* Full dense stress optimization (equivalent to Kamada-Kawai's energy) */
     /* Slowest and most accurate optimization */
-    extern int stress_majorization_kD_mkernel(vtx_data * graph,	/* Input graph in sparse representation */
+PRIVATE int stress_majorization_kD_mkernel(vtx_data * graph,	/* Input graph in sparse representation */
 					      int n,	/* Number of nodes */
 					      double **coords,	/* coordinates of nodes (output layout)  */
 					      node_t **nodes,	/* original nodes  */
-					      int dim,	/* dimemsionality of layout */
+					      int dim,	/* dimensionality of layout */
 					      int opts,	/* option flags */
 					      int model,	/* model */
 					      int maxi	/* max iterations */
 	);
 
-extern float *compute_apsp_packed(vtx_data * graph, int n);
-extern float *compute_apsp_artificial_weights_packed(vtx_data *graph, int n);
-extern float* circuitModel(vtx_data * graph, int nG);
-extern float* mdsModel (vtx_data * graph, int nG);
-extern int initLayout(int n, int dim, double **coords, node_t **nodes);
+PRIVATE float *compute_apsp_packed(vtx_data * graph, int n);
+PRIVATE float *compute_apsp_artificial_weights_packed(vtx_data *graph, int n);
+PRIVATE float* circuitModel(vtx_data * graph, int nG);
+PRIVATE float* mdsModel (vtx_data * graph, int nG);
+PRIVATE int initLayout(int n, int dim, double **coords, node_t **nodes);
 
 #ifdef __cplusplus
 }

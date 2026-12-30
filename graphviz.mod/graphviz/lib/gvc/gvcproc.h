@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,12 +13,14 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <util/unused.h>
 
 /* these are intended to be private entry points - see gvc.h for the public ones */
 
 /* configuration */
 
-    char *gvconfig_libdir(GVC_t * gvc);
+    /// The return value is heap-allocated and should be freed by the caller.
+    WUR char *gvconfig_libdir(GVC_t *gvc);
     void gvconfig(GVC_t * gvc, bool rescan);
     char *gvhostname(void);
 

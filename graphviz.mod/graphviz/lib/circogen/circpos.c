@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -21,6 +21,7 @@
 #include	<math.h>
 #include	<stddef.h>
 #include	<util/alloc.h>
+#include	<util/list.h>
 
 /* The function determines how much the block should be rotated
  * for best positioning with parent, assuming its center is at x and y
@@ -47,10 +48,9 @@
  *    alpha = theta + M_PI/2 - phi - arcsin((l/R)*(cos phi))
  */
 static double getRotation(block_t *sn, double x, double y, double theta) {
-    double mindist2;
     Agraph_t *subg;
     Agnode_t *n, *closest_node, *neighbor;
-    double len2, newX, newY;
+    double newX, newY;
 
     subg = sn->sub_graph;
 
@@ -64,7 +64,7 @@ static double getRotation(block_t *sn, double x, double y, double theta) {
 	return theta;
     }
 
-    size_t count = nodelist_size(list);
+    size_t count = LIST_SIZE(list);
     if (count == 2) {
 	return theta - M_PI / 2.0;
     }
@@ -73,7 +73,7 @@ static double getRotation(block_t *sn, double x, double y, double theta) {
     neighbor = CHILD(sn);
     newX = ND_pos(neighbor)[0] + x;
     newY = ND_pos(neighbor)[1] + y;
-    mindist2 = LEN2(newX, newY);    /* save sqrts by using sqr of dist to find min */
+    double mindist2 = hypot(newX, newY);
     closest_node = neighbor;
 
     for (n = agfstnode(subg); n; n = agnxtnode(subg, n)) {
@@ -83,7 +83,7 @@ static double getRotation(block_t *sn, double x, double y, double theta) {
 	newX = ND_pos(n)[0] + x;
 	newY = ND_pos(n)[1] + y;
 
-	len2 = LEN2(newX, newY);
+	const double len2 = hypot(newX, newY);
 	if (len2 < mindist2) {
 	    mindist2 = len2;
 	    closest_node = n;
@@ -142,12 +142,12 @@ static void applyDelta(block_t * sn, double x, double y, double rotate)
 	applyDelta(child, x, y, rotate);
 }
 
-/* firstangle and lastangle give the range of child angles.
+/* `firstAngle` and `lastAngle` give the range of child angles.
  * These are set and used only when a block has just 1 node.
  * And are used to give the center angle between the two extremes.
  * The parent will then be attached at PI - center angle (parent_pos).
  * If this block has no children, this is PI. Otherwise, positionChildren will
- * be called once with the blocks node. firstangle will be 0, with
+ * be called once with the blocks node. `firstAngle` will be 0, with
  * succeeding angles increasing. 
  * position can always return the center angle - PI, since the block
  * must have children and if the block has 1 node, the limits will be
@@ -186,9 +186,7 @@ getInfo (posinfo_t* pi, posstate * stp, double min_dist)
     for (child = stp->cp; child; child = child->next) {
 	if (BLK_PARENT(child) == pi->n) {
 	    childCount++;
-	    if (maxRadius < child->radius) {
-		maxRadius = child->radius;
-	    }
+	    maxRadius = fmax(maxRadius, child->radius);
 	    diameter += 2 * child->radius + min_dist;
 	}
     }
@@ -236,8 +234,7 @@ static void positionChildren(posinfo_t *info, posstate *stp, size_t length,
     else
 	childAngle = info->theta - info->diameter / (2 * childRadius);
 
-    if ((childRadius + info->maxRadius) > snRadius)
-	snRadius = childRadius + info->maxRadius;
+    snRadius = fmax(snRadius, childRadius + info->maxRadius);
 
     mindistAngle = min_dist / childRadius;
 
@@ -245,7 +242,7 @@ static void positionChildren(posinfo_t *info, posstate *stp, size_t length,
     for (child = stp->cp; child; child = child->next) {
 	if (BLK_PARENT(child) != info->n)
 	    continue;
-	if (nodelist_is_empty(&child->circle_list))
+	if (LIST_IS_EMPTY(&child->circle_list))
 	    continue;
 
 	incidentAngle = child->radius / childRadius;
@@ -315,7 +312,7 @@ static double position(size_t childCount, size_t length, nodelist_t *nodepath,
     double maxRadius = 0.0;
     double angle;
     double theta = 0.0;
-    posinfo_t* parents = gv_calloc(childCount, sizeof(posinfo_t));
+    posinfo_t* parents = gv_calloc(LIST_SIZE(nodepath), sizeof(posinfo_t));
     int num_parents = 0;
     posinfo_t* next;
     posinfo_t* curr;
@@ -329,8 +326,8 @@ static double position(size_t childCount, size_t length, nodelist_t *nodepath,
     state.firstAngle = -1;
     state.lastAngle = -1;
 
-    for (size_t item = 0; item < nodelist_size(nodepath); ++item) {
-	Agnode_t *n = nodelist_get(nodepath, item);
+    for (size_t item = 0; item < LIST_SIZE(nodepath); ++item) {
+	Agnode_t *n = LIST_GET(nodepath, item);
 
 	theta = counter * state.nodeAngle;
 	counter++;
@@ -410,7 +407,7 @@ static void doBlock(Agraph_t *g, block_t *sn, double min_dist,
     /* layout this block */
     nodelist_t longest_path = layout_block(g, sn, min_dist, state);
     sn->circle_list = longest_path;
-    size_t length = nodelist_size(&longest_path); // path contains everything in block
+    size_t length = LIST_SIZE(&longest_path); // path contains everything in block
 
     /* attach children */
     if (childCount > 0)

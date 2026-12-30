@@ -1,19 +1,20 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <common/types.h>
 #include <common/globals.h>
-#include <sparse/general.h>
 #include <mingle/ink.h>
 #include <vector>
 
@@ -238,7 +239,7 @@ double ink(const std::vector<pedge> &edges, int numEdges, int *pick,
   *ink0 = 0;
 
   /* canonicalize so that edges 1,2,3 and 3,2,1 gives the same optimal ink */
-  if (pick) vector_sort_int(numEdges, pick);
+  if (pick) std::sort(pick, pick + numEdges);
 
   begin = end = Origin;
   for (i = 0; i < numEdges; i++) {

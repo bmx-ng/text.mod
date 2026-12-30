@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -11,6 +11,7 @@
 #include "config.h"
 #include <math.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,7 @@
 #include <util/unreachable.h>
 #include "tcl_context.h"
 
-typedef enum { FORMAT_TK, } format_type;
+enum { FORMAT_TK, };
 
 static void tkgen_print_color(GVJ_t * job, gvcolor_t color)
 {
@@ -122,7 +123,9 @@ static void tkgen_begin_job(GVJ_t * job)
            job->common->info[1], job->common->info[2]);
 }
 
-static int first_periphery;
+// constants stored in `window` to note what we are traversing
+static const uintptr_t WITHIN_NODE = 1;
+static const uintptr_t WITHIN_EDGE = 2;
 
 static void tkgen_begin_graph(GVJ_t * job)
 {
@@ -134,21 +137,17 @@ static void tkgen_begin_graph(GVJ_t * job)
     }
     gvprintf(job, " Pages: %d\n", job->pagesArraySize.x * job->pagesArraySize.y);
 
-    first_periphery = 0;
+    job->window = 0;
 }
 
 static void tkgen_begin_node(GVJ_t * job)
 {
-	(void)job;
-
-	first_periphery = 1;     /* FIXME - this is an ugly hack! */
+	job->window = (void *)WITHIN_NODE;
 }
 
 static void tkgen_begin_edge(GVJ_t * job)
 {
-	(void)job;
-
-	first_periphery = -1;     /* FIXME - this is an ugly ugly hack!  Need this one for arrowheads. */
+	job->window = (void *)WITHIN_EDGE;
 }
 
 static void tkgen_textspan(GVJ_t * job, pointf p, textspan_t * span)
@@ -216,15 +215,16 @@ static void tkgen_ellipse(GVJ_t * job, pointf * A, int filled)
         gvputs(job, " -fill ");
         if (filled)
             tkgen_print_color(job, obj->fillcolor);
-        else if (first_periphery)
+        else if ((uintptr_t)job->window == WITHIN_NODE ||
+                 (uintptr_t)job->window == WITHIN_EDGE)
 	    /* tk ovals default to no fill, some fill
              * is necessary else "canvas find overlapping" doesn't
              * work as expected, use white instead */
 	    gvputs(job, "white");
 	else 
 	    gvputs(job, "\"\"");
-	if (first_periphery == 1)
-	    first_periphery = 0;
+	if ((uintptr_t)job->window == WITHIN_NODE)
+	    job->window = 0;
         gvputs(job, " -width ");
         gvprintdouble(job, obj->penwidth);
         gvputs(job, " -outline ");
@@ -271,15 +271,16 @@ static void tkgen_polygon(GVJ_t *job, pointf *A, size_t n, int filled) {
         gvputs(job, " -fill ");
         if (filled)
             tkgen_print_color(job, obj->fillcolor);
-        else if (first_periphery)
+        else if ((uintptr_t)job->window == WITHIN_NODE ||
+                 (uintptr_t)job->window == WITHIN_EDGE)
             /* tk polygons default to black fill, some fill
 	     * is necessary else "canvas find overlapping" doesn't
 	     * work as expected, use white instead */
             gvputs(job, "white");
         else
             gvputs(job, "\"\"");
-	if (first_periphery == 1) 
-	    first_periphery = 0;
+	if ((uintptr_t)job->window == WITHIN_NODE) 
+	    job->window = 0;
         gvputs(job, " -width ");
         gvprintdouble(job, obj->penwidth);
         gvputs(job, " -outline ");
@@ -311,7 +312,7 @@ static void tkgen_polyline(GVJ_t *job, pointf *A, size_t n) {
     }
 }
 
-gvrender_engine_t tkgen_engine = {
+static gvrender_engine_t tkgen_engine = {
     tkgen_begin_job,
     0,				/* tkgen_end_job */
     tkgen_begin_graph,
@@ -344,7 +345,7 @@ gvrender_engine_t tkgen_engine = {
     0,				/* tkgen_library_shape */
 };
 
-gvrender_features_t render_features_tk = {
+static gvrender_features_t render_features_tk = {
     GVRENDER_Y_GOES_DOWN
 	| GVRENDER_NO_WHITE_BG, /* flags */
     4.,                         /* default pad - graph units */
@@ -353,7 +354,7 @@ gvrender_features_t render_features_tk = {
     COLOR_STRING,		/* color_type */
 };
 
-gvdevice_features_t device_features_tk = {
+static gvdevice_features_t device_features_tk = {
     0,				/* flags */
     {0.,0.},			/* default margin - points */
     {0.,0.},                    /* default page width, height - points */

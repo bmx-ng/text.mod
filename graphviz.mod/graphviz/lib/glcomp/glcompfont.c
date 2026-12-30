@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <glcomp/glcompfont.h>
 #include <glcomp/glcompset.h>
@@ -43,8 +45,8 @@ void glDeleteFont(glCompFont * f)
     *f = (glCompFont){0};
 }
 
-glCompFont glNewFont(glCompSet *s, char *text, glCompColor *c, char *fontdesc,
-                     int fs, bool is2D) {
+glCompFont glNewFont(glCompSet *s, const char *text, glCompColor *c,
+                     char *fontdesc, int fs, bool is2D) {
     glCompFont font = {0};
     font.color.R = c->R;
     font.color.G = c->G;
@@ -67,7 +69,7 @@ glCompFont glNewFont(glCompSet *s, char *text, glCompColor *c, char *fontdesc,
 
 }
 
-glCompFont glNewFontFromParent(glCompObj *o, char *text) {
+glCompFont glNewFontFromParent(glCompObj *o, const char *text) {
     glCompCommon *parent;
     glCompFont font = {0};
     parent = o->common.parent;
@@ -106,8 +108,8 @@ glCompFont glNewFontFromParent(glCompObj *o, char *text) {
 }
 
 /*texture base 3d text rendering*/
-void glCompDrawText3D(glCompFont f, float x, float y, double z, float w,
-                      float h) {
+void glCompDrawText3D(glCompFont f, double x, double y, double z, double w,
+                      double h) {
 	glEnable(GL_BLEND);		// Turn Blending On
 	glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
 	glEnable(GL_TEXTURE_2D);
@@ -125,8 +127,8 @@ void glCompDrawText3D(glCompFont f, float x, float y, double z, float w,
 
 }
 
-void glCompDrawText(glCompFont f, float x, float y) {
-    glRasterPos2f(x, y);
+void glCompDrawText(glCompFont f, double x, double y) {
+    glRasterPos2d(x, y);
     glDrawPixels(f.tex->width, f.tex->height, GL_RGBA, GL_UNSIGNED_BYTE,  f.tex->data);
 }
 

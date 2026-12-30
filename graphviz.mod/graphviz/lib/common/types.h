@@ -8,9 +8,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -208,7 +208,7 @@ typedef union inside_t {
 	double pht2;	/* as above, but only primitive nodes   */
 	bool candidate;	/* for transpose () */
 	bool valid;
-	int cache_nc;		/* caches number of crossings */
+	int64_t cache_nc;		/* caches number of crossings */
 	adjmatrix_t *flat;
     } rank_t;
 
@@ -610,11 +610,11 @@ typedef enum {NATIVEFONTS,PSFONTS,SVGFONTS} fontname_kind;
 /// @ingroup cgraph_node
 #define agfindnode(g,n) (agnode(g,n,0))
 /// @ingroup cgraph_graph
-#define agfindgraphattr(g,a) (agattr(g,AGRAPH,a,NULL))
+#define agfindgraphattr(g,a) (agattr_text(g,AGRAPH,a,NULL))
 /// @ingroup cgraph_node
-#define agfindnodeattr(g,a) (agattr(g,AGNODE,a,NULL))
+#define agfindnodeattr(g,a) (agattr_text(g,AGNODE,a,NULL))
 /// @ingroup cgraph_edge
-#define agfindedgeattr(g,a) (agattr(g,AGEDGE,a,NULL))
+#define agfindedgeattr(g,a) (agattr_text(g,AGEDGE,a,NULL))
 
     typedef struct {
 	int flags;

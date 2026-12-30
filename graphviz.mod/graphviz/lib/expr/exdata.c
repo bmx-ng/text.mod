@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,6 +14,8 @@
  *
  * expression library readonly tables
  */
+
+#include "config.h"
 
 static const char id[] = "\n@(#)$Id: libexpr (AT&T Research) 2011-06-30 $\0\n";
 
@@ -28,7 +30,7 @@ Exid_t		exbuiltin[] =
 
 	EX_ID("string",	DECLARE,	STRING,		STRING),
 
-	/* order not important after this point (but sorted anyway) */
+	// order not important after this point
 
 	EX_ID("break",	BREAK,		BREAK,		0),
 	EX_ID("case",	CASE,		CASE,		0),
@@ -63,7 +65,6 @@ Exid_t		exbuiltin[] =
 	EX_ID("unset",	UNSET,		UNSET,		0),
 	EX_ID("unsigned",DECLARE,	UNSIGNED,	UNSIGNED),
 	EX_ID("void",	DECLARE,	VOIDTYPE,	0),
-	EX_ID("while",	WHILE,		WHILE,		0),
 	EX_ID("while",	WHILE,		WHILE,		0),
 	EX_ID({0},		0,		0,		0)
 

@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <common/render.h>
@@ -22,22 +24,19 @@
 #endif
 #include <cairo-svg.h>
 
-typedef enum {
+enum {
     FORMAT_SVG_CAIRO,
-} format_type;
-
+};
 
 static void gvloadimage_rsvg_free(usershape_t *us)
 {
   g_object_unref(us->data);
 }
 
-static RsvgHandle* gvloadimage_rsvg_load(GVJ_t * job, usershape_t *us)
-{
+static RsvgHandle *gvloadimage_rsvg_load(usershape_t *us) {
     RsvgHandle* rsvgh = NULL;
     GError *err = NULL;
 
-    assert(job);
     assert(us);
     assert(us->name);
 
@@ -90,7 +89,7 @@ static void gvloadimage_rsvg_cairo(GVJ_t * job, usershape_t *us, boxf b, bool fi
 {
     (void)filled;
 
-    RsvgHandle* rsvgh = gvloadimage_rsvg_load(job, us);
+    RsvgHandle* rsvgh = gvloadimage_rsvg_load(us);
 
     cairo_t *cr = job->context; /* target context */
     cairo_surface_t *surface;	 /* source surface */

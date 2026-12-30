@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <glcomp/glcomptexture.h>
@@ -92,8 +94,8 @@ glCompTex *glCompSetAddNewTexImage(glCompSet *s, int width, int height,
 
 }
 
-glCompTex *glCompSetAddNewTexLabel(glCompSet *s, char *def, int fs, char *text,
-                                   bool is2D) {
+glCompTex *glCompSetAddNewTexLabel(glCompSet *s, char *def, int fs,
+                                   const char *text, bool is2D) {
     int width, height;
     glCompTex *t;
     cairo_surface_t *surface = NULL;
@@ -117,7 +119,7 @@ glCompTex *glCompSetAddNewTexLabel(glCompSet *s, char *def, int fs, char *text,
 
 
     data = glCompCreatePangoTexture(def, fs, text, &surface, &width, &height);
-    if (!data)			/*pango error , */
+    if (!data) // pango error
 	return NULL;
     t = glCompSetAddNewTexture(s, width, height, data, is2D);
     cairo_surface_destroy(surface);

@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <glcomp/glcompbutton.h>
 #include <glcomp/glcomplabel.h>
@@ -42,10 +44,7 @@ glCompButton *glCompButtonNew(void *par, float x, float y, float w, float h,
     p->base.common.functions.draw = (glcompdrawfunc_t)glCompButtonDraw;
 
     p->base.common.functions.click = glCompButtonClick;
-    p->base.common.functions.doubleclick = glCompButtonDoubleClick;
     p->base.common.functions.mousedown = glCompButtonMouseDown;
-    p->base.common.functions.mousein = glCompButtonMouseIn;
-    p->base.common.functions.mouseout = glCompButtonMouseOut;
     p->base.common.functions.mouseover = glCompButtonMouseOver;
     p->base.common.functions.mouseup = glCompButtonMouseUp;
 
@@ -121,15 +120,12 @@ void glCompButtonDraw(glCompButton * p)
     if (!p->base.common.visible)
 	return;
     /*draw panel */
-    glCompDrawRectPrism(&(ref.pos), ref.width, ref.height,
-                        p->base.common.borderWidth, 0.01f, &ref.color,
-			!p->status);
+    glCompDrawRectPrism(ref.pos, ref.width, ref.height,
+                        p->base.common.borderWidth, ref.color, !p->status);
     if (p->label)
 	p->label->base.common.functions.draw(p->label);
     if (p->image)
 	p->image->base.common.functions.draw(p->image);
-    if (p->base.common.callbacks.draw)
-	p->base.common.callbacks.draw(p); // user defined drawing routines are called here
 }
 
 void glCompButtonClick(glCompObj *o, float x, float y, glMouseButtonType t) {
@@ -144,33 +140,15 @@ void glCompButtonClick(glCompObj *o, float x, float y, glMouseButtonType t) {
 	p->base.common.callbacks.click(&p->base, x, y, t);
 }
 
-void glCompButtonDoubleClick(glCompObj *obj, float x, float y,
-			     glMouseButtonType t)
-{
-    if (obj->common.callbacks.doubleclick)
-	obj->common.callbacks.doubleclick(obj, x, y, t);
-}
-
 void glCompButtonMouseDown(glCompObj *obj, float x, float y,
 			   glMouseButtonType t)
 {
-    /*Put your internal code here */
-
+    (void)x;
+    (void)y;
+    (void)t;
     
     ((glCompButton *) obj)->refStatus = ((glCompButton *) obj)->status;
     ((glCompButton *) obj)->status = true;
-    if (obj->common.callbacks.mousedown)
-	obj->common.callbacks.mousedown(obj, x, y, t);
-}
-
-void glCompButtonMouseIn(glCompObj *obj, float x, float y) {
-    if (obj->common.callbacks.mousein)
-	obj->common.callbacks.mousein(obj, x, y);
-}
-
-void glCompButtonMouseOut(glCompObj *obj, float x, float y) {
-    if (obj->common.callbacks.mouseout)
-	obj->common.callbacks.mouseout(obj, x, y);
 }
 
 void glCompButtonMouseOver(glCompObj *obj, float x, float y) {

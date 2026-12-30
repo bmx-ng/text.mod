@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -29,12 +29,13 @@
 #include        <gvc/gvio.h>
 
 #include	<common/const.h>
-#include <cgraph/list.h>
-#include <cgraph/strview.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/list.h>
+#include <util/path.h>
 #include <util/startswith.h>
 #include <util/strcasecmp.h>
+#include <util/strview.h>
 
 /*
  * Define an apis array of name strings using an enumerated api_t as index.
@@ -73,11 +74,8 @@ bool gvplugin_install(GVC_t *gvc, api_t api, const char *typestr, int quality,
                       gvplugin_package_t *package,
                       gvplugin_installed_t *typeptr)
 {
-    gvplugin_available_t *plugin, **pnext;
-    char *t;
-
     /* duplicate typestr to later save in the plugin list */
-    t = strdup(typestr);
+    char *const t = strdup(typestr);
     if (t == NULL)
         return false;
 
@@ -85,7 +83,7 @@ bool gvplugin_install(GVC_t *gvc, api_t api, const char *typestr, int quality,
     const strview_t type = strview(typestr, ':');
 
     /* point to the beginning of the linked list of plugins for this api */
-    pnext = &gvc->apis[api];
+    gvplugin_available_t **pnext = &gvc->apis[api];
 
     /* keep alpha-sorted and insert new duplicates ahead of old */
     while (*pnext) {
@@ -111,7 +109,7 @@ bool gvplugin_install(GVC_t *gvc, api_t api, const char *typestr, int quality,
         pnext = &(*pnext)->next;
     }
 
-    plugin = gv_alloc(sizeof(gvplugin_available_t));
+    gvplugin_available_t *const plugin = gv_alloc(sizeof(gvplugin_available_t));
     plugin->next = *pnext;
     *pnext = plugin;
     plugin->typestr = t;
@@ -153,7 +151,6 @@ static void gvplugin_activate(GVC_t * gvc, api_t api, const char *typestr,
 gvplugin_library_t *gvplugin_library_load(GVC_t *gvc, const char *pathname) {
 #ifdef ENABLE_LTDL
     lt_dlhandle hndl;
-    lt_ptr ptr;
     char *s;
     size_t len;
     char *libdir;
@@ -171,8 +168,9 @@ gvplugin_library_t *gvplugin_library_load(GVC_t *gvc, const char *pathname) {
 #endif
         agxbput(&fullpath, pathname);
     } else {
-        agxbprint(&fullpath, "%s%s%s", libdir, DIRSEP, pathname);
+        agxbprint(&fullpath, "%s%c%s", libdir, PATH_SEPARATOR, pathname);
     }
+    free(libdir);
 
     if (lt_dlinit()) {
         agerrorf("failed to init libltdl\n");
@@ -194,7 +192,7 @@ gvplugin_library_t *gvplugin_library_load(GVC_t *gvc, const char *pathname) {
     if (gvc->common.verbose >= 2)
         fprintf(stderr, "Loading %s\n", p);
 
-    s = strrchr(p, DIRSEP[0]);
+    s = strrchr(p, PATH_SEPARATOR);
     len = strlen(s);
 #if defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__)
     if (len < strlen("/gvplugin_x")) {
@@ -205,30 +203,34 @@ gvplugin_library_t *gvplugin_library_load(GVC_t *gvc, const char *pathname) {
         agxbfree(&fullpath);
         return NULL;
     }
-    char *sym = gv_alloc(len + strlen(suffix) + 1);
 #if defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__)
-    strcpy(sym, s + 1);         /* strip leading "/"  */
+    const char *const no_prefix = s + 1; // strip leading “/”
 #else
-    strcpy(sym, s + 4);         /* strip leading "/lib" or "/cyg" */
+    const char *const no_prefix = s + 4; // strip leading “/lib” or “/cyg”
 #endif
 #if defined(__CYGWIN__) || defined(__MINGW32__)
-    s = strchr(sym, '-');       /* strip trailing "-1.dll" */
+    // strip trailing “-1.dll”
+    const strview_t no_suffix = strview(no_prefix, '-');
 #else
-    s = strchr(sym, '.');       /* strip trailing ".so.0" or ".dll" or ".sl" */
+    // strip trailing “.so.0” or “.dll” or “.sl”
+    const strview_t no_suffix = strview(no_prefix, '.');
 #endif
-    strcpy(s, suffix);          /* append "_LTX_library" */
+    agxbuf sym_buf = {0};
+    // append “_LTX_library”
+    agxbprint(&sym_buf, "%.*s%s", (int)no_suffix.size, no_suffix.data, suffix);
 
-    ptr = lt_dlsym(hndl, sym);
+    const char *const sym = agxbuse(&sym_buf);
+    lt_ptr ptr = lt_dlsym(hndl, sym);
     if (!ptr) {
         agerrorf("failed to resolve %s in %s\n", sym, p);
-        free(sym);
-        agxbfree(&fullpath);
-        return NULL;
     }
-    free(sym);
+    agxbfree(&sym_buf);
     agxbfree(&fullpath);
-    return (gvplugin_library_t *)ptr;
+    return ptr;
 #else
+    (void)gvc;
+    (void)pathname;
+
     agerrorf("dynamic loading not available\n");
     return NULL;
 #endif
@@ -414,8 +416,6 @@ char *gvplugin_list(GVC_t * gvc, api_t api, const char *str)
     return bp;
 }
 
-DEFINE_LIST(strs, char*)
-
 /* gvPluginList:
  * Return list of plugins of type kind.
  * The size of the list is stored in sz.
@@ -427,7 +427,7 @@ DEFINE_LIST(strs, char*)
 char **gvPluginList(GVC_t *gvc, const char *kind, int *sz) {
     size_t api;
     const gvplugin_available_t *pnext, *plugin;
-    strs_t list = {0};
+    LIST(char *) list = {0};
 
     if (!kind)
         return NULL;
@@ -447,13 +447,16 @@ char **gvPluginList(GVC_t *gvc, const char *kind, int *sz) {
         /* list only one instance of type */
         strview_t q = strview(pnext->typestr, ':');
         if (!typestr_last.data || !strview_case_eq(typestr_last, q)) {
-            strs_append(&list, strview_str(q));
+            LIST_APPEND(&list, strview_str(q));
         }
         typestr_last = q;
     }
 
-    *sz = (int)strs_size(&list);
-    return strs_detach(&list);
+    char **ret;
+    size_t size;
+    LIST_DETACH(&list, &ret, &size);
+    *sz = (int)size;
+    return ret;
 }
 
 void gvplugin_write_status(GVC_t * gvc)
@@ -483,27 +486,20 @@ void gvplugin_write_status(GVC_t * gvc)
 
 Agraph_t *gvplugin_graph(GVC_t * gvc)
 {
-    Agraph_t *g, *sg, *ssg;
-    Agnode_t *n, *m, *loadimage_n, *renderer_n, *device_n, *textlayout_n, *layout_n;
-    Agedge_t *e;
-    Agsym_t *a;
-    gvplugin_package_t *package;
-    const gvplugin_available_t *pnext;
-    char *p, *q, *lq, *t;
-    int neededge_loadimage, neededge_device;
+    char *p;
 
-    g = agopen("G", Agdirected, NULL);
-    agattr(g, AGRAPH, "label", "");
-    agattr(g, AGRAPH, "rankdir", "");
-    agattr(g, AGRAPH, "rank", "");
-    agattr(g, AGRAPH, "ranksep", "");
-    agattr(g, AGNODE, "label", NODENAME_ESC);
-    agattr(g, AGNODE, "shape", "");
-    agattr(g, AGNODE, "style", "");
-    agattr(g, AGNODE, "width", "");
-    agattr(g, AGEDGE, "style", "");
+    Agraph_t *const g = agopen("G", Agdirected, NULL);
+    agattr_text(g, AGRAPH, "label", "");
+    agattr_text(g, AGRAPH, "rankdir", "");
+    agattr_text(g, AGRAPH, "rank", "");
+    agattr_text(g, AGRAPH, "ranksep", "");
+    agattr_text(g, AGNODE, "label", NODENAME_ESC);
+    agattr_text(g, AGNODE, "shape", "");
+    agattr_text(g, AGNODE, "style", "");
+    agattr_text(g, AGNODE, "width", "");
+    agattr_text(g, AGEDGE, "style", "");
 
-    a = agfindgraphattr(g, "rankdir");
+    Agsym_t *a = agfindgraphattr(g, "rankdir");
     agxset(g, a, "LR");
 
     a = agfindgraphattr(g, "ranksep");
@@ -513,21 +509,27 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
     agxset(g, a, "Plugins");
 
     agxbuf buf = {0};
-    for (package = gvc->packages; package; package = package->next) {
-        loadimage_n = renderer_n = device_n = textlayout_n = layout_n = NULL;
-        neededge_loadimage = neededge_device = 0;
+    for (const gvplugin_package_t *package = gvc->packages; package; package = package->next) {
+        Agnode_t *loadimage_n = NULL;
+        Agnode_t *renderer_n = NULL;
+        Agnode_t *device_n = NULL;
+        Agnode_t *textlayout_n = NULL;
+        Agnode_t *layout_n = NULL;
+        bool neededge_loadimage = false;
+        bool neededge_device = false;
         agxbprint(&buf, "cluster_%s", package->name);
-        sg = agsubg(g, agxbuse(&buf), 1);
+        Agraph_t *const sg = agsubg(g, agxbuse(&buf), 1);
         a = agfindgraphattr(sg, "label");
         agxset(sg, a, package->name);
         for (size_t api = 0; api < ARRAY_SIZE(api_names); api++) {
             agxbprint(&buf, "%s_%s", package->name, api_names[api]);
-            ssg = agsubg(sg, agxbuse(&buf), 1);
+            Agraph_t *const ssg = agsubg(sg, agxbuse(&buf), 1);
             a = agfindgraphattr(ssg, "rank");
             agxset(ssg, a, "same");
-            for (pnext = gvc->apis[api]; pnext; pnext = pnext->next) {
+            for (const gvplugin_available_t *pnext = gvc->apis[api]; pnext; pnext = pnext->next) {
                 if (pnext->package == package) {
-                    t = q = gv_strdup(pnext->typestr);
+                    char *const t = gv_strdup(pnext->typestr);
+                    const char *q = t;
                     if ((p = strchr(q, ':')))
                         *p++ = '\0';
                     /* Now p = renderer, e.g. "gd"
@@ -535,12 +537,12 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                      * or  q = loadimage, e.g. "png" */
                     switch (api) {
                     case API_device:
-                    case API_loadimage:
+                    case API_loadimage: {
 			/* draw device as box - record last device in plugin  (if any) in device_n */
 			/* draw loadimage as box - record last loadimage in plugin  (if any) in loadimage_n */
 
                         /* hack for aliases */
-			lq = q;
+			const char *lq = q;
                         if (startswith(q, "jp")) {
                             q = "jpg";                /* canonical - for node name */
 			    lq = "jpeg\\njpe\\njpg";  /* list - for label */
@@ -560,7 +562,7 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
 
                         agxbprint(&buf, "%s_%s_%s", package->name,
                                   api_names[api], q);
-                        n = agnode(ssg, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(ssg, agxbuse(&buf), 1);
                         a = agfindnodeattr(g, "label");
                         agxset(n, a, lq);
                         a = agfindnodeattr(g, "width");
@@ -575,7 +577,7 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                             loadimage_n = n;
 			}
                         if (!(p && *p)) {
-                            m = agfindnode(sg, "render_cg");
+                            Agnode_t *m = agfindnode(sg, "render_cg");
                             if (!m) {
                                 m = agnode(sg, "render_cg", 1);
                                 a = agfindgraphattr(g, "label");
@@ -584,32 +586,39 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                             agedge(sg, m, n, NULL, 1);
                         }
                         break;
-                    case API_render:
+                    }
+                    case API_render: {
 			/* draw renderers as ellipses - record last renderer in plugin (if any) in renderer_n */
                         agxbprint(&buf, "%s_%s", api_names[api], q);
-                        renderer_n = n = agnode(ssg, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(ssg, agxbuse(&buf), 1);
+                        renderer_n = n;
                         a = agfindnodeattr(g, "label");
                         agxset(n, a, q);
                         break;
-                    case API_textlayout:
+                    }
+                    case API_textlayout: {
 			/* draw textlayout  as invtriangle - record last textlayout in plugin  (if any) in textlayout_n */
 			/* FIXME? only one textlayout is loaded. Why? */
                         agxbprint(&buf, "%s_%s", api_names[api], q);
-                        textlayout_n = n = agnode(ssg, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(ssg, agxbuse(&buf), 1);
+                        textlayout_n = n;
                         a = agfindnodeattr(g, "shape");
                         agxset(n, a, "invtriangle");
                         a = agfindnodeattr(g, "label");
                         agxset(n, a, "T");
                         break;
-                    case API_layout:
+                    }
+                    case API_layout: {
 			/* draw textlayout  as hexagon - record last layout in plugin  (if any) in layout_n */
                         agxbprint(&buf, "%s_%s", api_names[api], q);
-                        layout_n = n = agnode(ssg, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(ssg, agxbuse(&buf), 1);
+                        layout_n = n;
                         a = agfindnodeattr(g, "shape");
                         agxset(n, a, "hexagon");
                         a = agfindnodeattr(g, "label");
                         agxset(n, a, q);
                         break;
+                    }
                     default:
                         break;
                     }
@@ -619,9 +628,10 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
             // add some invisible nodes (if needed) and invisible edges to 
             //    improve layout of cluster
             if (api == API_loadimage && !loadimage_n) {
-		neededge_loadimage = 1;
+		neededge_loadimage = true;
                 agxbprint(&buf, "%s_%s_invis", package->name, api_names[api]);
-                loadimage_n = n = agnode(ssg, agxbuse(&buf), 1);
+                Agnode_t *n = agnode(ssg, agxbuse(&buf), 1);
+                loadimage_n = n;
                 a = agfindnodeattr(g, "style");
                 agxset(n, a, "invis");
                 a = agfindnodeattr(g, "label");
@@ -637,24 +647,26 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                 a = agfindnodeattr(g, "label");
                 agxset(n, a, "");
 
-                e = agedge(g, n, loadimage_n, NULL, 1);
+                Agedge_t *const e = agedge(g, n, loadimage_n, NULL, 1);
                 a = agfindedgeattr(g, "style");
                 agxset(e, a, "invis");
 	    }
             if (api == API_render && !renderer_n) {
-		neededge_loadimage = 1;
-		neededge_device = 1;
+		neededge_loadimage = true;
+		neededge_device = true;
                 agxbprint(&buf, "%s_%s_invis", package->name, api_names[api]);
-                renderer_n = n = agnode(ssg, agxbuse(&buf), 1);
+                Agnode_t *n = agnode(ssg, agxbuse(&buf), 1);
+                renderer_n = n;
                 a = agfindnodeattr(g, "style");
                 agxset(n, a, "invis");
                 a = agfindnodeattr(g, "label");
                 agxset(n, a, "");
 	    }
             if (api == API_device && !device_n) {
-		neededge_device = 1;
+		neededge_device = true;
                 agxbprint(&buf, "%s_%s_invis", package->name, api_names[api]);
-                device_n = n = agnode(ssg, agxbuse(&buf), 1);
+                Agnode_t *n = agnode(ssg, agxbuse(&buf), 1);
+                device_n = n;
                 a = agfindnodeattr(g, "style");
                 agxset(n, a, "invis");
                 a = agfindnodeattr(g, "label");
@@ -664,35 +676,36 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
 	    }
         }
         if (neededge_loadimage) {
-            e = agedge(sg, loadimage_n, renderer_n, NULL, 1);
+            Agedge_t *const e = agedge(sg, loadimage_n, renderer_n, NULL, 1);
             a = agfindedgeattr(g, "style");
             agxset(e, a, "invis");
         }
         if (neededge_device) {
-            e = agedge(sg, renderer_n, device_n, NULL, 1);
+            Agedge_t *const e = agedge(sg, renderer_n, device_n, NULL, 1);
             a = agfindedgeattr(g, "style");
             agxset(e, a, "invis");
         }
         if (textlayout_n) {
-            e = agedge(sg, loadimage_n, textlayout_n, NULL, 1);
+            Agedge_t *const e = agedge(sg, loadimage_n, textlayout_n, NULL, 1);
             a = agfindedgeattr(g, "style");
             agxset(e, a, "invis");
         }
         if (layout_n) {
-            e = agedge(sg, loadimage_n, layout_n, NULL, 1);
+            Agedge_t *const e = agedge(sg, loadimage_n, layout_n, NULL, 1);
             a = agfindedgeattr(g, "style");
             agxset(e, a, "invis");
         }
     }
 
-    ssg = agsubg(g, "output_formats", 1);
+    Agraph_t *const ssg = agsubg(g, "output_formats", 1);
     a = agfindgraphattr(ssg, "rank");
     agxset(ssg, a, "same");
-    for (package = gvc->packages; package; package = package->next) {
+    for (const gvplugin_package_t *package = gvc->packages; package; package = package->next) {
         for (size_t api = 0; api < ARRAY_SIZE(api_names); api++) {
-            for (pnext = gvc->apis[api]; pnext; pnext = pnext->next) {
+            for (const gvplugin_available_t *pnext = gvc->apis[api]; pnext; pnext = pnext->next) {
                 if (pnext->package == package) {
-                    t = q = gv_strdup(pnext->typestr);
+                    char *const t = gv_strdup(pnext->typestr);
+                    const char *q = t;
                     if ((p = strchr(q, ':')))
                         *p++ = '\0';
                     /* Now p = renderer, e.g. "gd"
@@ -700,7 +713,7 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                      * or  q = imageloader, e.g. "png" */
 
  		    /* hack for aliases */
-                    lq = q;
+                    const char *lq = q;
                     if (startswith(q, "jp")) {
                         q = "jpg";                /* canonical - for node name */
                         lq = "jpeg\\njpe\\njpg";  /* list - for label */
@@ -722,10 +735,10 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                     case API_device: {
                         agxbprint(&buf, "%s_%s_%s", package->name,
                                   api_names[api], q);
-                        n = agnode(g, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(g, agxbuse(&buf), 1);
                         agxbprint(&buf, "output_%s", q);
                         char *const output = agxbuse(&buf);
-                        m = agfindnode(ssg, output);
+                        Agnode_t *m = agfindnode(ssg, output);
                         if (!m) {
                             m = agnode(ssg, output, 1);
                             a = agfindnodeattr(g, "label");
@@ -733,9 +746,9 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                             a = agfindnodeattr(g, "shape");
                             agxset(m, a, "note");
                         }
-                        e = agfindedge(g, n, m);
+                        const Agedge_t *e = agfindedge(g, n, m);
                         if (!e)
-                            e = agedge(g, n, m, NULL, 1);
+                            agedge(g, n, m, NULL, 1);
                         if (p && *p) {
                             agxbprint(&buf, "render_%s", p);
                             char *const render = agxbuse(&buf);
@@ -744,17 +757,17 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                                 m = agnode(g, render, 1);
                             e = agfindedge(g, m, n);
                             if (!e)
-                                e = agedge(g, m, n, NULL, 1);
+                                agedge(g, m, n, NULL, 1);
                         }
                         break;
                     }
                     case API_loadimage: {
                         agxbprint(&buf, "%s_%s_%s", package->name,
                                   api_names[api], q);
-                        n = agnode(g, agxbuse(&buf), 1);
+                        Agnode_t *const n = agnode(g, agxbuse(&buf), 1);
                         agxbprint(&buf, "input_%s", q);
                         char *const input = agxbuse(&buf);
-                        m = agfindnode(g, input);
+                        Agnode_t *m = agfindnode(g, input);
                         if (!m) {
                             m = agnode(g, input, 1);
                             a = agfindnodeattr(g, "label");
@@ -762,9 +775,9 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                             a = agfindnodeattr(g, "shape");
                             agxset(m, a, "note");
                         }
-                        e = agfindedge(g, m, n);
+                        const Agedge_t *e = agfindedge(g, m, n);
                         if (!e)
-                            e = agedge(g, m, n, NULL, 1);
+                            agedge(g, m, n, NULL, 1);
                         agxbprint(&buf, "render_%s", p);
                         char *const render = agxbuse(&buf);
                         m = agfindnode(g, render);
@@ -772,7 +785,7 @@ Agraph_t *gvplugin_graph(GVC_t * gvc)
                             m = agnode(g, render, 1);
                         e = agfindedge(g, n, m);
                         if (!e)
-                            e = agedge(g, n, m, NULL, 1);
+                            agedge(g, n, m, NULL, 1);
                         break;
                     }
                     default:

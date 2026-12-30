@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -22,19 +22,17 @@
 
 #pragma once
 
+#include <stddef.h>
+#include <stdio.h>
+
 #define MM_MAX_LINE_LENGTH 100025
 #define MatrixMarketBanner "%%MatrixMarket"
 #define MM_MAX_TOKEN_LENGTH 64
 
 typedef enum { MS_GENERAL, MS_SYMMETRIC, MS_HERMITIAN, MS_SKEW } matrix_shape_t;
 
-typedef struct {
-  int type; ///< one of the `MATRIX_TYPE_*` values from lib/sparse
-  matrix_shape_t shape;
-} MM_typecode;
-
-int mm_read_banner(FILE * f, MM_typecode * matcode);
-int mm_read_mtx_crd_size(FILE * f, int *M, int *N, int *nz);
+int mm_read_banner(FILE *f, matrix_shape_t *shape);
+int mm_read_mtx_crd_size(FILE *f, size_t *M, int *N, size_t *nz);
 
 /********************* Matrix Market error codes ***************************/
 
@@ -65,11 +63,8 @@ int mm_read_mtx_crd_size(FILE * f, int *M, int *N, int *nz);
 #define MM_MTX_STR		"matrix"
 #define MM_COORDINATE_STR "coordinate"
 #define MM_SPARSE_STR	"coordinate"
-#define MM_COMPLEX_STR	"complex"
 #define MM_REAL_STR		"real"
-#define MM_INT_STR		"integer"
 #define MM_GENERAL_STR  "general"
 #define MM_SYMM_STR		"symmetric"
 #define MM_HERM_STR		"hermitian"
 #define MM_SKEW_STR		"skew-symmetric"
-#define MM_PATTERN_STR  "pattern"

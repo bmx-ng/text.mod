@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -16,13 +16,15 @@
  */
 
 #include "config.h"
-#include <cgraph/gv_ctype.h>
 #include <expr/exlib.h>
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <util/agxbuf.h>
+#include <util/arena.h>
+#include <util/gv_ctype.h>
 #include <util/streq.h>
 #include <util/unreachable.h>
 
@@ -314,7 +316,6 @@ extoken_fn(Expr_t* ex)
 	char*	s;
 	int	q;
 	char*		e;
-	Dt_t*		v;
 
 	if (ex->eof || ex->errors)
 		return 0;
@@ -507,8 +508,7 @@ extoken_fn(Expr_t* ex)
 			s = agxbuse(&ex->tmp);
 			if (q == '"' || (ex->disc->flags & EX_CHARSTRING))
 			{
-				if (!(ex_lval.string = vmstrdup(ex->vm, s)))
-					goto eof;
+				ex_lval.string = gv_arena_strdup(&ex->vm, s);
 				stresc(ex_lval.string);
 				return STRING;
 			}
@@ -611,20 +611,13 @@ extoken_fn(Expr_t* ex)
 					agxbputc(&ex->tmp, (char)c);
 				exunlex(ex, c);
 				s = agxbuse(&ex->tmp);
-				/* v = expr.declare ? dtview(ex->symbols, NULL) : (Dt_t*)0; FIX */
-				v = (Dt_t*)0;
 				ex_lval.id = dtmatch(ex->symbols, s);
-				if (v)
-					dtview(ex->symbols, v);
 				if (!ex_lval.id)
 				{
-					const size_t size = sizeof(Exid_t) + strlen(s) - EX_NAMELEN + 1;
-					if (!(ex_lval.id = vmalloc(ex->vm, size))) {
-						exnospace();
-						goto eof;
-					}
-					memset(ex_lval.id, 0, size);
-					strcpy(ex_lval.id->name, s);
+					const size_t s_size = strlen(s) + 1;
+					const size_t size = sizeof(Exid_t) + s_size - EX_NAMELEN;
+					ex_lval.id = gv_arena_alloc(&ex->vm, alignof(Exid_t), size);
+					memcpy(ex_lval.id->name, s, s_size);
 					ex_lval.id->lex = NAME;
 
 					/*
