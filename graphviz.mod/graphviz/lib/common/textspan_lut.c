@@ -800,17 +800,7 @@ get_metrics_for_font_variant(const struct FontFamilyMetrics *family_metrics,
 static unsigned short
 estimate_character_width_canonical(const short variant_metrics[128],
                                    unsigned character) {
-  if (character >= 128) {
-    static bool warning_already_reported = false;
-    if (!warning_already_reported) { // stderr spam prevention
-      warning_already_reported = true;
-      agwarningf(
-          "Warning: no value for width of non-ASCII character %u. Falling "
-          "back to width of space character\n",
-          character);
-    }
-    character = ' ';
-  }
+  assert(character < 128);
   short width = variant_metrics[character];
   if (width == -1) {
     static bool warning_already_reported = false;
@@ -827,6 +817,36 @@ estimate_character_width_canonical(const short variant_metrics[128],
   return (unsigned short)width;
 }
 
+// Used when no native text layout engine is available. Consume one UTF-8
+// scalar at a time, leaving the next character intact on truncated input.
+static unsigned next_scalar(const unsigned char **cursor) {
+  unsigned c = *(*cursor)++;
+  if (c < 128) return c;
+  if (c < 0xc2 || c > 0xf4) return 0xfffd;
+  unsigned remaining = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+  c &= 0x7f >> (remaining + 1);
+  for (unsigned i = 0; i < remaining; ++i) {
+    if ((**cursor & 0xc0) != 0x80) return 0xfffd;
+    c = (c << 6) | (*(*cursor)++ & 0x3f);
+  }
+  if ((remaining == 2 && c < 0x800) || (remaining == 3 && c < 0x10000) ||
+      (c >= 0xd800 && c <= 0xdfff) || c > 0x10ffff) return 0xfffd;
+  return c;
+}
+
+// Approximate advances in ems. This is deliberately a last resort, without
+// shaping or access to the actual glyphs of the requested font.
+static double fallback_advance(unsigned c) {
+  if ((c >= 0x300 && c <= 0x36f) || (c >= 0x64b && c <= 0x65f) ||
+      (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) ||
+      (c >= 0x2060 && c <= 0x206f) || (c >= 0xfe00 && c <= 0xfe0f) ||
+      c == 0xfeff) return 0;
+  if ((c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+      (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff01 && c <= 0xff60) ||
+      (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd)) return 1;
+  return 0.6;
+}
+
 double estimate_text_width_1pt(const char *font_name, const char *text,
                                bool bold, bool italic) {
   assert(font_name);
@@ -836,10 +856,20 @@ double estimate_text_width_1pt(const char *font_name, const char *text,
       get_metrics_for_font_family(font_name);
   const short *variant_metrics =
       get_metrics_for_font_variant(family_metrics, bold, italic);
-  unsigned text_width_canonical = 0;
-  for (const char *c = text; *c != '\0'; c++) {
-    text_width_canonical +=
-        estimate_character_width_canonical(variant_metrics, (unsigned char)*c);
+  double width = 0;
+  const unsigned char *cursor = (const unsigned char *)text;
+  while (*cursor) {
+    unsigned c = next_scalar(&cursor);
+    if (c == 0xa0) c = ' ';
+    // Reuse base-letter metrics for Latin-1 accents, just as for
+    // decomposed text. Leave ligatures and symbols to the estimator.
+    if (c >= 0xc0 && c <= 0xff) {
+      static const char base[] = "AAAAAA CEEEEIIII" " NOOOOO  UUUUY  "
+                                 "aaaaaa ceeeeiiii" " nooooo  uuuuy y";
+      if (base[c - 0xc0] != ' ') c = base[c - 0xc0];
+    }
+    if (c < 128) width += estimate_character_width_canonical(variant_metrics, c);
+    else width += fallback_advance(c) * family_metrics->units_per_em;
   }
-  return (double)text_width_canonical / family_metrics->units_per_em;
+  return width / family_metrics->units_per_em;
 }

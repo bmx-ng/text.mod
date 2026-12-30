@@ -56,8 +56,21 @@ is `maxX - minX` by `maxY - minY`, before renderer margins.
   before using `labelX` and `labelY`. Labels are raw DOT attributes,
   including any escapes or markup.
 
-If the bundled font metrics lack a character, Graphviz may estimate its
-width using a space. For custom rendering, measure the label in your own
+## Unicode labels
+
+Supply labels as ordinary BlitzMax strings. Graphviz measures a whole text
+span containing non-ASCII characters with DirectWrite on Windows, Pango
+on Linux or the existing Quartz engine on macOS. This lets the system
+shape mixed scripts, combine accents and find fallback fonts. Windows and
+Linux retain the bundled metrics for ASCII-only spans.
+
+Linux loads `libpangocairo-1.0.so.0` at runtime. No display server or Pango
+development headers are required. If native measurement is unavailable,
+Graphviz estimates advances per Unicode character. This fallback cannot
+shape complex scripts. Install fonts covering your labels on the machine
+performing the layout. SVG viewers may substitute different fonts.
+
+For custom rendering, measure the label in your own
 font and supply DOT node attributes such as
 `shape=box fixedsize=true width=1.5 height=0.5`. DOT takes those dimensions
 in inches. The geometry API returns them in points.

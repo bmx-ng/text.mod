@@ -157,5 +157,37 @@ Function TestPrism()
 	context.Free()
 End Function
 
+Function TestUnicodeLabels()
+	Local context:TGVGraphviz = New TGVGraphviz
+	Local labels:TAGraph = TAGraph.FromString("""
+		digraph {
+			node [shape=box margin=0 width=0 height=0 fontsize=20]
+			a [label="Café Café Café"]
+			b [label="Café Café Café"]
+			c [label="東京東京"]
+			d [label="東京東京東京東京"]
+			e [label="مرحبا بالعالم"]
+			f [label="Привет Αθήνα"]
+			g [label=<<B>東京</B> Café>]
+			a -> c [label="שלום"]
+		}
+	""")
+	Check(context.Layout(labels,"dot")=0, "Unicode label layout")
+	Local a:Double = labels.NodeGeometry("a").width
+	Local b:Double = labels.NodeGeometry("b").width
+	Local c:Double = labels.NodeGeometry("c").width
+	Local d:Double = labels.NodeGeometry("d").width
+	Check(a>0 And Abs(a-b)<2, "combining accents do not add spaces")
+	Check(c>0 And Abs(d-2*c)<3, "CJK advances")
+	For Local node:TGVNodeGeometry = EachIn labels.Geometry().nodes
+		Check(node.width>0 And node.height>0, "non-empty Unicode bounds")
+	Next
+	Local svg:String = context.ToSvg(labels)
+	Check(svg.Contains("東京") And svg.Contains("שלום"), "Unicode SVG labels")
+	labels.Free()
+	context.Free()
+End Function
+
+TestUnicodeLabels()
 TestPrism()
 Print "Graphviz layout checks passed"

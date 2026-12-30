@@ -296,6 +296,12 @@ Import "graphviz/lib/sfdpgen/sparse_solve.c"
 Import "graphviz/lib/sfdpgen/spring_electrical.c"
 Import "graphviz/lib/sfdpgen/stress_model.c"
 
+?win32
+Import "-ldwrite"
+?linux
+Import "-ldl"
+?win32 Or linux
+Import "builtins/native_text.c"
 ?macos
 Import "graphviz/plugin/quartz/gvdevice_quartz.c"
 Import "graphviz/plugin/quartz/gvloadimage_quartz.c"
