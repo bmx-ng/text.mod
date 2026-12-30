@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,10 +15,22 @@
  * expression library
  */
 
+#include "config.h"
+
 #include <expr/exlib.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+
+/// destructor for `Exid_t`
+static void free_exid(void *p) {
+  Exid_t *const exid = p;
+
+  // the `Exid_t` itself was allocated through the program’s `vm` allocator, so
+  // will be automatically deallocated, but we need to manually clean up the
+  // `local` set that is used for arrays
+  dtclose(exid->local);
+}
 
 /*
  * allocate a new expression program environment
@@ -32,12 +44,9 @@ exopen(Exdisc_t* disc)
 
 	if (!(program = calloc(1, sizeof(Expr_t))))
 		return 0;
-	program->symdisc.key = offsetof(Exid_t, name);
-	if (!(program->symbols = dtopen(&program->symdisc, Dtset)) ||
-	    !(program->vm = vmopen()) ||
-	    !(program->ve = vmopen()))
-	{
-		exclose(program, 1);
+	static Dtdisc_t symdisc = {.key = offsetof(Exid_t, name), .freef = free_exid};
+	if (!(program->symbols = dtopen(&symdisc, Dtset))) {
+		exclose(program);
 		return 0;
 	}
 	program->id = "libexpr:expr";
@@ -46,9 +55,7 @@ exopen(Exdisc_t* disc)
 	program->file[0] = stdin;
 	program->file[1] = stdout;
 	program->file[2] = stderr;
-	strcpy(program->main.name, "main");
-	program->main.lex = PROCEDURE;
-	program->main.index = PROCEDURE;
+	program->main = (Exid_t){.lex = PROCEDURE, .index = PROCEDURE, .name = "main"};
 	dtinsert(program->symbols, &program->main);
 	for (sym = exbuiltin; *sym->name; sym++)
 		dtinsert(program->symbols, sym);

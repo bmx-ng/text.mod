@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <edgepaint/intersection.h>
 #include <sparse/general.h>
@@ -113,7 +115,7 @@ static double line_segments_distance(double *p1, double *p2, double *q1, double 
 
 double intersection_angle(double *p1, double *p2, double *q1, double *q2){
 
-  /* give two lines p1--p2 and q1--q2, find their intersection agle
+  /* give two lines p1--p2 and q1--q2, find their intersection angle
      and return Abs[Cos[theta]] of that angle. 
      - If the two lines are very close, treat as if they intersect.
      - If they do not intersect or being very close, return -2.

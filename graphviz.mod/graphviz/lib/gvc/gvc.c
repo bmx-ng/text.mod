@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -25,7 +25,7 @@ GVC_t *gvContext(void)
 {
     GVC_t *gvc;
 
-    agattr(NULL, AGNODE, "label", NODENAME_ESC);
+    agattr_text(NULL, AGNODE, "label", NODENAME_ESC);
     /* default to no builtins, demand loading enabled */
     gvc = gvNEWcontext(NULL, true);
     gvconfig(gvc, false); /* configure for available plugins */
@@ -36,7 +36,7 @@ GVC_t *gvContextPlugins(const lt_symlist_t *builtins, int demand_loading)
 {
     GVC_t *gvc;
 
-    agattr(NULL, AGNODE, "label", NODENAME_ESC);
+    agattr_text(NULL, AGNODE, "label", NODENAME_ESC);
     gvc = gvNEWcontext(builtins, demand_loading);
     gvconfig(gvc, false); /* configure for available plugins */
     return gvc;
@@ -172,8 +172,8 @@ int gvRenderContext(GVC_t *gvc, graph_t *g, const char *format, void *context)
 }
 
 /* Render layout in a specified format to a malloc'ed string */
-int gvRenderData(GVC_t *gvc, graph_t *g, const char *format, char **result, unsigned int *length)
-{
+int gvRenderData(GVC_t *gvc, graph_t *g, const char *format, char **result,
+                 size_t *length) {
     int rc;
     GVJ_t *job;
 

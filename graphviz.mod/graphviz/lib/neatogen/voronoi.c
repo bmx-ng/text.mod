@@ -1,19 +1,22 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include <neatogen/mem.h>
+#include "config.h"
+
 #include <neatogen/geometry.h>
 #include <neatogen/edges.h>
 #include <neatogen/hedges.h>
 #include <neatogen/heap.h>
 #include <neatogen/voronoi.h>
+#include <util/gv_math.h>
+#include <util/list.h>
 
 #include <stdlib.h>
 #include <util/alloc.h>
@@ -36,18 +39,17 @@ static void record_pair(dual_t *d, const Site *a, const Site *b) {
 }
 
 static void sweep(Site *(*nextsite)(void *context), void *context, dual_t *dual) {
-    Site *newsite, *bot, *top, *temp, *p;
+    Site *newsite, *bot, *top, *p;
     Site *v;
     Point newintstar = {0};
     char pm;
     Halfedge *lbnd, *rbnd, *llbnd, *rrbnd, *bisector;
     Edge *e;
 
-    edgeinit();
-    siteinit();
     pq_t *pq = PQinitialize();
     bottomsite = nextsite(context);
-    ELinitialize();
+    el_state_t st = {0};
+    ELinitialize(&st);
 
     newsite = nextsite(context);
     while (1) {
@@ -58,22 +60,22 @@ static void sweep(Site *(*nextsite)(void *context), void *context, dual_t *dual)
       (PQempty(pq) || newsite->coord.y < newintstar.y ||
        (newsite->coord.y ==newintstar.y && newsite->coord.x < newintstar.x))) {
 	    /* new site is smallest */
-	    lbnd = ELleftbnd(&newsite->coord);
+	    lbnd = ELleftbnd(&st, &newsite->coord);
 	    rbnd = ELright(lbnd);
 	    bot = rightreg(lbnd);
 	    if (dual) record_pair(dual, bot, newsite);
-	    e = gvbisect(bot, newsite);
-	    bisector = HEcreate(e, le);
+	    e = gvbisect(bot, newsite, &st.allocated);
+	    bisector = HEcreate(&st, e, le);
 	    ELinsert(lbnd, bisector);
-	    if ((p = hintersect(lbnd, bisector)) != NULL) {
+	    if ((p = hintersect(lbnd, bisector, &st.allocated)) != NULL) {
 		PQdelete(pq, lbnd);
-		PQinsert(pq, lbnd, p, dist(p, newsite));
+		PQinsert(pq, lbnd, p, ngdist(p, newsite));
 	    }
 	    lbnd = bisector;
-	    bisector = HEcreate(e, re);
+	    bisector = HEcreate(&st, e, re);
 	    ELinsert(lbnd, bisector);
-	    if ((p = hintersect(bisector, rbnd)) != NULL)
-		PQinsert(pq, bisector, p, dist(p, newsite));
+	    if ((p = hintersect(bisector, rbnd, &st.allocated)) != NULL)
+		PQinsert(pq, bisector, p, ngdist(p, newsite));
 	    newsite = nextsite(context);
 	} else if (!PQempty(pq)) {
 	    /* intersection is smallest */
@@ -84,40 +86,39 @@ static void sweep(Site *(*nextsite)(void *context), void *context, dual_t *dual)
 	    bot = leftreg(lbnd);
 	    top = rightreg(rbnd);
 	    v = lbnd->vertex;
-	    makevertex(v);
-	    endpoint(lbnd->ELedge, lbnd->ELpm, v, dual == NULL);
-	    endpoint(rbnd->ELedge, rbnd->ELpm, v, dual == NULL);
+	    endpoint(lbnd->ELedge, lbnd->ELpm, v, &st.allocated, !dual);
+	    endpoint(rbnd->ELedge, rbnd->ELpm, v, &st.allocated, !dual);
 	    ELdelete(lbnd);
 	    PQdelete(pq, rbnd);
 	    ELdelete(rbnd);
 	    pm = le;
 	    if (bot->coord.y > top->coord.y) {
-		temp = bot;
-		bot = top;
-		top = temp;
+		SWAP(&bot, &top);
 		pm = re;
 	    }
 	    if (dual) record_pair(dual, bot, top);
-	    e = gvbisect(bot, top);
-	    bisector = HEcreate(e, pm);
+	    e = gvbisect(bot, top, &st.allocated);
+	    bisector = HEcreate(&st, e, pm);
 	    ELinsert(llbnd, bisector);
-	    endpoint(e, re - pm, v, dual == NULL);
-	    deref(v);
-	    if ((p = hintersect(llbnd, bisector)) != NULL) {
+	    endpoint(e, re - pm, v, &st.allocated, !dual);
+	    if ((p = hintersect(llbnd, bisector, &st.allocated)) != NULL) {
 		PQdelete(pq, llbnd);
-		PQinsert(pq, llbnd, p, dist(p, bot));
+		PQinsert(pq, llbnd, p, ngdist(p, bot));
 	    }
-	    if ((p = hintersect(bisector, rrbnd)) != NULL) {
-		PQinsert(pq, bisector, p, dist(p, bot));
+	    if ((p = hintersect(bisector, rrbnd, &st.allocated)) != NULL) {
+		PQinsert(pq, bisector, p, ngdist(p, bot));
 	    }
 	} else
 	    break;
     }
 
-    for (lbnd = ELright(ELleftend); lbnd != ELrightend; lbnd = ELright(lbnd)) {
+    for (lbnd = ELright(st.leftend); !dual && lbnd != st.rightend;
+         lbnd = ELright(lbnd)) {
 	e = lbnd->ELedge;
-	if (!dual) clip_line(e);
+	clip_line(e);
     }
+
+    ELcleanup(&st);
 
     // `PQcleanup` relies on the number of sites, so should be discarded and
     // at least every time we use `vAdjust`. See note in adjust.c:cleanup().
@@ -154,7 +155,6 @@ int *prism_edges(const double *x, const double *y, int n, int *count) {
         d.sites[i].coord.x = x[i];
         d.sites[i].coord.y = y[i];
         d.sites[i].sitenbr = i;
-        d.sites[i].refcnt = 1;
     }
     qsort(d.sites, n, sizeof(Site), by_yx);
 
@@ -183,11 +183,7 @@ int *prism_edges(const double *x, const double *y, int n, int *count) {
     } else {
         geominit();
         sweep(dual_next, &d, &d);
-        ELcleanup();
-        siteinit();
-        edgeinit();
         bottomsite = NULL;
-        ELleftend = ELrightend = NULL;
     }
     free(d.sites);
     *count = (int)d.count;

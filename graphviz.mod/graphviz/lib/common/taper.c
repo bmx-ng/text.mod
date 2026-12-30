@@ -3,9 +3,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -22,12 +22,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <types.h>
-#include <cgraph/list.h>
 #include <common/render.h>
 #include <common/utils.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/list.h>
 #include <util/prisize_t.h>
+
+#ifdef DEBUG
+enum { debug = 1 };
+#else
+enum { debug = 0 };
+#endif
 
   /* sample point size; should be dynamic based on dpi or under user control */
 #define BEZIERSUBDIVISION 20
@@ -92,26 +98,25 @@ typedef struct {
     double dir2;
 } pathpoint;
 
-DEFINE_LIST(vararr, pathpoint)
+typedef LIST(pathpoint) vararr_t;
 
 static void
 insertArr (vararr_t* arr, pointf p, double l)
 {
   pathpoint pt = {.x = p.x, .y = p.y, .lengthsofar = l};
-  vararr_append(arr, pt);
+  LIST_APPEND(arr, pt);
 }
 
-#ifdef DEBUG
 static void
 printArr (vararr_t* arr, FILE* fp)
 {
-    fprintf(fp, "size %" PRISIZE_T "\n", vararr_size(arr));
-    for (size_t i = 0; i < vararr_size(arr); i++) {
-	pathpoint pt = vararr_get(arr, i);
-	fprintf (fp, "  [%d] x %.02f y  %.02f d %.02f\n", i, pt.x, pt.y, pt.lengthsofar);
+    fprintf(fp, "size %" PRISIZE_T "\n", LIST_SIZE(arr));
+    for (size_t i = 0; i < LIST_SIZE(arr); i++) {
+	pathpoint pt = LIST_GET(arr, i);
+	fprintf(fp, "  [%" PRISIZE_T "] x %.02f y  %.02f d %.02f\n", i, pt.x, pt.y,
+	        pt.lengthsofar);
     }
 }
-#endif
 
 static double l2dist (pointf p0, pointf p1)
 {
@@ -152,9 +157,9 @@ static vararr_t pathtolines(bezier *bez) {
 	    p0 = p1;
 	}
     }
-#ifdef DEBUG
-    printArr(&arr, stderr);
-#endif
+    if (debug) {
+	printArr(&arr, stderr);
+    }
     return arr;
 }
 
@@ -188,8 +193,9 @@ stroke_t taper(bezier *bez, radfunc_t radfunc, double initwid) {
     double lineout=0, linerad=0, linelen=0;
     double theta, phi;
 
-    size_t pathcount = vararr_size(&arr);
-    pathpoint *pathpoints = vararr_detach(&arr);
+    size_t pathcount;
+    pathpoint *pathpoints;
+    LIST_DETACH(&arr, &pathpoints, &pathcount);
     linelen = pathpoints[pathcount-1].lengthsofar;
 
     /* determine miter and bevel points and directions */

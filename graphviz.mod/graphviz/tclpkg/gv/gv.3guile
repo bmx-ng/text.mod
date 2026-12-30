@@ -1,4 +1,4 @@
-.TH gv 3guile "06 December 2024"
+.TH gv 3guile "06 December 2026"
 
 .SH NAME
 
@@ -6,7 +6,7 @@ gv_guile - graph manipulation in guile
 
 .SH SYNOPSIS
 
-(load-extension "./libgv.so" "SWIG_init")
+(load-extension "/usr/lib/graphviz/guile/libgv.so" "SWIG_init")
 
 .SH USAGE
 

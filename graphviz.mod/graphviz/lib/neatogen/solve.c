@@ -1,14 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 /* solves the system ab=c using gauss reduction */
+
+#include "config.h"
+
 #include <assert.h>
 #include <common/render.h>
 #include <math.h>
@@ -16,12 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <util/alloc.h>
-
-static void swap(double *x, double *y) {
-  const double temp = *x;
-  *x = *y;
-  *y = temp;
-}
+#include <util/gv_math.h>
 
 void solve(double *a, double *b, double *c, size_t n) { // a[n][n],b[n],c[n]
 
@@ -54,9 +52,9 @@ void solve(double *a, double *b, double *c, size_t n) { // a[n][n],b[n],c[n]
     /* switch rows */
     for (size_t j = i; j < n; j++) {
       const size_t t = istar * n + j;
-      swap(&a[t], &a[i * n + j]);
+      SWAP(&a[t], &a[i * n + j]);
     }
-    swap(&c[istar], &c[i]);
+    SWAP(&c[istar], &c[i]);
     /*pivot */
     const size_t ip = i + 1;
     for (size_t ii = ip; ii < n; ii++) {
@@ -91,5 +89,4 @@ bad:
   printf("ill-conditioned\n");
   free(asave);
   free(csave);
-  return;
 }

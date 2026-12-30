@@ -1,21 +1,21 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include <cstddef>
+#include "config.h"
+
+#include <cstdlib>
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
 #include <string>
 #include <LASi.h>
-
-#include "config.h"
 
 #include <gvc/gvplugin_render.h>
 #include <gvc/gvplugin_device.h>
@@ -36,7 +36,7 @@ using namespace std;
 //     from Adobe's Distiller.
 #define PDFMAX  14400 ///< Maximum size of PDF page
 
-typedef enum { FORMAT_PS, FORMAT_PS2, FORMAT_EPS } format_type;
+enum { FORMAT_PS, FORMAT_PS2, FORMAT_EPS };
 
 struct Context {
   using write_fn = size_t(*)(GVJ_t*, const char*, size_t);
@@ -149,16 +149,16 @@ static void lasi_begin_graph(GVJ_t * job)
 	// include epsf
         epsf_define(job);
         if (job->common->show_boxes) {
-            const char* args[2];
-            args[0] = job->common->show_boxes[0];
-            args[1] = nullptr;
+            const char *args[2] = {job->common->show_boxes[0]};
             cat_libfile(job, nullptr, args);
         }
     }
     // Set base URL for relative links (for Distiller ≥ 3.0)
-    if (obj->url)
-	gvprintf(job, "[ {Catalog} << /URI << /Base %s >> >>\n"
-		"/PUT pdfmark\n", ps_string(obj->url, CHAR_UTF8));
+    if (obj->url) {
+	char *const ps = ps_string(obj->url, CHAR_UTF8);
+	gvprintf(job, "[ {Catalog} << /URI << /Base %s >> >>\n/PUT pdfmark\n", ps);
+	free(ps);
+    }
 }
 
 static void lasi_begin_layer(GVJ_t * job, char*, int layerNum, int numLayers)
@@ -256,11 +256,13 @@ static void lasi_begin_anchor(GVJ_t *job, char *url, char*, char*, char*)
 	gvputs(job, "[ /Rect [ ");
 	gvprintpointflist(job, obj->url_map_p, 2);
 	gvputs(job, " ]\n");
+	char *const ps = ps_string(url, CHAR_UTF8);
 	gvprintf(job, "  /Border [ 0 0 0 ]\n"
 		"  /Action << /Subtype /URI /URI %s >>\n"
 		"  /Subtype /Link\n"
 		"/ANN pdfmark\n",
-		ps_string(url, CHAR_UTF8));
+		ps);
+	free(ps);
     }
 }
 

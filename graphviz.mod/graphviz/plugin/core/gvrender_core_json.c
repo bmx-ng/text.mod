@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2015 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -31,12 +31,12 @@
 #include <util/streq.h>
 #include <util/unreachable.h>
 
-typedef enum {
+enum {
 	FORMAT_JSON,
 	FORMAT_JSON0,
 	FORMAT_DOT_JSON,
 	FORMAT_XDOT_JSON,
-} format_type;
+};
 
 typedef struct {
     int Level;
@@ -53,10 +53,6 @@ typedef struct {
 #define ND_gid(n) (((gvid_t*)aggetrec(n, ID, 0))->id) 
 #define ED_gid(n) (((gvid_t*)aggetrec(n, ID, 0))->id) 
 #define GD_gid(n) (((gvid_t*)aggetrec(n, ID, 0))->id) 
-
-static bool IS_CLUSTER(Agraph_t *s) {
-  return startswith(agnameof(s), "cluster");
-}
 
 static void json_begin_graph(GVJ_t *job)
 {
@@ -158,23 +154,23 @@ static void write_polyline (GVJ_t * job, xdot_polyline* polyline)
     xdot_point* pts = polyline->pts;
 
     gvprintf(job, "\"points\": [");
+    const char *separator = "";
     for (size_t i = 0; i < cnt; i++) {
-	if (i > 0) gvprintf(job, ",");
-	gvprintf(job, "[%.03f,%.03f]", pts[i].x, pts[i].y);
+	gvprintf(job, "%s[%.03f,%.03f]", separator, pts[i].x, pts[i].y);
+	separator = ",";
     }
     gvprintf(job, "]\n");
 }
 
-static void write_stops (GVJ_t * job, int n_stops, xdot_color_stop* stp, state_t* sp)
-{
-    int i;
-
+static void write_stops(GVJ_t *job, unsigned n_stops, xdot_color_stop *stp,
+                        state_t *sp) {
     gvprintf(job, "\"stops\": [");
-    for (i = 0; i < n_stops; i++) {
-	if (i > 0) gvprintf(job, ",");
-	gvprintf(job, "{\"frac\": %.03f, \"color\": ", stp[i].frac);
+    const char *separator = "";
+    for (unsigned i = 0; i < n_stops; i++) {
+	gvprintf(job, "%s{\"frac\": %.03f, \"color\": ", separator, stp[i].frac);
 	stoj(stp[i].color, sp, job);
 	gvputc(job, '}');
+	separator = ",";
     }
     gvprintf(job, "]\n");
 } 
@@ -196,7 +192,7 @@ static void write_linear_grad (GVJ_t * job, xdot_linear_grad* lg, state_t* sp)
     indent(job, sp->Level);
     gvprintf(job, "\"p1\": [%.03f,%.03f],\n", lg->x1, lg->y1); 
     indent(job, sp->Level);
-    write_stops (job, lg->n_stops, lg->stops, sp);
+    write_stops(job, lg->n_stops, lg->stops, sp);
 }
 
 static void write_xdot (xdot_op * op, GVJ_t * job, state_t* sp)
@@ -432,18 +428,8 @@ static bool write_subgs(Agraph_t *g, GVJ_t *job, bool top, state_t *sp) {
 }
 
 static int agseqasc(const void *x, const void *y) {
-// Suppress Clang/GCC -Wcast-qual warning. Casting away const here is acceptable
-// as the later usage is const. We need the cast because the macros use
-// non-const pointers for genericity.
-#ifdef __GNUC__
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#endif
-  Agedge_t **lhs = (Agedge_t **)x;
-  Agedge_t **rhs = (Agedge_t **)y;
-#ifdef __GNUC__
-#pragma GCC diagnostic pop
-#endif
+  Agedge_t *const *const lhs = x;
+  Agedge_t *const *const rhs = y;
     Agedge_t *e1 = *lhs;
     Agedge_t *e2 = *rhs;
 
@@ -468,7 +454,7 @@ static void write_edge(Agedge_t *e, GVJ_t *job, bool top, state_t *sp) {
 	gvprintf(job, "\"tail\": %d,\n", ND_gid(agtail(e)));
 	indent(job, sp->Level);
 	gvprintf(job, "\"head\": %d", ND_gid(aghead(e)));
-    	write_attrs((Agobj_t*)e, job, sp);
+    	write_attrs(&e->base, job, sp);
 	gvputs(job, "\n");
 	sp->Level--;
 	indent(job, sp->Level);
@@ -537,7 +523,7 @@ static void write_node(Agnode_t *n, GVJ_t *job, bool top, state_t *sp) {
 	indent(job, sp->Level);
 	gvputs(job, "\"name\": ");
 	stoj(agnameof(n), sp, job);
-    	write_attrs((Agobj_t*)n, job, sp);
+    	write_attrs(&n->base, job, sp);
 	gvputs(job, "\n");
 	sp->Level--;
 	indent(job, sp->Level);
@@ -643,7 +629,7 @@ static int label_subgs(Agraph_t* g, int lbl, Dt_t* map)
 
     if (g != agroot(g)) {
 	GD_gid(g) = lbl++;
-	if (IS_CLUSTER(g))
+	if (is_a_cluster(g))
 	    insert (map, agnameof(g), GD_gid(g)); 
     }
     for (sg = agfstsubg(g); sg; sg = agnxtsubg(sg)) {
@@ -684,7 +670,7 @@ static void write_graph(Agraph_t *g, GVJ_t *job, bool top, state_t *sp) {
     indent(job, sp->Level++);
     gvputs(job, "{\n");
     write_hdr(g, job, top, sp);
-    write_attrs((Agobj_t*)g, job, sp);
+    write_attrs(&g->base, job, sp);
     if (top) {
 	gvputs(job, ",\n");
 	indent(job, sp->Level);
@@ -706,22 +692,10 @@ static void write_graph(Agraph_t *g, GVJ_t *job, bool top, state_t *sp) {
 	gvputs(job, "}");
 }
 
-typedef int (*putstrfn) (void *chan, const char *str);
-typedef int (*flushfn) (void *chan);
-
 static void json_end_graph(GVJ_t *job)
 {
     graph_t *g = job->obj->u.g;
     state_t sp;
-    static Agiodisc_t io;
-
-    if (io.afread == NULL) {
-	io.afread = AgIoDisc.afread;
-	io.putstr = (putstrfn)gvputs;
-	io.flush = (flushfn)gvflush;
-    }
-
-    g->clos->disc.io = &io;
 
     set_attrwf(g, true, false);
     sp.Level = 0;
@@ -730,7 +704,7 @@ static void json_end_graph(GVJ_t *job)
     write_graph(g, job, true, &sp);
 }
 
-gvrender_engine_t json_engine = {
+static gvrender_engine_t json_engine = {
     0,				/* json_begin_job */
     0,				/* json_end_job */
     json_begin_graph,
@@ -763,15 +737,7 @@ gvrender_engine_t json_engine = {
     0,				/* json_library_shape */
 };
 
-gvrender_features_t render_features_json1 = {
-    GVRENDER_DOES_TRANSFORM,	/* not really - uses raw graph coords */  /* flags */
-    0.,                         /* default pad - graph units */
-    NULL,			/* knowncolors */
-    0,				/* sizeof knowncolors */
-    COLOR_STRING,		/* color_type */
-};
-
-gvrender_features_t render_features_json = {
+static gvrender_features_t render_features_json = {
     GVRENDER_DOES_TRANSFORM	/* not really - uses raw graph coords */
 	| GVRENDER_DOES_MAPS
 	| GVRENDER_DOES_TARGETS
@@ -782,14 +748,14 @@ gvrender_features_t render_features_json = {
     COLOR_STRING,		/* color_type */
 };
 
-gvdevice_features_t device_features_json_nop = {
+static gvdevice_features_t device_features_json_nop = {
     LAYOUT_NOT_REQUIRED,	/* flags */
     {0.,0.},			/* default margin - points */
     {0.,0.},			/* default page width, height - points */
     {72.,72.},			/* default dpi */
 };
 
-gvdevice_features_t device_features_json = {
+static gvdevice_features_t device_features_json = {
     0,				/* flags */
     {0.,0.},			/* default margin - points */
     {0.,0.},			/* default page width, height - points */

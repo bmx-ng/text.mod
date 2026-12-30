@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -25,17 +25,19 @@
  * along with a map of the components.
  */
 
+#include "config.h"
+
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <cgraph/cgraph.h>
 #include <cgraph/ingraphs.h>
-#include <cgraph/list.h>
 
 #include <getopt.h>
 #include "openFile.h"
 #include <util/exit.h>
+#include <util/list.h>
 #include <util/unreachable.h>
 
 #define INF UINT_MAX
@@ -109,7 +111,7 @@ static void nodeInduce(Agraph_t * g, Agraph_t* map)
     }
 }
 
-DEFINE_LIST(node_stack, Agnode_t *)
+typedef LIST(Agnode_t *) node_stack_t;
 
 static unsigned visit(Agnode_t *n, Agraph_t *map, node_stack_t *sp,
                       sccstate *st) {
@@ -120,7 +122,7 @@ static unsigned visit(Agnode_t *n, Agraph_t *map, node_stack_t *sp,
 
     min = ++st->ID;
     setval(n, min);
-    node_stack_push_back(sp, n);
+    LIST_PUSH_BACK(sp, n);
 
     for (e = agfstout(n->root, n); e; e = agnxtout(n->root, e)) {
 	t = aghead(e);
@@ -133,9 +135,9 @@ static unsigned visit(Agnode_t *n, Agraph_t *map, node_stack_t *sp,
     }
 
     if (getval(n) == min) {
-	if (!wantDegenerateComp && *node_stack_back(sp) == n) {
+	if (!wantDegenerateComp && *LIST_BACK(sp) == n) {
 	    setval(n, INF);
-	    (void)node_stack_pop_back(sp);
+	    LIST_DROP_BACK(sp);
 	} else {
 	    char name[32];
 	    Agraph_t *G = agraphof(n);;
@@ -144,7 +146,7 @@ static unsigned visit(Agnode_t *n, Agraph_t *map, node_stack_t *sp,
 	    agbindrec(subg, "scc_graph", sizeof(Agraphinfo_t), true);
 	    setrep(subg, agnode(map, name, 1));
 	    do {
-		t = node_stack_pop_back(sp);
+		t = LIST_POP_BACK(sp);
 		agsubnode(subg, t, 1);
 		setval(t, INF);
 		setscc(t, subg);
@@ -231,11 +233,11 @@ static void process(Agraph_t * G)
     if (Verbose)
 	nc = countComponents(G, &Maxdegree, &nontree_frac);
 
-    map = agopen("scc_map", Agdirected, (Agdisc_t *) 0);
+    map = agopen("scc_map", Agdirected, NULL);
     for (n = agfstnode(G); n; n = agnxtnode(G, n))
 	if (getval(n) == 0)
 	    visit(n, map, &stack, &state);
-    node_stack_free(&stack);
+    LIST_FREE(&stack);
     if (!StatsOnly)
 	agwrite(map, outfp);
     agclose(map);
@@ -243,7 +245,7 @@ static void process(Agraph_t * G)
     if (Verbose)
 	fprintf(stderr, "%d %d %d %u %.4f %d %.4f\n",
 		agnnodes(G), agnedges(G), nc, state.Comp,
-		state.N_nodes_in_nontriv_SCC / (double) agnnodes(G),
+		(double)state.N_nodes_in_nontriv_SCC / agnnodes(G),
 		Maxdegree, nontree_frac);
     else if (!Silent)
 	fprintf(stderr, "%d nodes, %d edges, %u strong components\n",

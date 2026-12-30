@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,7 +14,7 @@
 #include <cgraph/cgraph.h>
 #include <stdbool.h>
 
-int make_map_from_rectangle_groups(bool include_OK_points, int n, int dim,
+int make_map_from_rectangle_groups(bool include_OK_points, int n,
                                    double *x, double *sizes, int *grouping,
                                    SparseMatrix graph,
                                    double bounding_box_margin, int nrandom,
@@ -26,12 +26,12 @@ int make_map_from_rectangle_groups(bool include_OK_points, int n, int dim,
                                    SparseMatrix *country_graph,
                                    int highlight_cluster);
 
-void improve_contiguity(int n, int dim, int *grouping, SparseMatrix poly_point_map, double *x, SparseMatrix graph);
+void improve_contiguity(int n, int *grouping, SparseMatrix poly_point_map, double *x, SparseMatrix graph);
 
-void plot_dot_map(Agraph_t* gr, int n, int dim, double *x, SparseMatrix polys,
+void plot_dot_map(Agraph_t* gr, SparseMatrix polys,
                   SparseMatrix poly_lines, double line_width,
                   const char *line_color, double *x_poly, int *polys_groups,
-                  char **labels, float *fsz, float *r, float *g, float *b,
+                  float *r, float *g, float *b,
                   const char* opacity, SparseMatrix A, FILE*);
 
 void map_optimal_coloring(int seed, SparseMatrix A, float *rgb_r,  float *rgb_g, float *rgb_b);

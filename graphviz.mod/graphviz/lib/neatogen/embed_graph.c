@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,6 +15,8 @@
 	embedding and the PCA projection.
 
 ************************************************/
+
+#include "config.h"
 
 #include <neatogen/dijkstra.h>
 #include <neatogen/bfs.h>
@@ -37,7 +39,6 @@ void embed_graph(vtx_data * graph, int n, int dim, DistType *** Coords,
     int i, j;
     int node;
     DistType *storage = gv_calloc(n * dim, sizeof(DistType));
-    DistType **coords = *Coords;
     DistType *dist = gv_calloc(n, sizeof(DistType)); // this vector stores  the
                                                      // distances of each nodes
                                                      // to the selected “pivots”
@@ -45,7 +46,7 @@ void embed_graph(vtx_data * graph, int n, int dim, DistType *** Coords,
     DistType max_dist = 0;
 
     /* this matrix stores the distance between each node and each "pivot" */
-    *Coords = coords = gv_calloc(dim, sizeof(DistType *));
+    DistType **coords = *Coords = gv_calloc(dim, sizeof(DistType *));
     for (i = 0; i < dim; i++)
 	coords[i] = storage + i * n;
 
@@ -57,7 +58,7 @@ void embed_graph(vtx_data * graph, int n, int dim, DistType *** Coords,
     node = rand() % n;
 
     if (reweight_graph) {
-	dijkstra(node, graph, n, coords[0]);
+	ngdijkstra(node, graph, n, coords[0]);
     } else {
 	bfs(node, graph, n, coords[0]);
     }
@@ -73,7 +74,7 @@ void embed_graph(vtx_data * graph, int n, int dim, DistType *** Coords,
     /* select other dim-1 nodes as pivots */
     for (i = 1; i < dim; i++) {
 	if (reweight_graph) {
-	    dijkstra(node, graph, n, coords[i]);
+	    ngdijkstra(node, graph, n, coords[i]);
 	} else {
 	    bfs(node, graph, n, coords[i]);
 	}

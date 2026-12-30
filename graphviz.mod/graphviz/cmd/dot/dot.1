@@ -623,6 +623,10 @@ with no adjustment to remove node\(hynode overlaps,
 and use any edge layouts already specified by the pos attribute.
 neato computes an edge layout for any edge that does not have a \fBpos\fP attribute.
 As usual, edge layout is guided by the \fBsplines\fR attribute.
+.nf
+    num = 3
+.fi
+Also fit ends of edges to nodes' borders.
 .PP
 \fB\-K\fIlayout\fR override the default layout engine implied by the command name.
 .PP
@@ -647,6 +651,10 @@ As usual, edge layout is guided by the \fBsplines\fR attribute.
 \fB\-Lg\fP don't use grid.
 .PP
 \fB\-LO\fP use old attractive force.
+.PP
+\fB\-Lm\fIl\fR set m\(hylimit (distance threshold at which repulsive force is
+weakened to 0) to \fIl\fP. If not set, this defaults to infinity (repulsive
+force always applies).
 .PP
 \fB\-Ln\fIi\fR set number of iterations to \fIi\fP.
 .PP

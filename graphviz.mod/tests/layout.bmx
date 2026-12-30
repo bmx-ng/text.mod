@@ -188,6 +188,22 @@ Function TestUnicodeLabels()
 	context.Free()
 End Function
 
+' Exercise the render buffer length and ownership across repeated exports.
+Function TestRenderers()
+	Local context:TGVGraphviz = New TGVGraphviz
+	For Local pass:Int = 1 To 2
+		Local graph:TAGraph = TAGraph.FromString("digraph { Alpha [label=~qfirst\n\nlast~q]; Alpha -> Beta }")
+		Check(context.Layout(graph,"dot")=0, "blank lines in labels")
+		For Local format:String = EachIn ["svg","dot","xdot","canon","json0","json","dot_json","xdot_json","plain","plain-ext"]
+			Local output:String = context.RenderToString(graph,format)
+			Check(output.Contains("Alpha") And output.Contains("Beta"), format+" output")
+		Next
+		graph.Free()
+	Next
+	context.Free()
+End Function
+
+TestRenderers()
 TestUnicodeLabels()
 TestPrism()
 Print "Graphviz layout checks passed"

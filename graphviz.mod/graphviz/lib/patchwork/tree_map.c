@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <common/render.h>
 #include <math.h>
@@ -41,7 +43,7 @@ static void squarify(size_t n, double *area, rectangle *recs, size_t nadded, dou
     totalarea = area[0];
     squarify(n, area, recs, nadded, maxarea, minarea, totalarea, asp, fillrec);
   } else {
-    double newmaxarea, newminarea, s, h, maxw, minw, newasp, hh, ww, xx, yy;
+    double newmaxarea, newminarea, s, h, maxw, minw, newasp = 0, hh, ww, xx, yy;
     if (nadded < n){
       newmaxarea = fmax(maxarea, area[nadded]);
       newminarea = fmin(minarea, area[nadded]);

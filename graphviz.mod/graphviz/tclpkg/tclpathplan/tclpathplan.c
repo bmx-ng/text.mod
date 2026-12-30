@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -17,6 +17,7 @@
 
 #include "config.h"
 
+#include "../tcl-compat.h"
 #include                <sys/types.h>
 #include                <stdbool.h>
 #include                <stdint.h>
@@ -24,7 +25,6 @@
 #include                <string.h>
 
 #include <assert.h>
-#include <cgraph/list.h>
 #include <limits.h>
 #include "makecw.h"
 #include <math.h>
@@ -35,9 +35,11 @@
 #include <tcl.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/itos.h>
+#include <util/list.h>
 #include <util/prisize_t.h>
 
-#if ((TCL_MAJOR_VERSION == 8) && (TCL_MINOR_VERSION >= 6)) || ( TCL_MAJOR_VERSION > 8)
+#if (TCL_MAJOR_VERSION == 8 && TCL_MINOR_VERSION >= 6) || TCL_MAJOR_VERSION > 8
 #else
 #ifndef Tcl_GetStringResult
 #define Tcl_GetStringResult(interp) interp->result
@@ -51,13 +53,11 @@ typedef struct poly_s {
     Ppoly_t boundary;
 } poly;
 
-DEFINE_LIST(polys, poly)
-
 /// printf format for TCL handles
 #define HANDLE_FORMAT ("vgpane%" PRISIZE_T)
 
 typedef struct {
-    polys_t poly; // set of polygons
+    LIST(poly) poly; // set of polygons
     vconfig_t *vc;		/* visibility graph handle */
     Tcl_Interp *interp;		/* interpreter that owns the binding */
     char *triangle_cmd;		/* why is this here any more */
@@ -65,16 +65,15 @@ typedef struct {
     bool valid; ///< is this pane currently allocated?
 } vgpane_t;
 
-DEFINE_LIST(vgpanes, vgpane_t)
+typedef LIST(vgpane_t) vgpanes_t;
 
 static vgpanes_t vgpaneTable;
 
 static int polyid = 0;		/* unique and unchanging id for each poly */
 
-static poly *allocpoly(vgpane_t * vgp, int id, int npts)
-{
-    polys_append(&vgp->poly, (poly){.id = id});
-    poly *rv = polys_back(&vgp->poly);
+static poly *allocpoly(vgpane_t *vgp, int id, Tcl_Size npts) {
+    LIST_APPEND(&vgp->poly, (poly){.id = id});
+    poly *rv = LIST_BACK(&vgp->poly);
     rv->boundary.pn = 0;
     rv->boundary.ps = gv_calloc(npts, sizeof(point));
     return rv;
@@ -91,13 +90,13 @@ static void vc_stale(vgpane_t * vgp)
 static int vc_refresh(vgpane_t * vgp)
 {
     if (vgp->vc == NULL) {
-	Ppoly_t **obs = gv_calloc(polys_size(&vgp->poly), sizeof(Ppoly_t*));
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++)
-	    obs[i] = &polys_at(&vgp->poly, i)->boundary;
-	if (!Plegal_arrangement(obs, polys_size(&vgp->poly)))
+	Ppoly_t **obs = gv_calloc(LIST_SIZE(&vgp->poly), sizeof(Ppoly_t*));
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++)
+	    obs[i] = &LIST_AT(&vgp->poly, i)->boundary;
+	if (!Plegal_arrangement(obs, LIST_SIZE(&vgp->poly)))
 	    fprintf(stderr, "bad arrangement\n");
 	else
-	    vgp->vc = Pobsopen(obs, (int)polys_size(&vgp->poly));
+	    vgp->vc = Pobsopen(obs, (int)LIST_SIZE(&vgp->poly));
 	free(obs);
     }
     return vgp->vc != NULL;
@@ -225,11 +224,11 @@ static char *buildBindings(char *s1, const char *s2)
 /* convert x and y string args to point */
 static int scanpoint(Tcl_Interp * interp, const char *argv[], point * p)
 {
-    if (sscanf(argv[0], "%lg", &(p->x)) != 1) {
+    if (sscanf(argv[0], "%lg", &p->x) != 1) {
 	Tcl_AppendResult(interp, "invalid x coordinate: \"", argv[0], "\"", NULL);
 	return TCL_ERROR;
     }
-    if (sscanf(argv[1], "%lg", &(p->y)) != 1) {
+    if (sscanf(argv[1], "%lg", &p->y) != 1) {
 	Tcl_AppendResult(interp, "invalid y coordinate: \"", argv[1], "\"", NULL);
 	return TCL_ERROR;
     }
@@ -282,13 +281,13 @@ static point scale(point c, point p, double gain)
 }
 
 static bool remove_poly(vgpane_t *vgp, int id) {
-    for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	if (polys_get(&vgp->poly, i).id == id) {
-	    free(polys_get(&vgp->poly, i).boundary.ps);
-	    for (size_t j = i++; i < polys_size(&vgp->poly); i++, j++) {
-		polys_set(&vgp->poly, j, polys_get(&vgp->poly, i));
+    for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	if (LIST_GET(&vgp->poly, i).id == id) {
+	    free(LIST_GET(&vgp->poly, i).boundary.ps);
+	    for (size_t j = i++; i < LIST_SIZE(&vgp->poly); i++, j++) {
+		LIST_SET(&vgp->poly, j, LIST_GET(&vgp->poly, i));
 	    }
-	    polys_resize(&vgp->poly, polys_size(&vgp->poly) - 1, (poly){0});
+	    LIST_DROP_BACK(&vgp->poly);
 	    vc_stale(vgp);
 	    return true;
 	}
@@ -296,23 +295,19 @@ static bool remove_poly(vgpane_t *vgp, int id) {
     return false;
 }
 
-static int
-insert_poly(Tcl_Interp * interp, vgpane_t * vgp, int id, const char *vargv[],
-	    int vargc)
-{
+static int insert_poly(Tcl_Interp *interp, vgpane_t *vgp, int id,
+                       const char *vargv[], Tcl_Size vargc) {
     poly *np;
-    int i, result;
+    int result;
 
     np = allocpoly(vgp, id, vargc);
-    for (i = 0; i < vargc; i += 2) {
-	result =
-	    scanpoint(interp, &vargv[i],
-		      &(np->boundary.ps[np->boundary.pn]));
+    for (Tcl_Size i = 0; i < vargc; i += 2) {
+	result = scanpoint(interp, &vargv[i], &np->boundary.ps[np->boundary.pn]);
 	if (result != TCL_OK)
 	    return result;
 	np->boundary.pn++;
     }
-    make_CW(&(np->boundary));
+    make_CW(&np->boundary);
     vc_stale(vgp);
     return TCL_OK;
 }
@@ -321,26 +316,26 @@ static void make_barriers(vgpane_t *vgp, int pp, int qp, Pedge_t **barriers,
                           size_t *n_barriers) {
 
     size_t n = 0;
-    for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	if (polys_get(&vgp->poly, i).id == pp)
+    for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	if (LIST_GET(&vgp->poly, i).id == pp)
 	    continue;
-	if (polys_get(&vgp->poly, i).id == qp)
+	if (LIST_GET(&vgp->poly, i).id == qp)
 	    continue;
-	n += polys_get(&vgp->poly, i).boundary.pn;
+	n += LIST_GET(&vgp->poly, i).boundary.pn;
     }
     Pedge_t *bar = gv_calloc(n, sizeof(Pedge_t));
     size_t b = 0;
-    for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	if (polys_get(&vgp->poly, i).id == pp)
+    for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	if (LIST_GET(&vgp->poly, i).id == pp)
 	    continue;
-	if (polys_get(&vgp->poly, i).id == qp)
+	if (LIST_GET(&vgp->poly, i).id == qp)
 	    continue;
-	for (size_t j = 0; j < polys_get(&vgp->poly, i).boundary.pn; j++) {
+	for (size_t j = 0; j < LIST_GET(&vgp->poly, i).boundary.pn; j++) {
 	    size_t k = j + 1;
-	    if (k >= polys_get(&vgp->poly, i).boundary.pn)
+	    if (k >= LIST_GET(&vgp->poly, i).boundary.pn)
 		k = 0;
-	    bar[b].a = polys_get(&vgp->poly, i).boundary.ps[j];
-	    bar[b].b = polys_get(&vgp->poly, i).boundary.ps[k];
+	    bar[b].a = LIST_GET(&vgp->poly, i).boundary.ps[j];
+	    bar[b].b = LIST_GET(&vgp->poly, i).boundary.ps[k];
 	    b++;
 	}
     }
@@ -373,10 +368,10 @@ static vgpane_t *find_vgpane(vgpanes_t *panes, const char *handle) {
   if (sscanf(handle, HANDLE_FORMAT, &index) != 1) {
     return NULL;
   }
-  if (index >= vgpanes_size(panes)) {
+  if (index >= LIST_SIZE(panes)) {
     return NULL;
   }
-  vgpane_t *const pane = vgpanes_at(panes, index);
+  vgpane_t *const pane = LIST_AT(panes, index);
   if (!pane->valid) {
     return NULL;
   }
@@ -400,15 +395,15 @@ static void garbage_collect_vgpanes(vgpanes_t *panes) {
   assert(panes != NULL);
 
   // shrink list, discarding previously deallocated entries
-  while (!vgpanes_is_empty(panes)) {
-    if (!vgpanes_back(panes)->valid) {
-      (void)vgpanes_pop_back(panes);
+  while (!LIST_IS_EMPTY(panes)) {
+    if (!LIST_BACK(panes)->valid) {
+      LIST_DROP_BACK(panes);
     }
   }
 
   // if this left us with none, fully deallocate to make leak checkers happy
-  if (vgpanes_is_empty(panes)) {
-    vgpanes_free(panes);
+  if (LIST_IS_EMPTY(panes)) {
+    LIST_FREE(panes);
   }
 }
 
@@ -419,13 +414,10 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 {
     (void)clientData;
 
-    int vargc, result;
-    char vbuf[30];
-    const char **vargv;
+    int result;
     vgpane_t *vgp;
     point p, q, *ps;
     double alpha, gain;
-    Pvector_t slopes[2];
     Ppolyline_t line, spline;
     Pedge_t *barriers;
 
@@ -451,11 +443,11 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	}
 	if (argc == 3) {
 	    /* find poly and return its coordinates */
-	    for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-		if (polys_get(&vgp->poly, i).id == polyid) {
-		    const size_t n = polys_get(&vgp->poly, i).boundary.pn;
+	    for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+		if (LIST_GET(&vgp->poly, i).id == polyid) {
+		    const size_t n = LIST_GET(&vgp->poly, i).boundary.pn;
 		    for (size_t j = 0; j < n; j++) {
-			appendpoint(interp, polys_get(&vgp->poly, i).boundary.ps[j]);
+			appendpoint(interp, LIST_GET(&vgp->poly, i).boundary.ps[j]);
 		    }
 		    return TCL_OK;
 		}
@@ -464,20 +456,25 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    return TCL_ERROR;
 	}
 	/* accept either inline or delimited list */
+	Tcl_Size vargc;
+	const char **vargv;
+	bool vargv_needs_free = false;
 	if (argc == 4) {
-	    result =
-		Tcl_SplitList(interp, argv[3], &vargc,
-			      (const char ***) &vargv);
+	    result = Tcl_SplitList(interp, argv[3], &vargc, &vargv);
 	    if (result != TCL_OK) {
 		return result;
 	    }
+	    vargv_needs_free = true;
 	} else {
-	    vargc = argc - 3;
+	    vargc = (Tcl_Size)argc - 3;
 	    vargv = &argv[3];
 	}
 	if (!vargc || vargc % 2) {
 	    Tcl_AppendResult(interp,
 			     "There must be a multiple of two terms in the list.", NULL);
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return TCL_ERROR;
 	}
 
@@ -486,10 +483,17 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 
 	if (!remove_poly(vgp, polyid)) {
 	    Tcl_AppendResult(interp, " no such polygon: ", argv[2], NULL);
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return TCL_ERROR;
 	}
 
-	return insert_poly(interp, vgp, polyid, vargv, vargc);
+	result = insert_poly(interp, vgp, polyid, vargv, vargc);
+	if (vargv_needs_free) {
+	    Tcl_Free((char *)vargv);
+	}
+	return result;
 
     } else if (strcmp(argv[1], "debug") == 0) {
 	/* debug only */
@@ -501,7 +505,7 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	free(vgp->triangle_cmd);
 	if (vgp->vc)
 	    Pobsclose(vgp->vc);
-	polys_free(&vgp->poly);
+	LIST_FREE(&vgp->poly);
 	Tcl_DeleteCommand(interp, argv[0]);
 	vgp->valid = false;
 	garbage_collect_vgpanes(&vgpaneTable);
@@ -515,26 +519,28 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 			     " ", argv[1], " x y\"", NULL);
 	    return TCL_ERROR;
 	}
+	const char **vargv;
+	bool vargv_needs_free = false;
 	if (argc == 3) {
-	    result =
-		Tcl_SplitList(interp, argv[2], &vargc,
-			      (const char ***) &vargv);
+	    result = Tcl_SplitList(interp, argv[2], &(Tcl_Size){0}, &vargv);
 	    if (result != TCL_OK) {
 		return result;
 	    }
+	    vargv_needs_free = true;
 	} else {
-	    vargc = argc - 2;
 	    vargv = &argv[2];
 	}
 	result = scanpoint(interp, &vargv[0], &p);
+	if (vargv_needs_free) {
+	    Tcl_Free((char *)vargv);
+	}
 	if (result != TCL_OK)
 	    return result;
 
 	/* determine the polygons (if any) that contain the point */
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (in_poly(polys_get(&vgp->poly, i).boundary, p)) {
-		snprintf(vbuf, sizeof(vbuf), "%d", polys_get(&vgp->poly, i).id);
-		Tcl_AppendElement(interp, vbuf);
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (in_poly(LIST_GET(&vgp->poly, i).boundary, p)) {
+		Tcl_AppendElement(interp, ITOS(LIST_GET(&vgp->poly, i).id));
 	    }
 	}
 	return TCL_OK;
@@ -542,45 +548,51 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
     } else if (strcmp(argv[1], "insert") == 0) {
 	/* add poly to end poly list, and it coordinates to the end of 
 	   the point list */
-	if ((argc < 3)) {
+	if (argc < 3) {
 	    Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
 			     " ", argv[1], " x1 y1 x2 y2 ...\"", NULL);
 	    return TCL_ERROR;
 	}
 	/* accept either inline or delimited list */
+	Tcl_Size vargc;
+	const char **vargv;
+	bool vargv_needs_free = false;
 	if (argc == 3) {
-	    result =
-		Tcl_SplitList(interp, argv[2], &vargc,
-			      (const char ***) &vargv);
+	    result = Tcl_SplitList(interp, argv[2], &vargc, &vargv);
 	    if (result != TCL_OK) {
 		return result;
 	    }
+	    vargv_needs_free = true;
 	} else {
-	    vargc = argc - 2;
+	    vargc = (Tcl_Size)argc - 2;
 	    vargv = &argv[2];
 	}
 
 	if (!vargc || vargc % 2) {
 	    Tcl_AppendResult(interp,
 			     "There must be a multiple of two terms in the list.", NULL);
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return TCL_ERROR;
 	}
 
 	polyid++;
 
 	result = insert_poly(interp, vgp, polyid, vargv, vargc);
+	if (vargv_needs_free) {
+	    Tcl_Free((char *)vargv);
+	}
 	if (result != TCL_OK)
 	    return result;
 
-	snprintf(vbuf, sizeof(vbuf), "%d", polyid);
-	Tcl_AppendResult(interp, vbuf, NULL);
+	Tcl_AppendResult(interp, ITOS(polyid), NULL);
 	return TCL_OK;
 
     } else if (strcmp(argv[1], "list") == 0) {
 	/* return list of polygon ids */
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    snprintf(vbuf, sizeof(vbuf), "%d", polys_get(&vgp->poly, i).id);
-	    Tcl_AppendElement(interp, vbuf);
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    Tcl_AppendElement(interp, ITOS(LIST_GET(&vgp->poly, i).id));
 	}
 	return TCL_OK;
 
@@ -592,26 +604,38 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 			     " ", argv[1], " x1 y1 x2 y2\"", NULL);
 	    return TCL_ERROR;
 	}
+	Tcl_Size vargc;
+	const char **vargv;
+	bool vargv_needs_free = false;
 	if (argc == 3) {
-	    result =
-		Tcl_SplitList(interp, argv[2], &vargc,
-			      (const char ***) &vargv);
+	    result = Tcl_SplitList(interp, argv[2], &vargc, &vargv);
 	    if (result != TCL_OK) {
 		return result;
 	    }
+	    vargv_needs_free = true;
 	} else {
-	    vargc = argc - 2;
+	    vargc = (Tcl_Size)argc - 2;
 	    vargv = &argv[2];
 	}
 	if (vargc < 4) {
 	    Tcl_AppendResult(interp,
 			     "invalid points: should be: \"x1 y1 x2 y2\"", NULL);
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return TCL_ERROR;
 	}
 	result = scanpoint(interp, &vargv[0], &p);
-	if (result != TCL_OK)
+	if (result != TCL_OK) {
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return result;
+	}
 	result = scanpoint(interp, &vargv[2], &q);
+	if (vargv_needs_free) {
+	    Tcl_Free((char *)vargv);
+	}
 	if (result != TCL_OK)
 	    return result;
 
@@ -658,35 +682,44 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 			     " ", argv[1], " x1 y1 x2 y2\"", NULL);
 	    return TCL_ERROR;
 	}
+	Tcl_Size vargc;
+	const char **vargv;
+	bool vargv_needs_free = false;
 	if (argc == 3) {
-	    result =
-		Tcl_SplitList(interp, argv[2], &vargc,
-			      (const char ***) &vargv);
+	    result = Tcl_SplitList(interp, argv[2], &vargc, &vargv);
 	    if (result != TCL_OK) {
 		return result;
 	    }
+	    vargv_needs_free = true;
 	} else {
-	    vargc = argc - 2;
+	    vargc = (Tcl_Size)argc - 2;
 	    vargv = &argv[2];
 	}
-	if ((vargc < 4)) {
+	if (vargc < 4) {
 	    Tcl_AppendResult(interp,
 			     "invalid points: should be: \"x1 y1 x2 y2\"", NULL);
 	    return TCL_ERROR;
 	}
 
 	result = scanpoint(interp, &vargv[0], &p);
-	if (result != TCL_OK)
+	if (result != TCL_OK) {
+	    if (vargv_needs_free) {
+		Tcl_Free((char *)vargv);
+	    }
 	    return result;
+	}
 	result = scanpoint(interp, &vargv[2], &q);
+	if (vargv_needs_free) {
+	    Tcl_Free((char *)vargv);
+	}
 	if (result != TCL_OK)
 	    return result;
 
 	/* determine the polygons (if any) that contain the endpoints */
 	int pp = POLYID_NONE;
 	int qp = POLYID_NONE;
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    const poly tpp = polys_get(&vgp->poly, i);
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    const poly tpp = LIST_GET(&vgp->poly, i);
 	    if (pp == POLYID_NONE && in_poly(tpp.boundary, p))
 		pp = (int)i;
 	    if (qp == POLYID_NONE && in_poly(tpp.boundary, q))
@@ -697,9 +730,7 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    Pobspath(vgp->vc, p, POLYID_UNKNOWN, q, POLYID_UNKNOWN, &line);
 	    size_t n_barriers;
 	    make_barriers(vgp, pp, qp, &barriers, &n_barriers);
-	    slopes[0].x = slopes[0].y = 0.0;
-	    slopes[1].x = slopes[1].y = 0.0;
-	    Proutespline(barriers, n_barriers, line, slopes, &spline);
+	    Proutespline(barriers, n_barriers, line, (Pvector_t[2]){0}, &spline);
 
 	    for (size_t i = 0; i < spline.pn; i++) {
 		appendpoint(interp, spline.ps[i]);
@@ -717,9 +748,9 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    Tcl_AppendResult(interp, "not an integer: ", argv[2], NULL);
 	    return TCL_ERROR;
 	}
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (polys_get(&vgp->poly, i).id == polyid) {
-		Ppoly_t pp = polys_get(&vgp->poly, i).boundary;
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (LIST_GET(&vgp->poly, i).id == polyid) {
+		Ppoly_t pp = LIST_GET(&vgp->poly, i).boundary;
 		point LL, UR;
 		LL = UR = pp.ps[0];
 		for (size_t j = 1; j < pp.pn; j++) {
@@ -747,10 +778,10 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    Tcl_AppendResult(interp, "not an integer: ", argv[2], NULL);
 	    return TCL_ERROR;
 	}
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (polys_get(&vgp->poly, i).id == polyid) {
-		appendpoint(interp, center(polys_get(&vgp->poly, i).boundary.ps,
-					   polys_get(&vgp->poly, i).boundary.pn));
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (LIST_GET(&vgp->poly, i).id == polyid) {
+		appendpoint(interp, center(LIST_GET(&vgp->poly, i).boundary.ps,
+					   LIST_GET(&vgp->poly, i).boundary.pn));
 		return TCL_OK;
 	    }
 	}
@@ -769,9 +800,9 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    return TCL_ERROR;
 	}
 
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (polys_get(&vgp->poly, i).id == polyid) {
-		Ppoly_t *polygon = &polys_at(&vgp->poly, i)->boundary;
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (LIST_GET(&vgp->poly, i).id == polyid) {
+		Ppoly_t *polygon = &LIST_AT(&vgp->poly, i)->boundary;
 		if (polygon->pn < 3) {
 		    Tcl_AppendResult(interp, "polygon ", argv[2], " has fewer than 3 points "
 		                     "and thus cannot be triangulated", NULL);
@@ -797,10 +828,10 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    Tcl_AppendResult(interp, "not an angle in radians: ", argv[3], NULL);
 	    return TCL_ERROR;
 	}
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (polys_get(&vgp->poly, i).id == polyid) {
-		const size_t n = polys_get(&vgp->poly, i).boundary.pn;
-		ps = polys_get(&vgp->poly, i).boundary.ps;
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (LIST_GET(&vgp->poly, i).id == polyid) {
+		const size_t n = LIST_GET(&vgp->poly, i).boundary.pn;
+		ps = LIST_GET(&vgp->poly, i).boundary.ps;
 		p = center(ps, n);
 		for (size_t j = 0; j < n; j++) {
 		    appendpoint(interp, rotate(p, ps[j], alpha));
@@ -825,10 +856,10 @@ vgpanecmd(ClientData clientData, Tcl_Interp * interp, int argc,
 	    Tcl_AppendResult(interp, "not a number: ", argv[3], NULL);
 	    return TCL_ERROR;
 	}
-	for (size_t i = 0; i < polys_size(&vgp->poly); i++) {
-	    if (polys_get(&vgp->poly, i).id == polyid) {
-		const size_t n = polys_get(&vgp->poly, i).boundary.pn;
-		ps = polys_get(&vgp->poly, i).boundary.ps;
+	for (size_t i = 0; i < LIST_SIZE(&vgp->poly); i++) {
+	    if (LIST_GET(&vgp->poly, i).id == polyid) {
+		const size_t n = LIST_GET(&vgp->poly, i).boundary.pn;
+		ps = LIST_GET(&vgp->poly, i).boundary.ps;
 		p = center(ps, n);
 		for (size_t j = 0; j < n; j++) {
 		    appendpoint(interp, scale(p, ps[j], gain));
@@ -872,9 +903,9 @@ vgpane(ClientData clientData, Tcl_Interp * interp, int argc, const char *argv[])
     (void)argv;
 
     const vgpane_t vg = {.interp = interp};
-    vgpanes_append(&vgpaneTable, vg);
-    vgpane_t *const vgp = vgpanes_back(&vgpaneTable);
-    vgp->index = vgpanes_size(&vgpaneTable) - 1;
+    LIST_APPEND(&vgpaneTable, vg);
+    vgpane_t *const vgp = LIST_BACK(&vgpaneTable);
+    vgp->index = LIST_SIZE(&vgpaneTable) - 1;
     vgp->valid = true;
 
     agxbuf buffer = {0};
@@ -887,6 +918,9 @@ vgpane(ClientData clientData, Tcl_Interp * interp, int argc, const char *argv[])
     return TCL_OK;
 }
 
+#ifdef GVDLL
+__declspec(dllexport)
+#endif
 int Tclpathplan_Init(Tcl_Interp *interp);
 int Tclpathplan_Init(Tcl_Interp * interp)
 {
@@ -917,6 +951,9 @@ int Tclpathplan_Init(Tcl_Interp * interp)
     return TCL_OK;
 }
 
+#ifdef GVDLL
+__declspec(dllexport)
+#endif
 int Tclpathplan_SafeInit(Tcl_Interp *interp);
 int Tclpathplan_SafeInit(Tcl_Interp * interp)
 {

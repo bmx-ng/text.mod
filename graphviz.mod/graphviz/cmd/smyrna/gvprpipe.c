@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include "smyrnadefs.h"
 #include "gvprpipe.h"
@@ -18,8 +20,8 @@
 #include <glade/glade.h>
 #include <gtk/gtk.h>
 #include "draw.h"
-#include "gui.h"
-#include "topviewsettings.h"
+#include "gui/gui.h"
+#include "gui/topviewsettings.h"
 #include <util/agxbuf.h>
 #include <viewport.h>
 
@@ -40,15 +42,11 @@ static ssize_t outfn(void *sp, const char *buf, size_t nbyte, void *dp)
 
 int run_gvpr(Agraph_t * srcGraph, size_t argc, char *argv[]) {
     int rv = 1;
-    gvpropts opts;
-    Agraph_t *gs[2];
+    gvpropts opts = {0};
     static int count;
     agxbuf buf = {0};
 
-    gs[0] = srcGraph;
-    gs[1] = 0;
-    memset (&opts, 0, sizeof(opts));
-    opts.ingraphs = gs;
+    opts.ingraphs = (Agraph_t *[]){srcGraph, NULL};
     opts.out = outfn;
     opts.err = outfn;
     opts.flags = GV_USE_OUTGRAPH;

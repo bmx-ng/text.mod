@@ -1,15 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -19,21 +20,47 @@
 #include <gvc/gvplugin_render.h>
 #include <gvc/gvplugin_device.h>
 #include <gvc/gvio.h>
-#include <cgraph/strview.h>
 #include <common/utils.h>
 #include <common/color.h>
 #include <common/colorprocs.h>
 
 #include <common/const.h>
 #include <util/agxbuf.h>
+#include <util/gv_math.h>
+#include <util/strview.h>
 
 /* Number of points to split splines into */
 #define BEZIERSUBDIVISION 6
 
 enum {FORMAT_PIC};
 
-static bool onetime = true;
-static double Fontscale;
+/// derive the scale factor to apply to fonts
+///
+/// @param job Job being processed
+/// @param height [out] Bounding box height
+/// @param width [out] Bounding box width
+/// @return Font scale to apply
+static double get_fontscale(const GVJ_t *job, double *height, double *width) {
+    assert(job != NULL);
+    assert(height != NULL);
+    assert(width != NULL);
+
+    const box pbr = job->pageBoundingBox;
+    *height = PS2INCH((double)pbr.UR.y - pbr.LL.y);
+    *width = PS2INCH((double)pbr.UR.x - pbr.LL.x);
+    if (job->rotation == 90) {
+        SWAP(width, height);
+    }
+    double fontscale;
+    if (*width > 0.0) {
+        fontscale = log10(*width);
+        fontscale += 3.0 - (int)fontscale; // between 3.0 and 4.0
+    } else {
+        fontscale = 3.0;
+    }
+    fontscale = pow(10.0, fontscale); // a power of 10 times width, between 1000 and 10000
+    return fontscale;
+}
 
 /* There are a couple of ways to generate output: 
     1. generate for whatever size is given by the bounding box
@@ -168,40 +195,41 @@ static void pic_begin_graph(GVJ_t * job)
             troff_comments);
 }
 
+/// font characteristics
+typedef struct {
+    char *name;  ///< font name
+    double size; ///< font point size
+} font_t;
+
 static void pic_end_graph(GVJ_t * job)
 {
     gvprintf(job,
             "%s restore point size and font\n.ps \\n(.S\n.ft \\n(DF\n",
             troff_comments);
+
+    // discard any cached font
+    font_t *const f = job->window;
+    if (f != NULL) {
+        free(f->name);
+    }
+    free(job->window);
+    job->window = NULL;
 }
 
 static void pic_begin_page(GVJ_t * job)
 {
-    box pbr = job->pageBoundingBox;
-
-    if (onetime && job->rotation && job->rotation != 90) {
+    static atomic_flag onetime;
+    if (!atomic_flag_test_and_set(&onetime) && job->rotation && job->rotation != 90) {
         unsupported("rotation");
-        onetime = false;
     }
-    double height = PS2INCH((double)pbr.UR.y - (double)pbr.LL.y);
-    double width = PS2INCH((double)pbr.UR.x - (double)pbr.LL.x);
-    if (job->rotation == 90) {
-        double temp = width;
-        width = height;
-        height = temp;
-    }
+    double height;
+    double width;
+    const double fontscale = get_fontscale(job, &height, &width);
     gvprintf(job, ".PS %.5f %.5f\n", width, height);
     gvprintf(job,
             "%s to change drawing size, multiply the width and height on the .PS line above and the number on the two lines below (rounded to the nearest integer) by a scale factor\n",
             pic_comments);
-    if (width > 0.0) {
-        Fontscale = log10(width);
-        Fontscale += 3.0 - (int) Fontscale;     /* between 3.0 and 4.0 */
-    } else
-        Fontscale = 3.0;
-    Fontscale = pow(10.0, Fontscale);   /* a power of 10 times width, between 1000 and 10000 */
-    gvprintf(job, ".nr SF %.0f\nscalethickness = %.0f\n", Fontscale,
-            Fontscale);
+    gvprintf(job, ".nr SF %.0f\nscalethickness = %.0f\n", fontscale, fontscale);
     gvprintf(job,
             "%s don't change anything below this line in this drawing\n",
             pic_comments);
@@ -289,11 +317,28 @@ static void pic_end_page(GVJ_t * job)
 	"]\n.PE\n");
 }
 
+/// does a font have the given name?
+static bool font_name_eq(const font_t *font, const char *name) {
+    assert(name != NULL);
+    if (font == NULL) {
+        return false;
+    }
+    if (font->name == NULL) {
+        return false;
+    }
+    return strcmp(font->name, name) == 0;
+}
+
+/// does a font have the given size?
+static bool font_size_eq(const font_t *font, double size) {
+    if (font == NULL) {
+        return false;
+    }
+    return fabs(size - font->size) <= 0.5;
+}
+
 static void pic_textspan(GVJ_t * job, pointf p, textspan_t * span)
 {
-    static char *lastname;
-    static double lastsize;
-
     switch (span->just) {
     case 'l': 
         break;
@@ -309,14 +354,34 @@ static void pic_textspan(GVJ_t * job, pointf p, textspan_t * span)
     p.y += span->font->size / (3.0 * POINTS_PER_INCH);
     p.x += span->size.x / (2.0 * POINTS_PER_INCH);
 
-    if (span->font->name && (!lastname || strcmp(lastname, span->font->name))) {
+    if (span->font->name && !font_name_eq(job->window, span->font->name)) {
         gvprintf(job, ".ft %s\n", picfontname(strview(span->font->name, '\0')));
-	lastname = span->font->name;
+
+	// cache the font name, ignoring failures that are non-critical
+	font_t *f = job->window;
+	if (f == NULL) {
+            f = calloc(1, sizeof(*f));
+	}
+	if (f != NULL) {
+            free(f->name);
+            f->name = strdup(span->font->name);
+	}
+	job->window = f;
     }
     double sz = fmax(span->font->size, 1);
-    if (fabs(sz - lastsize) > 0.5) {
-        gvprintf(job, ".ps %.0f*\\n(SFu/%.0fu\n", sz, Fontscale);
-	lastsize = sz;
+    if (!font_size_eq(job->window, sz)) {
+        const double fontscale = get_fontscale(job, &(double){0}, &(double){0});
+        gvprintf(job, ".ps %.0f*\\n(SFu/%.0fu\n", sz, fontscale);
+
+	// cache the font size, ignoring failures that are non-critical
+	font_t *f = job->window;
+	if (f == NULL) {
+            f = calloc(1, sizeof(*f));
+	}
+	if (f != NULL) {
+            f->size = sz;
+	}
+	job->window = f;
     }
     gvputc(job, '"');
     gvputs_nonascii(job, span->str);
@@ -370,7 +435,7 @@ static void pic_polyline(GVJ_t *job, pointf *A, size_t n) {
   picptarray(job, A, n, 0); // open shape
 }
 
-gvrender_engine_t pic_engine = {
+static gvrender_engine_t pic_engine = {
     0,				/* pic_begin_job */
     0,				/* pic_end_job */
     pic_begin_graph,

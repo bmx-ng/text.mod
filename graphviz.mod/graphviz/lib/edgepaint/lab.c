@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <sparse/general.h>
 #include <sparse/QuadTree.h>
@@ -73,13 +75,8 @@ color_lab RGB2LAB(color_rgb color){
 
 void LAB2RGB_real_01(double *color){
   /* convert an array[3] of LAB colors to RGB between 0 to 1, in place */
-  color_rgb rgb;
-  color_lab lab;
-
-  lab.l = color[0];
-  lab.a = color[1];
-  lab.b = color[2];
-  rgb = LAB2RGB(lab);
+  const color_lab lab = {.l = color[0], .a = color[1], .b = color[2]};
+  const color_rgb rgb = LAB2RGB(lab);
   color[0] = rgb.r/255;
   color[1] = rgb.g/255;
   color[2] = rgb.b/255;
@@ -215,7 +212,7 @@ double *color_blend_rgb2lab(const char *color_list, const int maxpoints) {
      color_list: either "#ff0000,#00ff00,...", or "pastel"
   */
 
-  int nc = 1, r, g, b, i, ii, jj, cdim = 3;
+  int nc = 1, i, ii, jj, cdim = 3;
   color_rgb rgb;
   double step, dist_current;
   const char *cp = color_palettes_get(color_list);
@@ -235,6 +232,7 @@ double *color_blend_rgb2lab(const char *color_list, const int maxpoints) {
   nc = 0;
   do {
     cl++;
+    unsigned r, g, b;
     if (sscanf(cl,"#%02X%02X%02X", &r, &g, &b) != 3) break;
     rgb.r = r; rgb.g = g; rgb.b = b;
     lab[nc++] = RGB2LAB(rgb);

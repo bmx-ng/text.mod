@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -38,10 +38,10 @@
 #endif
 #include <errno.h>
 
-#include <cgraph/gv_math.h>
 #include <gvc/gvplugin_device.h>
 #include <util/agxbuf.h>
 #include <util/exit.h>
+#include <util/gv_math.h>
 #include <util/prisize_t.h>
 
 #include <cairo.h>
@@ -110,35 +110,6 @@ static bool handle_keypress(GVJ_t *job, XKeyEvent *kev) {
   return false;
 }
 
-static Visual *find_argb_visual(Display *dpy, int scr) {
-  XVisualInfo *xvi;
-  XVisualInfo template;
-  int nvi;
-  int i;
-  XRenderPictFormat *format;
-  Visual *visual;
-
-  template.screen = scr;
-  template.depth = 32;
-  template.class = TrueColor;
-  xvi =
-      XGetVisualInfo(dpy, VisualScreenMask | VisualDepthMask | VisualClassMask,
-                     &template, &nvi);
-  if (!xvi)
-    return 0;
-  visual = 0;
-  for (i = 0; i < nvi; i++) {
-    format = XRenderFindVisualFormat(dpy, xvi[i].visual);
-    if (format->type == PictTypeDirect && format->direct.alphaMask) {
-      visual = xvi[i].visual;
-      break;
-    }
-  }
-
-  XFree(xvi);
-  return visual;
-}
-
 static void browser_show(GVJ_t *job) {
   char *exec_argv[3] = {BROWSER, NULL, NULL};
   pid_t pid;
@@ -171,7 +142,7 @@ static int handle_xlib_events(GVJ_t *firstjob, Display *dpy) {
         case ButtonPress:
           pointer.x = xev.xbutton.x;
           pointer.y = xev.xbutton.y;
-          assert(xev.xbutton.button <= (unsigned)INT_MAX &&
+          assert(xev.xbutton.button <= INT_MAX &&
                  "Xlib returned invalid button event");
           job->callbacks->button_press(job, (int)xev.xbutton.button, pointer);
           rc++;
@@ -187,7 +158,7 @@ static int handle_xlib_events(GVJ_t *firstjob, Display *dpy) {
         case ButtonRelease:
           pointer.x = xev.xbutton.x;
           pointer.y = xev.xbutton.y;
-          assert(xev.xbutton.button <= (unsigned)INT_MAX &&
+          assert(xev.xbutton.button <= INT_MAX &&
                  "Xlib returned invalid button event");
           job->callbacks->button_release(job, (int)xev.xbutton.button, pointer);
           if (job->selected_href && job->selected_href[0] &&
@@ -229,8 +200,8 @@ static void update_display(GVJ_t *job, Display *dpy) {
   window = job->window;
 
   // window geometry is set to fixed values
-  assert(job->width <= (unsigned)INT_MAX && "out of range width");
-  assert(job->height <= (unsigned)INT_MAX && "out of range height");
+  assert(job->width <= INT_MAX && "out of range width");
+  assert(job->height <= INT_MAX && "out of range height");
 
   if (job->has_grown) {
     XFreePixmap(dpy, window->pix);
@@ -255,7 +226,6 @@ static void update_display(GVJ_t *job, Display *dpy) {
 }
 
 static void init_window(GVJ_t *job, Display *dpy, int scr) {
-  int argb = 0;
   const char *base = "";
   XGCValues gcv;
   XSetWindowAttributes attributes;
@@ -287,24 +257,12 @@ static void init_window(GVJ_t *job, Display *dpy, int scr) {
   job->fit_mode = false;
   job->needs_refresh = true;
 
-  if (argb && (window->visual = find_argb_visual(dpy, scr))) {
-    window->cmap =
-        XCreateColormap(dpy, RootWindow(dpy, scr), window->visual, AllocNone);
-    attributes.override_redirect = False;
-    attributes.background_pixel = 0;
-    attributes.border_pixel = 0;
-    attributes.colormap = window->cmap;
-    attributemask =
-        (CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWColormap);
-    window->depth = 32;
-  } else {
-    window->cmap = DefaultColormap(dpy, scr);
-    window->visual = DefaultVisual(dpy, scr);
-    attributes.background_pixel = WhitePixel(dpy, scr);
-    attributes.border_pixel = BlackPixel(dpy, scr);
-    attributemask = (CWBackPixel | CWBorderPixel);
-    window->depth = DefaultDepth(dpy, scr);
-  }
+  window->cmap = DefaultColormap(dpy, scr);
+  window->visual = DefaultVisual(dpy, scr);
+  attributes.background_pixel = WhitePixel(dpy, scr);
+  attributes.border_pixel = BlackPixel(dpy, scr);
+  attributemask = (CWBackPixel | CWBorderPixel);
+  window->depth = DefaultDepth(dpy, scr);
 
   window->win = XCreateWindow(dpy, RootWindow(dpy, scr), 0, 0, job->width,
                               job->height, 0, window->depth, InputOutput,
@@ -317,9 +275,9 @@ static void init_window(GVJ_t *job, Display *dpy, int scr) {
   normalhints->flags = 0;
   normalhints->x = 0;
   normalhints->y = 0;
-  assert(job->width <= (unsigned)INT_MAX && "out of range width");
+  assert(job->width <= INT_MAX && "out of range width");
   normalhints->width = (int)job->width;
-  assert(job->height <= (unsigned)INT_MAX && "out of range height");
+  assert(job->height <= INT_MAX && "out of range height");
   normalhints->height = (int)job->height;
 
   classhint = XAllocClassHint();
@@ -340,10 +298,7 @@ static void init_window(GVJ_t *job, Display *dpy, int scr) {
   assert(window->depth >= 0 && "Xlib returned invalid window depth");
   window->pix = XCreatePixmap(dpy, window->win, job->width, job->height,
                               (unsigned)window->depth);
-  if (argb)
-    gcv.foreground = 0;
-  else
-    gcv.foreground = WhitePixel(dpy, scr);
+  gcv.foreground = WhitePixel(dpy, scr);
   window->gc = XCreateGC(dpy, window->pix, GCForeground, &gcv);
   update_display(job, dpy);
 
@@ -591,7 +546,7 @@ static void xlib_finalize(GVJ_t *firstjob) {
 
 #ifdef HAVE_SYS_INOTIFY_H
   if (watching_file_p)
-    ret = inotify_rm_watch(inotify_fd, wd);
+    (void)inotify_rm_watch(inotify_fd, wd);
 #endif
 
   XCloseDisplay(dpy);

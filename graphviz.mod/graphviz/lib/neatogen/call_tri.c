@@ -1,19 +1,21 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
-#include <neatogen/prism.h>
 #include <sparse/SparseMatrix.h>
 #include <neatogen/call_tri.h>
-#include <neatogen/voronoi.h>
 #include <neatogen/delaunay.h>
+#include <neatogen/prism.h>
+#ifdef BMX_PRISM
+#include <neatogen/voronoi.h>
+#endif
 #include <stddef.h>
 #include <stdbool.h>
 #include <util/alloc.h>
@@ -37,11 +39,11 @@ SparseMatrix call_tri(int n, double *x) {
 #ifdef BMX_PRISM
         edgelist = prism_edges(xv, yv, n, &numberofedges);
 #else
-        edgelist = delaunay_tri(xv, yv, n, &numberofedges);
+        edgelist = delaunay_tri (xv, yv, n, &numberofedges);
 #endif
     }
 
-    A = SparseMatrix_new(n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
+    A = SparseMatrix_new((size_t)n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
     for (i = 0; i < numberofedges; i++) {
 	ii = edgelist[i * 2];
 	jj = edgelist[i * 2 + 1];
@@ -67,32 +69,31 @@ SparseMatrix call_tri(int n, double *x) {
     return B;
 }
 
-SparseMatrix call_tri2(int n, int dim, double * xx)
-{
+SparseMatrix call_tri2(size_t n, int dim, double *xx) {
     v_data *delaunay;
-    int i, j;
+    int j;
     SparseMatrix A;
     SparseMatrix B;
     double one = 1;
     double *x = gv_calloc(n, sizeof(double));
     double *y = gv_calloc(n, sizeof(double));
 
-    for (i = 0; i < n; i++) {
-	x[i] = xx[dim * i];
-	y[i] = xx[dim * i + 1];
+    for (size_t i = 0; i < n; i++) {
+	x[i] = xx[dim * (int)i];
+	y[i] = xx[dim * (int)i + 1];
     }
 
-    delaunay = UG_graph(x, y, n);
+    delaunay = UG_graph(x, y, (int)n);
 
-    A = SparseMatrix_new(n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
+    A = SparseMatrix_new(n, (int)n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
 
-    for (i = 0; i < n; i++) {
+    for (size_t i = 0; i < n; i++) {
 	for (j = 1; j < delaunay[i].nedges; j++) {
-	    SparseMatrix_coordinate_form_add_entry(A, i, delaunay[i].edges[j], &one);
+	    SparseMatrix_coordinate_form_add_entry(A, (int)i, delaunay[i].edges[j], &one);
 	}
     }
-    for (i = 0; i < n; i++) {
-	SparseMatrix_coordinate_form_add_entry(A, i, i, &one);
+    for (size_t i = 0; i < n; i++) {
+	SparseMatrix_coordinate_form_add_entry(A, (int)i, (int)i, &one);
     }
     B = SparseMatrix_from_coordinate_format(A);
     {

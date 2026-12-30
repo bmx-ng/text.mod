@@ -1,22 +1,26 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include "gv_channel.h"
-#include <cstdlib>
+#include <cassert>
+#include <climits>
 #include <cstring>
 #include <gvc/gvc.h>
 #include <string>
+#include <util/agxbuf.h>
 #include <util/alloc.h>
 
 #define agfindattr(x, s) agattrsym(x, s)
-#define agraphattr(g, n, s) agattr(g, AGRAPH, n, s)
+#define agraphattr(g, n, s) agattr_text(g, AGRAPH, n, s)
 
 static char emptystring[] = {'\0'};
 
@@ -172,7 +176,7 @@ char *getv(Agnode_t *n, char *attr) {
   if (AGTYPE(n) == AGRAPH) // protonode
     return nullptr;        // FIXME ??
   Agraph_t *g = agroot(agraphof(n));
-  Agsym_t *a = agattr(g, AGNODE, attr, nullptr);
+  Agsym_t *a = agattr_text(g, AGNODE, attr, nullptr);
   return myagxget(n, a);
 }
 char *setv(Agnode_t *n, Agsym_t *a, char *val) {
@@ -189,15 +193,15 @@ char *setv(Agnode_t *n, char *attr, char *val) {
     return nullptr;
   if (AGTYPE(n) == AGRAPH) { // protonode
     auto g = reinterpret_cast<Agraph_t *>(n);
-    (void)agattr(g, AGNODE, attr,
-                 val); // create default attribute in pseudo protonode
-                       // FIXME? - deal with html in "label" attributes
+    (void)agattr_text(g, AGNODE, attr,
+                      val); // create default attribute in pseudo protonode
+                            // FIXME? - deal with html in "label" attributes
     return val;
   }
   Agraph_t *g = agroot(agraphof(n));
-  Agsym_t *a = agattr(g, AGNODE, attr, nullptr);
+  Agsym_t *a = agattr_text(g, AGNODE, attr, nullptr);
   if (!a)
-    a = agattr(g, AGNODE, attr, emptystring);
+    a = agattr_text(g, AGNODE, attr, emptystring);
   myagxset(n, a, val);
   return val;
 }
@@ -215,7 +219,7 @@ char *getv(Agedge_t *e, char *attr) {
   if (AGTYPE(e) == AGRAPH) // protoedge
     return nullptr;        // FIXME ??
   Agraph_t *g = agraphof(agtail(e));
-  Agsym_t *a = agattr(g, AGEDGE, attr, nullptr);
+  Agsym_t *a = agattr_text(g, AGEDGE, attr, nullptr);
   return myagxget(e, a);
 }
 char *setv(Agedge_t *e, Agsym_t *a, char *val) {
@@ -231,15 +235,15 @@ char *setv(Agedge_t *e, char *attr, char *val) {
     return nullptr;
   if (AGTYPE(e) == AGRAPH) { // protoedge
     auto g = reinterpret_cast<Agraph_t *>(e);
-    (void)agattr(g, AGEDGE, attr,
-                 val); // create default attribute in pseudo protoedge
-                       // FIXME? - deal with html in "label" attributes
+    (void)agattr_text(g, AGEDGE, attr,
+                      val); // create default attribute in pseudo protoedge
+                            // FIXME? - deal with html in "label" attributes
     return val;
   }
   Agraph_t *g = agroot(agraphof(agtail(e)));
-  Agsym_t *a = agattr(g, AGEDGE, attr, nullptr);
+  Agsym_t *a = agattr_text(g, AGEDGE, attr, nullptr);
   if (!a)
-    a = agattr(g, AGEDGE, attr, emptystring);
+    a = agattr_text(g, AGEDGE, attr, emptystring);
   myagxset(e, a, val);
   return val;
 }
@@ -662,28 +666,21 @@ bool render(Agraph_t *g, const char *format, const char *filename) {
   return err == 0;
 }
 
-typedef struct {
-  char *data;
-  int sz;  // buffer size
-  int len; // length of array
-} BA;
-
 // render to string result, using binding-dependent gv_string_writer()
 char *renderresult(Agraph_t *g, const char *format) {
   if (!g)
     return nullptr;
   if (!GD_alg(g))
     return nullptr;
-  BA ba;
-  ba.sz = BUFSIZ;
   // must be freed by wrapper code
-  ba.data = reinterpret_cast<char *>(gv_calloc(ba.sz, sizeof(char)));
-  ba.len = 0;
+  agxbuf buffer = {};
   gv_string_writer_init(gvc);
-  (void)gvRender(gvc, g, format, reinterpret_cast<FILE *>(&ba));
+  (void)gvRender(gvc, g, format, reinterpret_cast<FILE *>(&buffer));
   gv_writer_reset(gvc); // Reset to default
-  *reinterpret_cast<int *>(GD_alg(g)) = ba.len;
-  return ba.data;
+  const size_t len = agxblen(&buffer);
+  assert(len <= INT_MAX);
+  *reinterpret_cast<int *>(GD_alg(g)) = static_cast<int>(len);
+  return agxbdisown(&buffer);
 }
 
 // render to string result, using binding-dependent gv_string_writer()
@@ -700,7 +697,7 @@ char *renderdata(Agraph_t *g, const char *format) {
   if (!g)
     return nullptr;
   char *data;
-  unsigned int length;
+  size_t length;
   int err = gvRenderData(gvc, g, format, &data, &length);
   if (err)
     return nullptr;

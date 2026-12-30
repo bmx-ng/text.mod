@@ -1,15 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include <assert.h>
 #include "config.h"
+
+#include <assert.h>
+#include <cgraph/cgraph.h>
 #include <limits.h>
 #include <math.h>
 #include <neatogen/neato.h>
@@ -20,6 +22,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
 #include <util/unreachable.h>
 
 #ifdef ORTHO
@@ -158,8 +161,7 @@ Dtdisc_t edgeItemDisc = {
     cmpitems,
 };
 
-/* equivEdge:
- * See if we have already encountered an edge between the same
+/* See if we have already encountered an edge between the same
  * node:port pairs. If so, return the earlier edge. If not, 
  * this edge is added to map and returned.
  * We first have to canonicalize the key fields using a lexicographic
@@ -208,8 +210,7 @@ static edge_t *equivEdge(Dt_t * map, edge_t * e)
 }
 
 
-/* makeSelfArcs:
- * Generate loops. We use the library routine makeSelfEdge
+/* Generate loops. We use the library routine makeSelfEdge
  * which also places the labels.
  * We have to handle port labels here.
  * as well as update the bbox from edge labels.
@@ -222,7 +223,7 @@ void makeSelfArcs(edge_t * e, int stepx)
     if (cnt == 1 || Concentrate) {
 	edge_t *edges1[1];
 	edges1[0] = e;
-	makeSelfEdge(edges1, 0, 1, stepx, stepx, &sinfo);
+	makeSelfEdge(edges1, 1, stepx, stepx, &sinfo);
 	if (ED_label(e))
 	    updateBB(agraphof(agtail(e)), ED_label(e));
 	makePortLabels(e);
@@ -232,7 +233,7 @@ void makeSelfArcs(edge_t * e, int stepx)
 	    edges[i] = e;
 	    e = ED_to_virt(e);
 	}
-	makeSelfEdge(edges, 0, cnt, stepx, stepx, &sinfo);
+	makeSelfEdge(edges, cnt, stepx, stepx, &sinfo);
 	for (size_t i = 0; i < cnt; i++) {
 	    e = edges[i];
 	    if (ED_label(e))
@@ -311,8 +312,7 @@ static pointf circumscribed_polygon_corner_about_ellipse(double a, double b,
   return line_intersection(line0, line1);
 }
 
-/* makeObstacle:
- * Given a node, return an obstacle reflecting the
+/* Given a node, return an obstacle reflecting the
  * node's geometry. pmargin specifies how much space to allow
  * around the polygon. 
  * Returns the constructed polygon on success, NULL on failure.
@@ -395,7 +395,7 @@ Ppoly_t *makeObstacle(node_t * n, expand_t* pmargin, bool isOrtho)
 	obs->ps = gv_calloc(sides, sizeof(Ppoint_t));
 	/* assuming polys are in CCW order, and pathplan needs CW */
 	for (size_t j = 0; j < sides; j++) {
-	    double xmargin = 0.0, ymargin = 0.0;
+	    double xmargin = 0, ymargin = 0;
 	    if (isPoly) {
 		if (pmargin->doAdd) {
 		    if (sides == 4) {
@@ -435,7 +435,7 @@ Ppoly_t *makeObstacle(node_t * n, expand_t* pmargin, bool isOrtho)
 	    } else {
 		const double width = INCH2PS(ND_outline_width(n));
 		const double height = INCH2PS(ND_outline_height(n));
-		margin = pmargin->doAdd ? (pointf) {pmargin->x, pmargin->y} : (pointf) {0.0, 0.0};
+		margin = pmargin->doAdd ? (pointf){pmargin->x, pmargin->y} : (pointf){0};
 		const double ellipse_a = (width + margin.x) / 2.0;
 		const double ellipse_b = (height + margin.y) / 2.0;
 		polyp = circumscribed_polygon_corner_about_ellipse(ellipse_a, ellipse_b, j, sides);
@@ -491,8 +491,7 @@ Ppoly_t *makeObstacle(node_t * n, expand_t* pmargin, bool isOrtho)
     return obs;
 }
 
-/* getPath
- * Construct the shortest path from one endpoint of e to the other.
+/* Construct the shortest path from one endpoint of e to the other.
  * vconfig is a precomputed data structure to help in the computation.
  * If chkPts is true, the function finds the polygons, if any, containing
  * the endpoints and tells the shortest path computation to ignore them. 
@@ -527,8 +526,7 @@ static void makePolyline(edge_t * e) {
     addEdgeLabels(e);
 }
 
-/* makeSpline:
- * Construct a spline connecting the endpoints of e, avoiding the npoly
+/* Construct a spline connecting the endpoints of e, avoiding the npoly
  * obstacles obs.
  * The resultant spline is attached to the edge, the positions of any 
  * edge labels are computed, and the graph's bounding box is recomputed.
@@ -539,7 +537,6 @@ static void makePolyline(edge_t * e) {
  */
 void makeSpline(edge_t *e, Ppoly_t **obs, int npoly, bool chkPts) {
     Ppolyline_t line, spline;
-    Pvector_t slopes[2];
     int i;
     int pp, qp;
     Ppoint_t p, q;
@@ -560,9 +557,7 @@ void makeSpline(edge_t *e, Ppoly_t **obs, int npoly, bool chkPts) {
 
     size_t n_barriers;
     make_barriers(obs, npoly, pp, qp, &barriers, &n_barriers);
-    slopes[0].x = slopes[0].y = 0.0;
-    slopes[1].x = slopes[1].y = 0.0;
-    if (Proutespline(barriers, n_barriers, line, slopes, &spline) < 0) {
+    if (Proutespline(barriers, n_barriers, line, (Pvector_t[2]){0}, &spline) < 0) {
 	agerrorf("makeSpline: failed to make spline edge (%s,%s)\n", agnameof(agtail(e)), agnameof(aghead(e)));
 	return;
     }
@@ -604,7 +599,7 @@ static int spline_edges_(graph_t *g, expand_t *pmargin, int edgetype) {
     
     /* build configuration */
     if (edgetype >= EDGETYPE_PLINE) {
-	obs = gv_calloc(agnnodes(g), sizeof(Ppoly_t*));
+	obs = gv_calloc(agnnodes_z(g), sizeof(Ppoly_t*));
 	for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
 	    obp = makeObstacle(n, pmargin, edgetype == EDGETYPE_ORTHO);
 	    if (obp) {
@@ -654,12 +649,23 @@ static int spline_edges_(graph_t *g, expand_t *pmargin, int edgetype) {
     /* spline-drawing pass */
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
 	for (e = agfstout(g, n); e; e = agnxtout(g, e)) {
-/* fprintf (stderr, "%s -- %s %d\n", agnameof(agtail(e)), agnameof(aghead(e)), ED_count(e)); */
 	    node_t *head = aghead(e);
 	    if (useEdges && ED_spl(e)) {
-		add_pointf(ND_coord(n), ED_tail_port(e).p);
-		add_pointf(ND_coord(head), ED_head_port(e).p);
 		addEdgeLabels(e);
+		if (Nop == 3 && ED_spl(e)->size > 0) {
+		    // use first bezier, start point and end point will lost
+		    if (ED_spl(e)->size > 1) {
+			agwarningf("edge %s -> %s : set more than one spline. First used, other dropped.\n", agnameof(n), agnameof(head));
+		    }
+		    bezier *bez = ED_spl(e)->list;
+		    size_t sz = bez->size;
+		    bez->size = 0;
+		    pointf *pb = bez->list;
+		    bez->list = NULL;
+		    gv_free_splines(e);
+		    clip_and_install(e, head, pb, sz, &sinfo);
+		    free(pb);
+		}
 	    } 
 	    else if (ED_count(e) == 0) continue;  /* only do representative */
 	    else if (n == head) {    /* self arc */
@@ -715,8 +721,7 @@ static int spline_edges_(graph_t *g, expand_t *pmargin, int edgetype) {
     return 0;
 }
 
-/* splineEdges:
- * Main wrapper code for generating edges.
+/* Main wrapper code for generating edges.
  * Sets desired separation. 
  * Coalesces equivalent edges (edges * with the same endpoints). 
  * It then calls the edge generating function, and marks the
@@ -773,8 +778,7 @@ splineEdges(graph_t * g, int (*edgefn) (graph_t *, expand_t*, int),
     return 0;
 }
 
-/* spline_edges1:
- * Construct edges using default algorithm and given splines value.
+/* Construct edges using default algorithm and given splines value.
  * Return 0 on success.
  */
 int spline_edges1(graph_t * g, int edgetype)
@@ -782,8 +786,7 @@ int spline_edges1(graph_t * g, int edgetype)
   return splineEdges(g, spline_edges_, edgetype);
 }
 
-/* spline_edges0:
- * Sets the graph's aspect ratio.
+/* Sets the graph's aspect ratio.
  * Check splines attribute and construct edges using default algorithm.
  * If the splines attribute is defined but equal to "", skip edge routing.
  * 
@@ -826,8 +829,7 @@ shiftClusters (graph_t * g, pointf offset)
     GD_bb(g).LL.y -= offset.y;
 }
 
-/* spline_edges:
- * Compute bounding box, translate graph to origin,
+/* Compute bounding box, translate graph to origin,
  * then construct all edges.
  */
 void spline_edges(graph_t * g)
@@ -847,8 +849,7 @@ void spline_edges(graph_t * g)
     spline_edges0(g, true);
 }
 
-/* scaleEdge:
- * Scale edge by given factor.
+/* Scale edge by given factor.
  * Assume ED_spl != NULL.
  */
 static void scaleEdge(edge_t * e, double xf, double yf)
@@ -905,9 +906,7 @@ static void scaleEdge(edge_t * e, double xf, double yf)
     }
 }
 
-/* scaleBB:
- * Scale bounding box of clusters of g by given factors.
- */
+/// scale bounding box of clusters of g by given factors
 static void scaleBB(graph_t * g, double xf, double yf)
 {
     int i;
@@ -926,8 +925,7 @@ static void scaleBB(graph_t * g, double xf, double yf)
 	scaleBB(GD_clust(g)[i], xf, yf);
 }
 
-/* translateE:
- * Translate edge by offset.
+/* Translate edge by offset.
  * Assume ED_spl(e) != NULL
  */
 static void translateE(edge_t * e, pointf offset)
@@ -1017,8 +1015,7 @@ void neato_translate(Agraph_t * g)
     translateG(g, ll);
 }
 
-/* _neato_set_aspect;
- * Assume all bounding boxes are correct.
+/* Assume all bounding boxes are correct.
  * Return false if no transform is performed. This includes
  * the possibility that a translation was done.
  */
@@ -1079,9 +1076,7 @@ static bool _neato_set_aspect(graph_t * g)
 	} else
 	    return translated;
 	if (GD_flip(g)) {
-	    double t = xf;
-	    xf = yf;
-	    yf = t;
+	    SWAP(&xf, &yf);
 	}
 
 	if (Nop > 1) {
@@ -1106,8 +1101,7 @@ static bool _neato_set_aspect(graph_t * g)
 	return false;
 }
 
-/* neato_set_aspect:
- * Sets aspect ratio if necessary; real work done in _neato_set_aspect;
+/* Sets aspect ratio if necessary; real work done in _neato_set_aspect;
  * This also copies the internal layout coordinates (ND_pos) to the 
  * external ones (ND_coord).
  *

@@ -1,15 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
-#include <cgraph/strview.h>
 #include "gd_psfontResolve.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -18,7 +17,9 @@
 #include <gvc/gvplugin_textlayout.h>
 #include <gd.h>
 #include <common/const.h>
+#include <util/agxbuf.h>
 #include <util/strcasecmp.h>
+#include <util/strview.h>
 
 #ifdef HAVE_GD_FREETYPE
 
@@ -41,26 +42,26 @@ char *gd_alternate_fontlist(const char *font) {
     if ((p = strchr(font, '-')) || (p = strchr(font, '_')))
 	fontlist.size = (size_t)(p - font);
 
-    if ((strcasecmp(font, "times-bold") == 0)
+    if (strcasecmp(font, "times-bold") == 0
 	|| strview_case_str_eq(fontlist, "timesbd")
 	|| strview_case_str_eq(fontlist, "timesb"))
 	fontlist = strview("timesbd;Timesbd;TIMESBD;timesb;Timesb;TIMESB", '\0');
 
-    else if ((strcasecmp(font, "times-italic") == 0)
+    else if (strcasecmp(font, "times-italic") == 0
 	     || strview_case_str_eq(fontlist, "timesi"))
 	fontlist = strview("timesi;Timesi;TIMESI", '\0');
 
-    else if ((strcasecmp(font, "timesnewroman") == 0)
-	     || (strcasecmp(font, "timesnew") == 0)
-	     || (strcasecmp(font, "timesroman") == 0)
+    else if (strcasecmp(font, "timesnewroman") == 0
+	     || strcasecmp(font, "timesnew") == 0
+	     || strcasecmp(font, "timesroman") == 0
 	     || strview_case_str_eq(fontlist, "times"))
 	fontlist = strview("times;Times;TIMES", '\0');
 
-    else if ((strcasecmp(font, "arial-bold") == 0)
+    else if (strcasecmp(font, "arial-bold") == 0
 	     || strview_case_str_eq(fontlist, "arialb"))
 	fontlist = strview("arialb;Arialb;ARIALB", '\0');
 
-    else if ((strcasecmp(font, "arial-italic") == 0)
+    else if (strcasecmp(font, "arial-italic") == 0
 	     || strview_case_str_eq(fontlist, "ariali"))
 	fontlist = strview("ariali;Ariali;ARIALI", '\0');
 
@@ -77,55 +78,45 @@ char *gd_alternate_fontlist(const char *font) {
 }
 #endif				/* HAVE_GD_FONTCONFIG */
 
-/* gd_psfontResolve:
- *  * Construct alias for postscript fontname.
- *   * NB. Uses a static array - non-reentrant.
- *    */
-
-#define ADD_ATTR(a) \
-  if (a) { \
-        strcat(buf, comma ? " " : ", "); \
-        comma = 1; \
-        strcat(buf, a); \
-  }
-
+/// construct alias for postscript fontname
 char* gd_psfontResolve (PostscriptAlias* pa)
 {
-    static char buf[1024];
-    int comma=0;
-    strcpy(buf, pa->family);
+    agxbuf buf = {0};
+    agxbput(&buf, pa->family);
 
-    ADD_ATTR(pa->weight);
-    ADD_ATTR(pa->stretch);
-    ADD_ATTR(pa->style);
+    const char *separator = " ";
+    const char *const attributes[] = {pa->weight, pa->stretch, pa->style};
+    for (size_t i = 0; i < sizeof(attributes) / sizeof(attributes[0]); ++i) {
+        const char *const a = attributes[i];
+        if (a != NULL) {
+            agxbprint(&buf, "%s%s", separator, a);
+            separator = ", ";
+        }
+    }
    
-    return buf;
+    return agxbdisown(&buf);
 }
 
 static bool gd_textlayout(textspan_t * span, char **fontpath)
 {
-    char *err, *fontlist, *fontname;
-    double fontsize;
+    char *fontlist;
     int brect[8];
-    gdFTStringExtra strex;
-#ifdef HAVE_GD_FONTCONFIG
-    PostscriptAlias *pA;
-#endif
 
-    fontname = span->font->name;
-    fontsize = span->font->size;
+    char *const fontname = span->font->name;
+    double fontsize = span->font->size;
 
-    strex.fontpath = NULL;
-    strex.flags = gdFTEX_RETURNFONTPATHNAME | gdFTEX_RESOLUTION;
-    strex.hdpi = strex.vdpi = POINTS_PER_INCH;
+    gdFTStringExtra strex = {
+      .flags = gdFTEX_RETURNFONTPATHNAME | gdFTEX_RESOLUTION,
+      .hdpi = POINTS_PER_INCH,
+      .vdpi = POINTS_PER_INCH
+    };
 
     if (strchr(fontname, '/'))
 	strex.flags |= gdFTEX_FONTPATHNAME;
     else
 	strex.flags |= gdFTEX_FONTCONFIG;
 
-    span->size.x = 0.0;
-    span->size.y = 0.0;
+    span->size = (pointf){0};
     span->yoffset_layout = 0.0;
 
     span->layout = NULL;
@@ -133,48 +124,49 @@ static bool gd_textlayout(textspan_t * span, char **fontpath)
 
     span->yoffset_centerline = 0.05 * fontsize;
 
-    if (fontname) {
-	if (fontsize <= FONTSIZE_MUCH_TOO_SMALL) {
-	    return true; /* OK, but ignore text entirely */
-	} else if (fontsize <= FONTSIZE_TOO_SMALL) {
-	    /* draw line in place of text */
-	    /* fake a finite fontsize so that line length is calculated */
-	    fontsize = FONTSIZE_TOO_SMALL;
-	}
-	/* call gdImageStringFT with null *im to get brect and to set font cache */
+    if (fontsize <= FONTSIZE_MUCH_TOO_SMALL) {
+        return true; /* OK, but ignore text entirely */
+    } else if (fontsize <= FONTSIZE_TOO_SMALL) {
+        /* draw line in place of text */
+        /* fake a finite fontsize so that line length is calculated */
+        fontsize = FONTSIZE_TOO_SMALL;
+    }
+    bool fontlist_needs_free = false;
 #ifdef HAVE_GD_FONTCONFIG
-	gdFTUseFontConfig(1);  /* tell gd that we really want to use fontconfig, 'cos it s not the default */
-	pA = span->font->postscript_alias;
-	if (pA)
-	    fontlist = gd_psfontResolve (pA);
-	else
-	    fontlist = fontname;
+    gdFTUseFontConfig(1);  /* tell gd that we really want to use fontconfig, 'cos it s not the default */
+    PostscriptAlias *const pA = span->font->postscript_alias;
+    if (pA) {
+        fontlist = gd_psfontResolve (pA);
+        fontlist_needs_free = true;
+    } else
+        fontlist = fontname;
 #else
-	fontlist = gd_alternate_fontlist(fontname);
+    fontlist = gd_alternate_fontlist(fontname);
+    fontlist_needs_free = true;
 #endif
 
-	err = gdImageStringFTEx(NULL, brect, -1, fontlist,
-				fontsize, 0, 0, 0, span->str, &strex);
-#ifndef HAVE_GD_FONTCONFIG
-	free(fontlist);
-#endif
+    // call gdImageStringFT with null *im to get brect and to set font cache
+    char *const err = gdImageStringFTEx(NULL, brect, -1, fontlist,
+    			fontsize, 0, 0, 0, span->str, &strex);
+    if (fontlist_needs_free) {
+        free(fontlist);
+    }
 
-	if (err) {
-	    agerrorf("%s\n", err);
-	    return false; /* indicate error */
-	}
+    if (err) {
+        agerrorf("%s\n", err);
+        return false; /* indicate error */
+    }
 
-	if (fontpath)
-	    *fontpath = strex.fontpath;
-	else
-	    free (strex.fontpath); /* strup'ed in libgd */
+    if (fontpath)
+        *fontpath = strex.fontpath;
+    else
+        free (strex.fontpath); /* strup'ed in libgd */
 
-	if (span->str && span->str[0]) {
-	    /* can't use brect on some archtectures if strlen 0 */
-	    span->size.x = (double) (brect[4] - brect[0]);
-	    // LINESPACING specifies how much extra space to leave between lines
-	    span->size.y = fontsize * LINESPACING;
-	}
+    if (span->str && span->str[0]) {
+        /* can't use brect on some archtectures if strlen 0 */
+        span->size.x = brect[4] - brect[0];
+        // LINESPACING specifies how much extra space to leave between lines
+        span->size.y = fontsize * LINESPACING;
     }
     return true;
 }

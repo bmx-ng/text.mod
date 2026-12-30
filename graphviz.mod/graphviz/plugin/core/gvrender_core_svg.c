@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -38,6 +38,8 @@
 #include <util/agxbuf.h>
 #include <util/strcasecmp.h>
 #include <util/unreachable.h>
+#include <util/unused.h>
+#include <util/xml.h>
 
 #define LOCALNAMEPREFIX		'%'
 
@@ -45,7 +47,7 @@
   #define EDGEALIGN 0
 #endif
 
-typedef enum { FORMAT_SVG, FORMAT_SVGZ, FORMAT_SVG_INLINE } format_type;
+enum { FORMAT_SVG, FORMAT_SVGZ, FORMAT_SVG_INLINE };
 
 /* SVG dash array */
 static const char sdasharray[] = "5,2";
@@ -244,6 +246,7 @@ static void svg_begin_job(GVJ_t * job)
 static void svg_begin_graph(GVJ_t * job)
 {
     obj_state_t *obj = job->obj;
+    char *svgid = 0;
 
     gvputs(job, "<!--");
     if (agnameof(obj->u.g)[0] && agnameof(obj->u.g)[0] != LOCALNAMEPREFIX) {
@@ -255,11 +258,11 @@ static void svg_begin_graph(GVJ_t * job)
 
     gvprintf(job, "<svg width=\"%dpt\" height=\"%dpt\"\n",
 	     job->width, job->height);
-    gvprintf(job, " viewBox=\"%.2f %.2f %.2f %.2f\"",
-	job->canvasBox.LL.x,
-	job->canvasBox.LL.y,
-	job->canvasBox.UR.x,
-	job->canvasBox.UR.y);
+    gvprintf(job, " viewBox=\"%d.00 %d.00 %d.00 %d.00\"",
+	job->pageBoundingBox.LL.x,
+	job->pageBoundingBox.LL.y,
+	job->pageBoundingBox.UR.x,
+	job->pageBoundingBox.UR.y);
     // https://svgwg.org/svg2-draft/struct.html#Namespace says:
     // > There's no need to have an ‘xmlns’ attribute declaring that the
     // > element is in the SVG namespace when using the HTML parser. The HTML
@@ -270,6 +273,11 @@ static void svg_begin_graph(GVJ_t * job)
 	gvputs(job, " xmlns=\"http://www.w3.org/2000/svg\""
 	/* namespace of xlink */
 	    " xmlns:xlink=\"http://www.w3.org/1999/xlink\"");
+    }
+    if ((svgid = agget(obj->u.g,"svgid")) && svgid[0]) {
+	gvputs(job, " id=\"");
+        gvputs_xml(job, svgid);
+        gvputc(job, '"');
     }
     gvputs(job, ">\n");
 }
@@ -385,6 +393,11 @@ static void svg_end_edge(GVJ_t * job)
     gvputs(job, "</g>\n");
 }
 
+/// wrap `gvputs` to offer a `void *` first parameter
+static int gvputs_wrapper(void *state, const char *s) {
+  return gvputs(state, s);
+}
+
 static void
 svg_begin_anchor(GVJ_t * job, char *href, char *tooltip, char *target,
 		 char *id)
@@ -401,13 +414,13 @@ svg_begin_anchor(GVJ_t * job, char *href, char *tooltip, char *target,
     if (href && href[0]) {
 	gvputs(job, " xlink:href=\"");
 	const xml_flags_t flags = {0};
-	xml_escape(href, flags, (int(*)(void*, const char*))gvputs, job);
+	gv_xml_escape(href, flags, gvputs_wrapper, job);
 	gvputc(job, '"');
     }
     if (tooltip && tooltip[0]) {
 	gvputs(job, " xlink:title=\"");
 	const xml_flags_t flags = {.raw = 1, .dash = 1, .nbsp = 1};
-	xml_escape(tooltip, flags, (int(*)(void*, const char*))gvputs, job);
+	gv_xml_escape(tooltip, flags, gvputs_wrapper, job);
 	gvputc(job, '"');
     }
     if (target && target[0]) {
@@ -431,7 +444,7 @@ static void svg_textspan(GVJ_t * job, pointf p, textspan_t * span)
     char *family = NULL, *weight = NULL, *stretch = NULL, *style = NULL;
     unsigned int flags;
 
-    gvputs(job, "<text");
+    gvputs(job, "<text xml:space=\"preserve\"");
     switch (span->just) {
     case 'l':
 	gvputs(job, " text-anchor=\"start\"");
@@ -475,7 +488,7 @@ static void svg_textspan(GVJ_t * job, pointf p, textspan_t * span)
 	stretch = pA->stretch;
 
 	gvprintf(job, " font-family=\"%s", family);
-	if (pA->svg_font_family)
+	if (pA->svg_font_family && pA->svg_font_family != family)
 	    gvprintf(job, ",%s", pA->svg_font_family);
 	gvputc(job, '"');
 	if (weight)
@@ -537,7 +550,7 @@ static void svg_textspan(GVJ_t * job, pointf p, textspan_t * span)
         gvputs(job, "\">");
     }
     const xml_flags_t xml_flags = {.raw = 1, .dash = 1, .nbsp = 1};
-    xml_escape(span->str, xml_flags, (int(*)(void*, const char*))gvputs, job);
+    gv_xml_escape(span->str, xml_flags, gvputs_wrapper, job);
     if (obj->labeledgealigned)
 	gvputs(job, "</tspan></textPath>");
     gvputs(job, "</text>\n");
@@ -759,7 +772,7 @@ static char *svg_knowncolors[] = {
     "yellow", "yellowgreen"
 };
 
-gvrender_engine_t svg_engine = {
+static gvrender_engine_t svg_engine = {
     svg_begin_job,
     0,				/* svg_end_job */
     svg_begin_graph,
@@ -792,7 +805,7 @@ gvrender_engine_t svg_engine = {
     0,				/* svg_library_shape */
 };
 
-gvrender_features_t render_features_svg = {
+static gvrender_features_t render_features_svg = {
     GVRENDER_Y_GOES_DOWN | GVRENDER_DOES_TRANSFORM | GVRENDER_DOES_LABELS | GVRENDER_DOES_MAPS | GVRENDER_DOES_TARGETS | GVRENDER_DOES_TOOLTIPS,	/* flags */
     4.,				/* default pad - graph units */
     svg_knowncolors,		/* knowncolors */
@@ -800,14 +813,14 @@ gvrender_features_t render_features_svg = {
     RGBA_BYTE,			/* color_type */
 };
 
-gvdevice_features_t device_features_svg = {
+static gvdevice_features_t device_features_svg = {
     GVDEVICE_DOES_TRUECOLOR|GVDEVICE_DOES_LAYERS,  /* flags */
     {0., 0.},			/* default margin - points */
     {0., 0.},			/* default page width, height - points */
     {72., 72.},			/* default dpi */
 };
 
-gvdevice_features_t device_features_svgz = {
+static UNUSED gvdevice_features_t device_features_svgz = {
     GVDEVICE_DOES_TRUECOLOR|GVDEVICE_DOES_LAYERS|GVDEVICE_BINARY_FORMAT|GVDEVICE_COMPRESSED_FORMAT, /* flags */
     {0., 0.},			/* default margin - points */
     {0., 0.},			/* default page width, height - points */

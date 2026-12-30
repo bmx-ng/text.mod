@@ -6,17 +6,20 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include	<cgraph/cghdr.h>
 #include	<stdbool.h>
-#include	<stddef.h>
+#include	<stdlib.h>
 #include	<util/streq.h>
+#include	<util/alloc.h>
 #include	<util/unreachable.h>
 
 /*
@@ -95,7 +98,7 @@ void *agbindrec(void *arg_obj, const char *recname, unsigned int recsize,
     g = agraphof(obj);
     Agrec_t *rec = aggetrec(obj, recname, 0);
     if (rec == NULL && recsize > 0) {
-	rec = agalloc(g, recsize);
+	rec = gv_calloc(recsize, sizeof(char));
 	rec->name = agstrdup(g, recname);
 	objputrec(obj, rec);
     }
@@ -154,8 +157,8 @@ int agdelrec(void *arg_obj, const char *name)
     default:
 	UNREACHABLE();
     }
-    agstrfree(g, rec->name);
-    agfree(g, rec);
+    agstrfree(g, rec->name, false);
+    free(rec);
 
     return SUCCESS;
 }
@@ -232,8 +235,8 @@ void agrecclose(Agobj_t * obj)
     if ((rec = obj->data)) {
 	do {
 	    nrec = rec->next;
-	    agstrfree(g, rec->name);
-	    agfree(g, rec);
+	    agstrfree(g, rec->name, false);
+	    free(rec);
 	    rec = nrec;
 	} while (rec != obj->data);
     }

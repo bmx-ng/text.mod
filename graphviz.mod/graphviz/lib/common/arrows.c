@@ -4,13 +4,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
 
 #include <assert.h>
 #include <common/geomprocs.h>
@@ -267,7 +268,7 @@ static double arrow_length(edge_t * e, uint32_t flag) {
 	    const arrowtype_t *arrowtype = &Arrowtypes[j];
 	    if (f == arrowtype->type) {
 		const uint32_t arrow_flag = (flag >> (i * BITS_PER_ARROW)) & ((1 << BITS_PER_ARROW) - 1);
-		length += (arrowtype->len)(arrowtype->lenfact, arrowsize, penwidth, arrow_flag);
+		length += arrowtype->len(arrowtype->lenfact, arrowsize, penwidth, arrow_flag);
 	        break;
 	    }
         }
@@ -278,20 +279,17 @@ static double arrow_length(edge_t * e, uint32_t flag) {
 /* inside function for calls to bezier_clip */
 static bool inside(inside_t * inside_context, pointf p)
 {
-    return DIST2(p, inside_context->a.p[0]) <= inside_context->a.r[0];
+  return DIST(p, inside_context->a.p[0]) <= inside_context->a.r[0];
 }
 
 size_t arrowEndClip(edge_t* e, pointf * ps, size_t startp,
                     size_t endp, bezier *spl, uint32_t eflag) {
     inside_t inside_context;
     pointf sp[4];
-    double elen, elen2;
-
-    elen = arrow_length(e, eflag);
-    elen2 = elen * elen;
+    double elen = arrow_length(e, eflag);
     spl->eflag = eflag;
     spl->ep = ps[endp + 3];
-    if (endp > startp && DIST2(ps[endp], ps[endp + 3]) < elen2) {
+    if (endp > startp && DIST(ps[endp], ps[endp + 3]) < elen) {
 	endp -= 3;
     }
     sp[3] = ps[endp];
@@ -301,7 +299,7 @@ size_t arrowEndClip(edge_t* e, pointf * ps, size_t startp,
 
     if (elen > 0) {
 	inside_context.a.p = &sp[0];
-	inside_context.a.r = &elen2;
+	inside_context.a.r = &elen;
 	bezier_clip(&inside_context, inside, sp, true);
     }
 
@@ -316,13 +314,10 @@ size_t arrowStartClip(edge_t* e, pointf * ps, size_t startp,
                       size_t endp, bezier *spl, uint32_t sflag) {
     inside_t inside_context;
     pointf sp[4];
-    double slen, slen2;
-
-    slen = arrow_length(e, sflag);
-    slen2 = slen * slen;
+    double slen = arrow_length(e, sflag);
     spl->sflag = sflag;
     spl->sp = ps[startp];
-    if (endp > startp && DIST2(ps[startp], ps[startp + 3]) < slen2) {
+    if (endp > startp && DIST(ps[startp], ps[startp + 3]) < slen) {
 	startp += 3;
     }
     sp[0] = ps[startp + 3];
@@ -332,7 +327,7 @@ size_t arrowStartClip(edge_t* e, pointf * ps, size_t startp,
 
     if (slen > 0) {
 	inside_context.a.p = &sp[3];
-	inside_context.a.r = &slen2;
+	inside_context.a.r = &slen;
 	bezier_clip(&inside_context, inside, sp, false);
     }
 
@@ -344,7 +339,7 @@ size_t arrowStartClip(edge_t* e, pointf * ps, size_t startp,
 }
 
 /* arrowOrthoClip:
- * For orthogonal routing, we know each Bezier of spl is a horizontal or vertical
+ * For orthogonal routing, we know each Bézier of spl is a horizontal or vertical
  * line segment. We need to guarantee the B-spline stays this way. At present, we shrink
  * the arrows if necessary to fit the last segment at either end. Alternatively, we could
  * maintain the arrow size by dropping the 3 points of spl, and adding a new spl encoding
@@ -1030,7 +1025,7 @@ static pointf arrow_type_dot(GVJ_t *job, pointf p, pointf u, double arrowsize,
 }
 
 
-/* Draw a concave semicircle using a single cubic bezier curve that touches p at its midpoint.
+/* Draw a concave semicircle using a single cubic Bézier curve that touches p at its midpoint.
  * See http://digerati-illuminatus.blogspot.com.au/2008/05/approximating-semicircle-with-cubic.html for details.
  */
 static pointf arrow_type_curve(GVJ_t *job, pointf p, pointf u, double arrowsize,

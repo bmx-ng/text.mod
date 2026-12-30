@@ -1,14 +1,18 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
+
+#include <stdbool.h>
+#include <util/api.h>
+#include <util/arena.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,10 +30,9 @@ extern "C" {
 #define re 1
 
     extern double pxmin, pxmax, pymin, pymax;	/* clipping window */
-    extern void edgeinit(void);
-    extern void endpoint(Edge *, int, Site *, int);
-    extern void clip_line(Edge * e);
-    extern Edge *gvbisect(Site *, Site *);
+PRIVATE void endpoint(Edge *, int, Site *, arena_t *, bool);
+PRIVATE void clip_line(Edge * e);
+PRIVATE Edge *gvbisect(Site *, Site *, arena_t *);
 
 #ifdef __cplusplus
 }

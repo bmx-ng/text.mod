@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,12 +15,16 @@
  * expression library evaluator
  */
 
-#include <cgraph/strview.h>
-#include <cgraph/gv_ctype.h>
+#include "config.h"
+
 #include <expr/exlib.h>
 #include <expr/exop.h>
 #include <inttypes.h>
+#include <limits.h>
+#include <math.h>
+#include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +33,11 @@
 #include <time.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/arena.h>
 #include <util/exit.h>
+#include <util/gv_ctype.h>
+#include <util/gv_ftell.h>
+#include <util/strview.h>
 #include <util/unreachable.h>
 #ifdef _WIN32
 #define srand48 srand
@@ -78,6 +86,12 @@ static int evaldyn(Expr_t *ex, Exnode_t *exnode, void *env, int delete) {
 	char *keyname;
 
 	v = eval(ex, exnode->data.variable.index, env);
+	if (exnode->data.variable.symbol->index > 0) {
+		if (ex->disc->inf != NULL) {
+			return ex->disc->inf(v, exnode->data.variable.symbol, ex->disc);
+		}
+		return 0; // treat the RHS as an empty array
+	}
 	if (exnode->data.variable.symbol->index_type == INTEGER) {
 		if (!(b = dtmatch(exnode->data.variable.symbol->local, &v))) {
 			return 0;
@@ -100,7 +114,6 @@ static int evaldyn(Expr_t *ex, Exnode_t *exnode, void *env, int delete) {
 	}
 	if (delete) {
 		dtdelete(exnode->data.variable.symbol->local, b);
-		free (b);
 	}
 	return 1;
 }
@@ -124,8 +137,7 @@ static Extype_t getdyn(Expr_t *ex, Exnode_t *exnode, void *env,
 		if (exnode->data.variable.symbol->index_type == INTEGER) {
 			if (!(b = dtmatch(exnode->data.variable.symbol->local, &v)))
 			{
-				if (!(b = calloc(1, sizeof(Exassoc_t))))
-					exnospace();
+				b = ARENA_NEW(&ex->vm, Exassoc_t);
 				b->key = v;
 				dtinsert(exnode->data.variable.symbol->local, b);
 			}
@@ -142,9 +154,9 @@ static Extype_t getdyn(Expr_t *ex, Exnode_t *exnode, void *env,
 				keyname = v.string;
 			if (!(b = dtmatch(exnode->data.variable.symbol->local, keyname)))
 			{
-				if (!(b = calloc(1, sizeof(Exassoc_t) + strlen(keyname))))
-					exnospace();
-				strcpy(b->name, keyname);
+				const size_t keyname_len = strlen(keyname);
+				b = gv_arena_alloc(&ex->vm, alignof(Exassoc_t), sizeof(Exassoc_t) + keyname_len);
+				memcpy(b->name, keyname, keyname_len + 1);
 				b->key = v;
 				dtinsert(exnode->data.variable.symbol->local, b);
 			}
@@ -180,7 +192,7 @@ typedef struct
 static int
 prformat(void* vp, Sffmt_t* dp)
 {
-	Fmt_t*		fmt = (Fmt_t*)dp;
+	Fmt_t *const fmt = (Fmt_t *)((char *)dp - offsetof(Fmt_t, fmt));
 	Exnode_t*	node;
 	char*		s;
 	long to = 0;
@@ -231,16 +243,14 @@ prformat(void* vp, Sffmt_t* dp)
 			node = excast(fmt->expr, node, to, NULL, 0);
 			fmt->value = exeval(fmt->expr, node, fmt->env);
 			node->data.operand.left = 0;
-			vmfree(fmt->expr->vm, node);
+			gv_arena_free(&fmt->expr->vm, node, sizeof(*node));
 			if (to == STRING)
 			{
 				if (fmt->value.string)
 				{
-					char *const copy = vmstrdup(fmt->expr->vm, fmt->value.string);
-					if (copy == NULL) {
-						exerror("printf: out of memory");
-					}
-					vmfree(fmt->expr->vm, fmt->value.string);
+					char *const copy = gv_arena_strdup(&fmt->expr->vm, fmt->value.string);
+					gv_arena_free(&fmt->expr->vm, fmt->value.string,
+					              strlen(fmt->value.string) + 1);
 					fmt->value.string = copy;
 				}
 				if (!fmt->value.string)
@@ -274,11 +284,8 @@ prformat(void* vp, Sffmt_t* dp)
 	case 'Q': {
 		s = *(char**)vp;
 		char *quoted = fmtquote(s, "$'", "'");
-		*(char**)vp = vmstrdup(fmt->expr->vm, quoted);
+		*(char**)vp = gv_arena_strdup(&fmt->expr->vm, quoted);
 		free(quoted);
-		if (*(char**)vp == NULL) {
-			exerror("printf: out of memory");
-		}
 		dp->fmt = 's';
 		dp->size = -1;
 		break;
@@ -329,14 +336,14 @@ prformat(void* vp, Sffmt_t* dp)
         if (txt.data == NULL) {
             exerror("printf: no time format provided");
         } else {
-            s = vmalloc(fmt->expr->vm, TIME_LEN);
+            s = gv_arena_alloc(&fmt->expr->vm, 1, TIME_LEN);
             stm = localtime(&tm);
             char *format = malloc(sizeof(char) * (txt.size + 1));
-            if (s == NULL || format == NULL) {
-                vmfree(fmt->expr->vm, s);
+            if (format == NULL) {
+                gv_arena_free(&fmt->expr->vm, s, TIME_LEN);
                 exerror("printf: out of memory");
             } else {
-                strncpy(format, txt.data, txt.size);
+                memcpy(format, txt.data, txt.size);
                 format[txt.size] = '\0';
                 strftime(s, TIME_LEN, format, stm);
                 *(char **)vp = s;
@@ -422,7 +429,7 @@ static int print(Expr_t *ex, Exnode_t *exnode, void *env, FILE *sp) {
 static int
 scformat(void* vp, Sffmt_t* dp)
 {
-	Fmt_t*		fmt = (Fmt_t*)dp;
+	Fmt_t *const fmt = (Fmt_t *)((char *)dp - offsetof(Fmt_t, fmt));
 	Exnode_t*	node;
 
 	if (!fmt->actuals)
@@ -434,15 +441,17 @@ scformat(void* vp, Sffmt_t* dp)
 	switch (dp->fmt)
 	{
 	case 'f':
-	case 'g':
+	case 'g': {
 		if (node->type != FLOATING)
 		{
 			exerror("scanf: %s: floating variable address argument expected", node->data.variable.symbol->name);
 			return -1;
 		}
 		fmt->fmt.size = sizeof(double);
-		*(void**)vp = &node->data.variable.symbol->value->data.constant.value;
+		const void *const value = &node->data.variable.symbol->value->data.constant.value;
+		memcpy(vp, &value, sizeof(value));
 		break;
+	}
 	case 's':
 	case '[': {
 		if (node->type != STRING)
@@ -454,30 +463,33 @@ scformat(void* vp, Sffmt_t* dp)
 			node->data.variable.symbol->value->data.constant.value.string = 0;
 		fmt->fmt.size = 1024;
 		char *s = node->data.variable.symbol->value->data.constant.value.string;
-		vmfree(fmt->expr->vm, s);
-		s = vmalloc(fmt->expr->vm, sizeof(char) * (size_t)fmt->fmt.size);
-		memset(s, 0, sizeof(char) * (size_t)fmt->fmt.size);
-		*(void**)vp = s;
+		gv_arena_free(&fmt->expr->vm, s, strlen(s) + 1);
+		s = gv_arena_alloc(&fmt->expr->vm, 1, (size_t)fmt->fmt.size);
+		memcpy(vp, &s, sizeof(s));
 		node->data.variable.symbol->value->data.constant.value.string = s;
 		break;
 	}
-	case 'c':
+	case 'c': {
 		if (node->type != CHARACTER) {
 			exerror("scanf: %s: char variable address argument expected", node->data.variable.symbol->name);
 			return -1;
 		}
 		fmt->fmt.size = sizeof(long long);
-		*((void **) vp) = &node->data.variable.symbol->value->data.constant.value;
+		const void *const value = &node->data.variable.symbol->value->data.constant.value;
+		memcpy(vp, &value, sizeof(value));
 		break;
-	default:
+	}
+	default: {
 		if (node->type != INTEGER && node->type != UNSIGNED)
 		{
 			exerror("scanf: %s: integer variable address argument expected", node->data.variable.symbol->name);
 			return -1;
 		}
 		dp->size = sizeof(long long);
-		*(void**)vp = &node->data.variable.symbol->value->data.constant.value;
+		const void *const value = &node->data.variable.symbol->value->data.constant.value;
+		memcpy(vp, &value, sizeof(value));
 		break;
+	}
 	}
 	fmt->actuals = fmt->actuals->data.operand.right;
 	dp->flags |= SFFMT_VALUE;
@@ -525,7 +537,11 @@ static int scan(Expr_t *ex, Exnode_t *exnode, void *env, FILE *sp) {
 			return 0;
 		}
 		fputs(v.string, sp);
-		rewind(sp);
+		if (fseek(sp, 0, SEEK_SET) < 0) {
+			exerror("scanf: failed to seek temporary file");
+			fclose(sp);
+			return 0;
+		}
 		n = sfvscanf(sp, &fmt.fmt);
 		fclose(sp);
 	} else {
@@ -544,10 +560,7 @@ static char*
 str_add(Expr_t* ex, char* l, char* r)
 {
 	size_t sz = strlen(l) + strlen(r) + 1;
-	char *s = vmalloc(ex->ve, sz);
-	if (s == NULL) {
-		return exnospace();
-	}
+	char *const s = gv_arena_alloc(&ex->ve, 1, sz);
 	snprintf(s, sz, "%s%s", l, r);
 	return s;
 }
@@ -572,10 +585,7 @@ static char *str_ior(Expr_t *ex, const char *l, const char *r) {
   }
 
   // allocate a buffer to store this
-  char *result = vmalloc(ex->ve, len);
-  if (result == NULL) {
-    return exnospace();
-  }
+  char *const result = gv_arena_alloc(&ex->ve, 1, len);
 
   // write the result
   size_t i = 0;
@@ -594,7 +604,6 @@ static char *str_ior(Expr_t *ex, const char *l, const char *r) {
     }
   }
   assert(i + 1 == len && "incorrect preceding length computation");
-  result[i] = '\0';
 
   return result;
 }
@@ -614,10 +623,7 @@ static char *str_and(Expr_t *ex, const char *l, const char *r) {
   }
 
   // allocate a buffer to store this
-  char *result = vmalloc(ex->ve, len);
-  if (result == NULL) {
-    return exnospace();
-  }
+  char *const result = gv_arena_alloc(&ex->ve, 1, len);
 
   // write the result
   size_t i = 0;
@@ -629,7 +635,6 @@ static char *str_and(Expr_t *ex, const char *l, const char *r) {
     }
   }
   assert(i + 1 == len && "incorrect preceding length computation");
-  result[i] = '\0';
 
   return result;
 }
@@ -654,10 +659,7 @@ static char *str_xor(Expr_t *ex, const char *l, const char *r) {
   }
 
   // allocate a buffer to store this
-  char *result = vmalloc(ex->ve, len);
-  if (result == NULL) {
-    return exnospace();
-  }
+  char *const result = gv_arena_alloc(&ex->ve, 1, len);
 
   // write the result
   size_t i = 0;
@@ -676,7 +678,6 @@ static char *str_xor(Expr_t *ex, const char *l, const char *r) {
     }
   }
   assert(i + 1 == len && "incorrect preceding length computation");
-  result[i] = '\0';
 
   return result;
 }
@@ -696,10 +697,7 @@ static char *str_mod(Expr_t *ex, const char *l, const char *r) {
   }
 
   // allocate a buffer to store this
-  char *result = vmalloc(ex->ve, len);
-  if (result == NULL) {
-    return exnospace();
-  }
+  char *const result = gv_arena_alloc(&ex->ve, 1, len);
 
   // write the result
   size_t i = 0;
@@ -711,7 +709,6 @@ static char *str_mod(Expr_t *ex, const char *l, const char *r) {
     }
   }
   assert(i + 1 == len && "incorrect preceding length computation");
-  result[i] = '\0';
 
   return result;
 }
@@ -733,10 +730,7 @@ static char *str_mpy(Expr_t *ex, const char *l, const char *r) {
   ++len; // 1 for NUL terminator
 
   // allocate a buffer to store this
-  char *result = vmalloc(ex->ve, len);
-  if (result == NULL) {
-    return exnospace();
-  }
+  char *const result = gv_arena_alloc(&ex->ve, 1, len);
 
   // write the result
   size_t i = 0;
@@ -745,7 +739,6 @@ static char *str_mpy(Expr_t *ex, const char *l, const char *r) {
     result[i] = l[i] == r[i] ? l[i] : ' ';
   }
   assert(i + 1 == len && "incorrect preceding length computation");
-  result[i] = '\0';
 
   return result;
 }
@@ -776,14 +769,11 @@ static void replace(agxbuf *s, char *base, char *repl, int ng, size_t *sub) {
   }
 }
 
-static void
-addItem (Dt_t* arr, Extype_t v, char* tok)
-{
+static void addItem(Expr_t *ex, Dt_t *arr, Extype_t v, char *tok) {
 	Exassoc_t* b;
 
 	if (!(b = dtmatch(arr, &v))) {
-		if (!(b = calloc(1, sizeof(Exassoc_t))))
-	    	exerror("out of space [assoc]");
+		b = ARENA_NEW(&ex->vm, Exassoc_t);
 		b->key = v;
 		dtinsert(arr, b);
 	}
@@ -813,29 +803,24 @@ static Extype_t exsplit(Expr_t *ex, Exnode_t *exnode, void *env) {
 		sz = strspn (str, seps);
 	    if (sz) {
 			if (v.integer == 0) {  /* initial separator => empty field */
-	    		addItem (arr, v, "");
+	    		addItem(ex, arr, v, "");
 	    		v.integer++;
 			}
 			for (size_t i = 1; i < sz; i++) {
-	    		addItem (arr, v, "");
+	    		addItem(ex, arr, v, "");
 	    		v.integer++;
 			}
 		}
 		str += sz;
 		if (*str == '\0') { /* terminal separator => empty field */
-			addItem (arr, v, "");
+			addItem(ex, arr, v, "");
 			v.integer++;
 	    	break;
 		}
 		sz = strcspn (str, seps);
-		tok = vmalloc(ex->vm, sz + 1);
-		if (tok == NULL) {
-			tok = exnospace();
-		} else {
-			memcpy(tok, str, sz);
-			tok[sz] = '\0';
-		}
-		addItem (arr, v, tok);
+		tok = gv_arena_alloc(&ex->vm, 1, sz + 1);
+		memcpy(tok, str, sz);
+		addItem(ex, arr, v, tok);
 		v.integer++;
 		str += sz;
 	}
@@ -870,14 +855,9 @@ static Extype_t extokens(Expr_t *ex, Exnode_t *exnode, void *env) {
 
 		sz = strcspn (str, seps);
 		assert (sz);
-		tok = vmalloc(ex->vm, sz + 1);
-		if (tok == NULL) {
-			tok = exnospace();
-		} else {
-			memcpy(tok, str, sz);
-			tok[sz] = '\0';
-		}
-		addItem (arr, v, tok);
+		tok = gv_arena_alloc(&ex->vm, 1, sz + 1);
+		memcpy(tok, str, sz);
+		addItem(ex, arr, v, tok);
 		v.integer++;
 		str += sz;
 	}
@@ -927,18 +907,18 @@ static Extype_t exsub(Expr_t *ex, Exnode_t *exnode, void *env, bool global) {
 		}
 	}
 	if (*pat == '\0') {
-		v.string = vmstrdup(ex->ve, str);
+		v.string = gv_arena_strdup(&ex->ve, str);
 		return v;
 	}
 
 	ng = strgrpmatch(str, pat, sub, sizeof(sub) / (sizeof(sub[0]) * 2), flags);
 	if (ng == 0) {
-		v.string = vmstrdup(ex->ve, str);
+		v.string = gv_arena_strdup(&ex->ve, str);
 		return v;
 	}
     if (sub[0] == sub[1]) {
 		exwarn("pattern match of empty string - ill-specified pattern \"%s\"?", pat);
-		v.string = vmstrdup(ex->ve, str);
+		v.string = gv_arena_strdup(&ex->ve, str);
 		return v;
     } 
 
@@ -963,7 +943,7 @@ static Extype_t exsub(Expr_t *ex, Exnode_t *exnode, void *env, bool global) {
 
 	agxbput(&buffer, s);
 
-	v.string = vmstrdup(ex->ve, agxbuse(&buffer));
+	v.string = gv_arena_strdup(&ex->ve, agxbuse(&buffer));
 	agxbfree(&buffer);
 	return v;
 }
@@ -976,27 +956,26 @@ static Extype_t exsubstr(Expr_t *ex, Exnode_t *exnode, void *env) {
 	Extype_t i;
 	Extype_t l;
 	Extype_t v;
-	int len;
 
 	s = eval(ex, exnode->data.string.base, env);
-	len = strlen(s.string);
+	const size_t len = strlen(s.string);
 	i = eval(ex, exnode->data.string.pat, env);
-	if (i.integer < 0 || len < i.integer)
+	if (i.integer < 0 || len < (unsigned long long)i.integer)
 		exerror("illegal start index in substr(%s,%lld)", s.string, i.integer);
 	if (exnode->data.string.repl) {
 		l = eval(ex, exnode->data.string.repl, env);
-		if (l.integer < 0 || len - i.integer < l.integer)
+		if (l.integer < 0 ||
+		    len - (unsigned long long)i.integer < (unsigned long long)l.integer)
 	    exerror("illegal length in substr(%s,%lld,%lld)",
 	            s.string, i.integer, l.integer);
 	} else
-		l.integer = len - i.integer;
+		l.integer = (long long)(len - (unsigned long long)i.integer);
 
-	v.string = vmalloc(ex->ve, l.integer + 1);
+	v.string = gv_arena_alloc(&ex->ve, 1, (size_t)l.integer + 1);
 	if (exnode->data.string.repl) {
-		strncpy(v.string, s.string + i.integer, l.integer);
-		v.string[l.integer] = '\0';
+		memcpy(v.string, s.string + i.integer, (size_t)l.integer);
 	} else
-		strcpy(v.string, s.string + i.integer);
+		memcpy(v.string, s.string + i.integer, len - (size_t)i.integer);
 	return v;
 }
 
@@ -1052,8 +1031,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 
 	if (!exnode || ex->loopcount)
 	{
-		v.integer = 1;
-		return v;
+		return (Extype_t){.integer = 1};
 	}
 	x = exnode->data.operand.left;
 	switch (exnode->op)
@@ -1104,9 +1082,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		{
 			if (x->type == STRING)
 			{
-				v.string = vmstrdup(ex->vm, v.string);
-				if ((e = assoc ? assoc->value.string : x->data.variable.symbol->value->data.constant.value.string))
-					vmfree(ex->vm, e);
+				v.string = gv_arena_strdup(&ex->vm, v.string);
 			}
 			if (assoc)
 				assoc->value = v;
@@ -1116,12 +1092,9 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		else
 		{
 			if (x->data.variable.index)
-				i = eval(ex, x->data.variable.index, env);
-			else
-				i.integer = EX_SCALAR;
+				eval(ex, x->data.variable.index, env);
 			if (x->data.variable.dyna) {
-				Extype_t locv;
-				locv = getdyn(ex, x->data.variable.dyna, env, &assoc);
+				Extype_t locv = getdyn(ex, x->data.variable.dyna, env, &assoc);
 				x->data.variable.dyna->data.variable.dyna->data.constant.value = locv;
 			}
 			if (ex->disc->setf(ex, x, x->data.variable.symbol,
@@ -1152,8 +1125,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		srand48(seed);
 		return v;
 	case RAND:
-		v.floating = drand48();
-		return v;
+		return (Extype_t){.floating = drand48()};
 	case EXIT:
 		v = eval(ex, x, env);
 		if (ex->disc->exitf)
@@ -1167,8 +1139,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			eval(ex, exnode->data.operand.right->data.operand.left, env);
 		else
 			eval(ex, exnode->data.operand.right->data.operand.right, env);
-		v.integer = 1;
-		return v;
+		return (Extype_t){.integer = 1};
 	case FOR:
 	case WHILE:
 		exnode = exnode->data.operand.right;
@@ -1177,22 +1148,20 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			r = eval(ex, x, env);
 			if (!r.integer)
 			{
-				v.integer = 1;
-				return v;
+				return (Extype_t){.integer = 1};
 			}
 			if (exnode->data.operand.right)
 			{
 				eval(ex, exnode->data.operand.right, env);
 				if (ex->loopcount > 0 && (--ex->loopcount > 0 || ex->loopop != CONTINUE))
 				{
-					v.integer = 0;
-					return v;
+					return (Extype_t){.integer = 0};
 				}
 			}
 			if (exnode->data.operand.left)
 				eval(ex, exnode->data.operand.left, env);
 		}
-		/*NOTREACHED*/
+		UNREACHABLE();
 	case SWITCH:
 		v = eval(ex, x, env);
 		i.integer = x->type;
@@ -1319,7 +1288,16 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		}
 		return v;
 	case '#':
-		v.integer = dtsize(exnode->data.variable.symbol->local);
+		if (exnode->data.variable.symbol->index > 0) {
+			if (ex->disc->lengthf != NULL) {
+				v = ex->disc->lengthf(exnode->data.variable.symbol, ex->disc);
+			} else {
+				exerror("%s: cannot get length", x->data.variable.symbol->name);
+				v.integer = 0;
+			}
+		} else {
+			v.integer = dtsize(exnode->data.variable.symbol->local);
+		}
 		return v;
 	case IN_OP:
 		v.integer = evaldyn (ex, exnode, env, 0);
@@ -1383,8 +1361,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		else
 			i.integer = EX_SCALAR;
 		if (exnode->data.variable.dyna) {
-			Extype_t locv;
-			locv = getdyn(ex, exnode->data.variable.dyna, env, &assoc);
+			Extype_t locv = getdyn(ex, exnode->data.variable.dyna, env, &assoc);
 			exnode->data.variable.dyna->data.variable.dyna->data.constant.value = locv;
 		}
 		return ex->disc->getf(ex, exnode, exnode->data.variable.symbol,
@@ -1394,11 +1371,9 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		n = 1;
 		goto add;
 	case PRINT:
-		v.integer = prints(ex, exnode, env, stdout);
-		return v;
+		return (Extype_t){.integer = prints(ex, exnode, env, stdout)};
 	case PRINTF:
-		v.integer = print(ex, exnode, env, NULL);
-		return v;
+		return (Extype_t){.integer = print(ex, exnode, env, NULL)};
 	case RETURN:
 		ex->loopret = eval(ex, x, env);
 		ex->loopcount = 32767;
@@ -1406,8 +1381,7 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		return ex->loopret;
 	case SCANF:
 	case SSCANF:
-		v.integer = scan(ex, exnode, env, NULL);
-		return v;
+		return (Extype_t){.integer = scan(ex, exnode, env, NULL)};
 	case SPRINTF: {
 		FILE *buffer = tmpfile();
 		if (buffer == NULL) {
@@ -1415,17 +1389,16 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			graphviz_exit(EXIT_FAILURE);
 		}
 		print(ex, exnode, env, buffer);
-		size_t size = (size_t)ftell(buffer);
-		rewind(buffer);
-		v.string = vmalloc(ex->ve, size + 1);
-		if (v.string == NULL) {
-			v.string = exnospace();
-		} else {
-			if (fread(v.string, size, 1, buffer) < 1) {
-				fprintf(stderr, "failed to read back temporary file\n");
-				graphviz_exit(EXIT_FAILURE);
-			}
-			v.string[size] = '\0';
+		const int64_t size = gv_ftell(buffer);
+		if (size < 0 || fseek(buffer, 0, SEEK_SET) < 0) {
+			fclose(buffer);
+			fprintf(stderr, "failed to read back temporary file\n");
+			graphviz_exit(EXIT_FAILURE);
+		}
+		v.string = gv_arena_alloc(&ex->ve, 1, (size_t)size + 1);
+		if (fread(v.string, (size_t)size, 1, buffer) < 1) {
+			fprintf(stderr, "failed to read back temporary file\n");
+			graphviz_exit(EXIT_FAILURE);
 		}
 		fclose(buffer);
 		return v;
@@ -1472,12 +1445,18 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 					else
 						v.floating /= r.floating;
 					break;
-				case '%':
-					if ((r.integer = r.floating) == 0)
+				case '%': {
+					const double rounded = round(r.floating);
+					if (LLONG_MAX < (INT64_C(1) << 53) &&
+					    (rounded > (double)LLONG_MAX || rounded < (double)LLONG_MIN)) {
+						exerror("floating modulus out of range");
+					}
+					if ((long long)rounded == 0)
 						exerror("floating 0 modulus");
 					else
-						v.floating = (long long)v.floating % r.integer;
+						v.floating = (long long)v.floating % (long long)rounded;
 					break;
+				}
 				case '&':
 					v.floating = (long long)v.floating & (long long)r.floating;
 					break;
@@ -1618,17 +1597,16 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		switch (exnode->op)
 		{
 		case F2I:
-			v.integer = v.floating;
-			return v;
+			return (Extype_t){.integer = v.floating};
 		case F2S:
 			tmp = *exnode->data.operand.left;
 			tmp.data.constant.value = v;
 			if (exnode->data.operand.left->op != DYNAMIC && exnode->data.operand.left->op != ID)
 			{
-				tmp.data.constant.value.string = exprintf(ex->ve, "%g", v.floating);
+				tmp.data.constant.value.string = exprintf(&ex->ve, "%g", v.floating);
 			}
 			else if (ex->disc->convertf(&tmp, STRING, 0)) {
-				tmp.data.constant.value.string = exprintf(ex->ve, "%g", v.floating);
+				tmp.data.constant.value.string = exprintf(&ex->ve, "%g", v.floating);
 			}
 			tmp.type = STRING;
 			return tmp.data.constant.value;
@@ -1640,68 +1618,55 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			tmp.type = exnode->type;
 			return tmp.data.constant.value;
 		case '!':
-			v.floating = !(long long)v.floating;
-			return v;
+			return (Extype_t){.floating = !(long long)v.floating};
 		case '~':
-			v.floating = ~(long long)v.floating;
-			return v;
+			return (Extype_t){.floating = ~(long long)v.floating};
 		case '-':
 			if (x)
-				v.floating -= r.floating;
-			else
-				v.floating = -v.floating;
-			return v;
+				return (Extype_t){.floating = v.floating - r.floating};
+			return (Extype_t){.floating = -v.floating};
 		case '+':
-			v.floating += r.floating;
-			return v;
+			return (Extype_t){.floating = v.floating + r.floating};
 		case '&':
-			v.floating = (long long)v.floating & (long long)r.floating;
-			return v;
+			return (Extype_t){.floating = (long long)v.floating & (long long)r.floating};
 		case '|':
-			v.floating = (long long)v.floating | (long long)r.floating;
-			return v;
+			return (Extype_t){.floating = (long long)v.floating | (long long)r.floating};
 		case '^':
-			v.floating = (long long)v.floating ^ (long long)r.floating;
-			return v;
+			return (Extype_t){.floating = (long long)v.floating ^ (long long)r.floating};
 		case '*':
-			v.floating *= r.floating;
-			return v;
+			return (Extype_t){.floating = v.floating * r.floating};
 		case '/':
 			if (r.floating == 0.0)
 				exerror("floating divide by 0");
 			else
 				v.floating /= r.floating;
 			return v;
-		case '%':
-			if ((r.integer = r.floating) == 0)
+		case '%': {
+			const long long denom = (long long)r.floating;
+			if (denom == 0)
 				exerror("floating 0 modulus");
 			else
-				v.floating = (long long)v.floating % r.integer;
+				v.floating = (long long)v.floating % denom;
 			return v;
+		}
 		case '<':
-			v.integer = v.floating < r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating < r.floating};
 		case LE:
-			v.integer = v.floating <= r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating <= r.floating};
 		case EQ:
-			v.integer = v.floating == r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating == r.floating};
 		case NE:
-			v.integer = v.floating != r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating != r.floating};
 		case GE:
-			v.integer = v.floating >= r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating >= r.floating};
 		case '>':
-			v.integer = v.floating > r.floating;
-			return v;
+			return (Extype_t){.integer = v.floating > r.floating};
 		case LSH:
-			v.integer = (long long)((unsigned long long)v.floating << (long long)r.floating);
-			return v;
+			return (Extype_t){.integer =
+			  (long long)((unsigned long long)v.floating << (long long)r.floating)};
 		case RSH:
-			v.integer = (long long)((unsigned long long)v.floating >> (long long)r.floating);
-			return v;
+			return (Extype_t){.integer =
+			  (long long)((unsigned long long)v.floating >> (long long)r.floating)};
 		}
 		break;
 	default:
@@ -1739,17 +1704,13 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		switch (exnode->op)
 		{
 		case '<':
-			v.integer = (unsigned long long)v.integer < (unsigned long long)r.integer;
-			return v;
+			return (Extype_t){.integer = (unsigned long long)v.integer < (unsigned long long)r.integer};
 		case LE:
-			v.integer = (unsigned long long)v.integer <= (unsigned long long)r.integer;
-			return v;
+			return (Extype_t){.integer = (unsigned long long)v.integer <= (unsigned long long)r.integer};
 		case GE:
-			v.integer = (unsigned long long)v.integer >= (unsigned long long)r.integer;
-			return v;
+			return (Extype_t){.integer = (unsigned long long)v.integer >= (unsigned long long)r.integer};
 		case '>':
-			v.integer = (unsigned long long)v.integer > (unsigned long long)r.integer;
-			return v;
+			return (Extype_t){.integer = (unsigned long long)v.integer > (unsigned long long)r.integer};
 		}
 		/*FALLTHROUGH*/
 	case INTEGER:
@@ -1757,15 +1718,11 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 		switch (exnode->op)
 		{
 		case I2F:
-#ifdef _WIN32
-			v.floating = v.integer;
-#else
+#ifndef _WIN32
 			if (exnode->type == UNSIGNED)
-				v.floating = (unsigned long long)v.integer;
-			else
-				v.floating = v.integer;
+				return (Extype_t){.floating = (unsigned long long)v.integer};
 #endif
-			return v;
+			return (Extype_t){.floating = v.integer};
 		case I2S:
 			tmp = *exnode->data.operand.left;
 			tmp.data.constant.value = v;
@@ -1773,17 +1730,17 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			{
 				char *str;
 				if (exnode->data.operand.left->type == UNSIGNED)
-					str = exprintf(ex->ve, "%llu", (unsigned long long)v.integer);
+					str = exprintf(&ex->ve, "%llu", (unsigned long long)v.integer);
 				else
-					str = exprintf(ex->ve, "%lld", v.integer);
+					str = exprintf(&ex->ve, "%lld", v.integer);
 				tmp.data.constant.value.string = str;
 			}
 			else if (ex->disc->convertf(&tmp, STRING, 0)) {
 				char *str = NULL;
 				if (exnode->data.operand.left->type == UNSIGNED)
-					str = exprintf(ex->ve, "%llu", (unsigned long long)v.integer);
+					str = exprintf(&ex->ve, "%llu", (unsigned long long)v.integer);
 				else
-					str = exprintf(ex->ve, "%lld", v.integer);
+					str = exprintf(&ex->ve, "%lld", v.integer);
 				tmp.data.constant.value.string = str;
 			}
 			tmp.type = STRING;
@@ -1796,32 +1753,23 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			tmp.type = exnode->type;
 			return tmp.data.constant.value;
 		case '!':
-			v.integer = !v.integer;
-			return v;
+			return (Extype_t){.integer = !v.integer};
 		case '~':
-			v.integer = ~v.integer;
-			return v;
+			return (Extype_t){.integer = ~v.integer};
 		case '-':
 			if (x)
-				v.integer -= r.integer;
-			else
-				v.integer = -v.integer;
-			return v;
+				return (Extype_t){.integer = v.integer - r.integer};
+			return (Extype_t){.integer = -v.integer};
 		case '+':
-			v.integer += r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer + r.integer};
 		case '&':
-			v.integer &= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer & r.integer};
 		case '|':
-			v.integer |= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer | r.integer};
 		case '^':
-			v.integer ^= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer ^ r.integer};
 		case '*':
-			v.integer *= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer * r.integer};
 		case '/':
 			if (r.integer == 0)
 				exerror("integer divide by 0");
@@ -1835,37 +1783,28 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 				v.integer %= r.integer;
 			return v;
 		case EQ:
-			v.integer = v.integer == r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer == r.integer};
 		case NE:
-			v.integer = v.integer != r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer != r.integer};
 		case LSH:
-			v.integer = v.integer << r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer << r.integer};
 		case RSH:
-			v.integer = (unsigned long long)v.integer >> r.integer;
-			return v;
+			return (Extype_t){.integer = (unsigned long long)v.integer >> r.integer};
 		case '<':
-			v.integer = v.integer < r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer < r.integer};
 		case LE:
-			v.integer = v.integer <= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer <= r.integer};
 		case GE:
-			v.integer = v.integer >= r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer >= r.integer};
 		case '>':
-			v.integer = v.integer > r.integer;
-			return v;
+			return (Extype_t){.integer = v.integer > r.integer};
 		}
 		break;
-	case STRING:
+	case STRING: {
 		switch (exnode->op)
 		{
 		case S2B:
-			v.integer = *v.string != 0;
-			return v;
+			return (Extype_t){.integer = *v.string != 0};
 		case S2F:
 			tmp = *exnode->data.operand.left;
 			tmp.data.constant.value = v;
@@ -1901,46 +1840,36 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
 			return tmp.data.constant.value;
 		case EQ:
 		case NE:
-			v.integer = ((v.string && r.string)
+			return (Extype_t){.integer = ((v.string && r.string)
 			              ? strmatch(v.string, r.string)
-			              : (v.string == r.string)) == (exnode->op == EQ);
-			return v;
+			              : (v.string == r.string)) == (exnode->op == EQ)};
 		case '+':
-			v.string = str_add(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_add(ex, v.string, r.string)};
 		case '|':
-			v.string = str_ior(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_ior(ex, v.string, r.string)};
 		case '&':
-			v.string = str_and(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_and(ex, v.string, r.string)};
 		case '^':
-			v.string = str_xor(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_xor(ex, v.string, r.string)};
 		case '%':
-			v.string = str_mod(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_mod(ex, v.string, r.string)};
 		case '*':
-			v.string = str_mpy(ex, v.string, r.string);
-			return v;
+			return (Extype_t){.string = str_mpy(ex, v.string, r.string)};
 		}
-		v.integer = strcoll(v.string, r.string);
+		const long long coll = strcoll(v.string, r.string);
 		switch (exnode->op)
 		{
 		case '<':
-			v.integer = v.integer < 0;
-			return v;
+			return (Extype_t){.integer = coll < 0};
 		case LE:
-			v.integer = v.integer <= 0;
-			return v;
+			return (Extype_t){.integer = coll <= 0};
 		case GE:
-			v.integer = v.integer >= 0;
-			return v;
+			return (Extype_t){.integer = coll >= 0};
 		case '>':
-			v.integer = v.integer > 0;
-			return v;
+			return (Extype_t){.integer = coll > 0};
 		}
 		goto huh;
+	}
 	}
  huh:;
 	char *left = lexname(exnode->data.operand.left->type, -1);
@@ -1963,32 +1892,12 @@ static Extype_t eval(Expr_t *ex, Exnode_t *exnode, void *env) {
  */
 
 Extype_t exeval(Expr_t *ex, Exnode_t *exnode, void *env) {
-	Extype_t	v;
-
-	if (exnode->compiled.integer)
+	Extype_t v = eval(ex, exnode, env);
+	if (ex->loopcount > 0)
 	{
-		switch (exnode->type)
-		{
-		case FLOATING:
-			v.floating = exnode->compiled.floating(ex->disc->data);
-			break;
-		case STRING:
-			v.string = exnode->compiled.string(ex->disc->data);
-			break;
-		default:
-			v.integer = exnode->compiled.integer(ex->disc->data);
-			break;
-		}
-	}
-	else
-	{
-		v = eval(ex, exnode, env);
-		if (ex->loopcount > 0)
-		{
-			ex->loopcount = 0;
-			if (ex->loopop == RETURN)
-				return ex->loopret;
-		}
+		ex->loopcount = 0;
+		if (ex->loopop == RETURN)
+			return ex->loopret;
 	}
 	return v;
 }
@@ -1999,7 +1908,7 @@ Extype_t exeval(Expr_t *ex, Exnode_t *exnode, void *env) {
  */
 char *exstring(Expr_t * ex, char *s)
 {
-    return vmstrdup(ex->ve, s);
+    return gv_arena_strdup(&ex->ve, s);
 }
 
 /* exstralloc:
@@ -2007,5 +1916,5 @@ char *exstring(Expr_t * ex, char *s)
  */
 void *exstralloc(Expr_t * ex, size_t sz)
 {
-    return vmalloc(ex->ve, sz);
+    return gv_arena_alloc(&ex->ve, 1, sz);
 }

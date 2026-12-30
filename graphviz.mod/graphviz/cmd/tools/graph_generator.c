@@ -1,24 +1,28 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
-#include <cgraph/list.h>
+#include <assert.h>
+#include <inttypes.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
-#include <time.h>
 #include <graph_generator.h>
 #include <util/alloc.h>
 #include <util/exit.h>
+#include <util/list.h>
+#include <util/random.h>
+#include <util/overflow.h>
 
 void makePath(unsigned n, edgefn ef){
     if (n == 1) {
@@ -187,6 +191,7 @@ void makeTree(unsigned depth, unsigned nary, edgefn ef) {
 }
 
 void makeBinaryTree(unsigned depth, edgefn ef) {
+    assert(depth < sizeof(unsigned) * CHAR_BIT);
     const unsigned n = (1u << depth) - 1;
 
     for (unsigned i = 1; i <= n; i++) {
@@ -195,13 +200,29 @@ void makeBinaryTree(unsigned depth, edgefn ef) {
     }
 }
 
-typedef struct {
-  unsigned nedges;
-  unsigned *edges;
-} vtx_data;
+typedef LIST(unsigned) vtx_data;
+
+/// `vtx_data` destructor
+static void free_vtx(vtx_data data) {
+  LIST_FREE(&data);
+}
+
+typedef LIST(vtx_data) vtx_datas_t;
+
+/// add an item to `graph`, expanding on demand
+static void append(vtx_datas_t *graph, size_t index, unsigned ref) {
+  assert(graph != NULL);
+
+  // expand the list as necessary
+  while (index >= LIST_SIZE(graph)) {
+    LIST_APPEND(graph, (vtx_data){0});
+  }
+
+  LIST_APPEND(LIST_AT(graph, index), ref);
+}
 
 static void constructSierpinski(unsigned v1, unsigned v2, unsigned v3,
-                                unsigned depth, vtx_data *graph) {
+                                unsigned depth, vtx_datas_t *graph) {
     static unsigned last_used_node_name = 3;
 
     if (depth > 0) {
@@ -215,53 +236,36 @@ static void constructSierpinski(unsigned v1, unsigned v2, unsigned v3,
     }
     // depth==0, Construct graph:
 
-    unsigned nedges = graph[v1].nedges;
-    graph[v1].edges[nedges++] = v2;
-    graph[v1].edges[nedges++] = v3;
-    graph[v1].nedges = nedges;
+    append(graph, v1, v2);
+    append(graph, v1, v3);
 
-    nedges = graph[v2].nedges;
-    graph[v2].edges[nedges++] = v1;
-    graph[v2].edges[nedges++] = v3;
-    graph[v2].nedges = nedges;
+    append(graph, v2, v1);
+    append(graph, v2, v3);
 
-    nedges = graph[v3].nedges;
-    graph[v3].edges[nedges++] = v1;
-    graph[v3].edges[nedges++] = v2;
-    graph[v3].nedges = nedges;
+    append(graph, v3, v1);
+    append(graph, v3, v2);
 }
 
 void makeSierpinski(unsigned depth, edgefn ef) {
-    vtx_data* graph;
+    vtx_datas_t graph = {.dtor = free_vtx};
 
     depth--;
-    const unsigned n = 3 * (1 + ((unsigned)(pow(3.0, depth) + 0.5) - 1) / 2);
+    constructSierpinski(1, 2, 3, depth, &graph);
 
-    graph = gv_calloc(n + 1, sizeof(vtx_data));
-    unsigned *edges = gv_calloc(4 * n, sizeof(unsigned));
-
-    for (unsigned i = 1; i <= n; i++) {
-	graph[i].edges = edges;
-	edges += 4;
-	graph[i].nedges = 0;
-    }
-
-    constructSierpinski(1, 2, 3, depth, graph);
-
-    for (unsigned i = 1; i <= n; i++) {
+    for (unsigned i = 1; i < LIST_SIZE(&graph); i++) {
+	const vtx_data *const g = LIST_AT(&graph, i);
 	// write the neighbors of the node i
-	for (unsigned j = 0; j < graph[i].nedges; j++) {
-	    const unsigned nghbr = graph[i].edges[j];
+	for (size_t j = 0; j < LIST_SIZE(g); j++) {
+	    const unsigned nghbr = LIST_GET(g, j);
 	    if (i < nghbr) ef( i, nghbr);
 	}
     }
 
-    free(graph[1].edges);
-    free(graph);
+    LIST_FREE(&graph);
 }
 
 static void constructTetrix(unsigned v1, unsigned v2, unsigned v3, unsigned v4,
-                            unsigned depth, vtx_data* graph) {
+                            unsigned depth, vtx_datas_t *graph) {
     static unsigned last_used_node_name = 4;
 
     if (depth > 0) {
@@ -278,61 +282,43 @@ static void constructTetrix(unsigned v1, unsigned v2, unsigned v3, unsigned v4,
         return;
     }
     // depth==0, Construct graph:
-    unsigned nedges = graph[v1].nedges;
-    graph[v1].edges[nedges++] = v2;
-    graph[v1].edges[nedges++] = v3;
-    graph[v1].edges[nedges++] = v4;
-    graph[v1].nedges = nedges;
+    append(graph, v1, v2);
+    append(graph, v1, v3);
+    append(graph, v1, v4);
 
-    nedges = graph[v2].nedges;
-    graph[v2].edges[nedges++] = v1;
-    graph[v2].edges[nedges++] = v3;
-    graph[v2].edges[nedges++] = v4;
-    graph[v2].nedges = nedges;
+    append(graph, v2, v1);
+    append(graph, v2, v3);
+    append(graph, v2, v4);
 
-    nedges = graph[v3].nedges;
-    graph[v3].edges[nedges++] = v1;
-    graph[v3].edges[nedges++] = v2;
-    graph[v3].edges[nedges++] = v4;
-    graph[v3].nedges = nedges;
+    append(graph, v3, v1);
+    append(graph, v3, v2);
+    append(graph, v3, v4);
 
-    nedges = graph[v4].nedges;
-    graph[v4].edges[nedges++] = v1;
-    graph[v4].edges[nedges++] = v2;
-    graph[v4].edges[nedges++] = v3;
-    graph[v4].nedges = nedges;
+    append(graph, v4, v1);
+    append(graph, v4, v2);
+    append(graph, v4, v3);
 }
 
 void makeTetrix(unsigned depth, edgefn ef) {
-    vtx_data* graph;
+    vtx_datas_t graph = {.dtor = free_vtx};
 
     depth--;
-    const unsigned n = 4 + 2 * (((unsigned)(pow(4.0, depth) + 0.5) - 1));
+    constructTetrix(1, 2, 3, 4, depth, &graph);
 
-    graph = gv_calloc(n + 1, sizeof(vtx_data));
-    unsigned *edges = gv_calloc(6 * n, sizeof(unsigned));
-
-    for (unsigned i = 1; i <= n; i++) {
-        graph[i].edges = edges;
-        edges += 6;
-        graph[i].nedges = 0;
-    }
-
-    constructTetrix(1, 2, 3, 4, depth, graph);
-
-    for (unsigned i = 1; i <= n; i++) {
+    for (unsigned i = 1; i < LIST_SIZE(&graph); i++) {
+        const vtx_data *const g = LIST_AT(&graph, i);
         // write the neighbors of the node i
-        for (unsigned j = 0; j < graph[i].nedges; j++) {
-            const unsigned nghbr = graph[i].edges[j];
+        for (size_t j = 0; j < LIST_SIZE(g); j++) {
+            const unsigned nghbr = LIST_GET(g, j);
             if (i < nghbr) ef( i, nghbr);
         }
     }
 
-    free(graph[1].edges);
-    free(graph);
+    LIST_FREE(&graph);
 }
 
 void makeHypercube(unsigned dim, edgefn ef) {
+    assert(dim < sizeof(unsigned) * CHAR_BIT);
     const unsigned n = 1u << dim;
 
     for (unsigned i = 0; i < n; i++) {
@@ -383,7 +369,7 @@ void makeBall(unsigned w, unsigned h, edgefn ef) {
  * No. of nodes is largest 2^n - 1 less than or equal to h.
  */
 void makeRandom(unsigned h, unsigned w, edgefn ef) {
-    srand((unsigned)time(0));
+    assert(h > 0);
     const int type = rand() % 2;
 
     unsigned size = 0;
@@ -516,37 +502,57 @@ static void treeDup(tree_t *tp, unsigned J) {
 
 /*****************/
 
-DEFINE_LIST(int_stack, unsigned)
+typedef LIST(unsigned) int_stack_t;
 
 static void push(int_stack_t *sp, unsigned j, unsigned d) {
-  int_stack_push_back(sp, j);
-  int_stack_push_back(sp, d);
+  LIST_PUSH_BACK(sp, j);
+  LIST_PUSH_BACK(sp, d);
 }
 
 static pair pop(int_stack_t *sp) {
 
   // extract ints in the opposite order in which they were pushed
-  const unsigned d = int_stack_pop_back(sp);
-  const unsigned j = int_stack_pop_back(sp);
+  const unsigned d = LIST_POP_BACK(sp);
+  const unsigned j = LIST_POP_BACK(sp);
 
   return (pair){j, d};
 }
 
 /*****************/
 
-static unsigned *genCnt(unsigned NN) {
-    unsigned* T = gv_calloc(NN + 1, sizeof(unsigned));
+/// multiply two 64-bit unsigned integers, exiting on overflow
+static uint64_t umul(uint64_t a, uint64_t b) {
+  uint64_t res;
+  if (u64mul_overflow(a, b, &res)) {
+    fprintf(stderr, "integer overflow in %" PRIu64 " * %" PRIu64 "\n", a, b);
+    graphviz_exit(EXIT_FAILURE);
+  }
+  return res;
+}
+
+/// add two 64-bit unsigned integers, exiting on overflow
+static uint64_t uadd(uint64_t a, uint64_t b) {
+  uint64_t res;
+  if (u64add_overflow(a, b, &res)) {
+    fprintf(stderr, "integer overflow in %" PRIu64 " + %" PRIu64 "\n", a, b);
+    graphviz_exit(EXIT_FAILURE);
+  }
+  return res;
+}
+
+static uint64_t *genCnt(unsigned NN) {
+    uint64_t *T = gv_calloc(NN + 1, sizeof(uint64_t));
     unsigned NLAST = 1;
     T[1] = 1;
     while (NN > NLAST) {
-	unsigned SUM = 0;
+	uint64_t SUM = 0;
 	for (unsigned D = 1; D <= NLAST; D++) {
 	    unsigned I = NLAST + 1;
-	    const unsigned TD = T[D] * D;
+	    const uint64_t TD = umul(T[D], D);
 	    for (unsigned J = 1; J <= NLAST; J++) {
 		if (I <= D) break;
 		I = I-D;
-		SUM += T[I]*TD;
+		SUM = uadd(SUM, umul(T[I], TD));
 	    }
 	}
 	NLAST++;
@@ -555,18 +561,8 @@ static unsigned *genCnt(unsigned NN) {
     return T;
 }
 
-static double 
-drand(void)
-{
-    double d;
-    d = rand();
-    d = d / RAND_MAX;
-    return d;
-}
-
-static void genTree(unsigned NN, unsigned *T, int_stack_t *stack,
+static void genTree(unsigned NN, uint64_t *T, int_stack_t *stack,
                     tree_t *TREE) {
-    double v;
     pair p;
     unsigned J;
 
@@ -574,25 +570,25 @@ static void genTree(unsigned NN, unsigned *T, int_stack_t *stack,
 
     while (1) {
 	while (N > 2) {
-	    v = (N-1)*T[N];
-	    double Z = floor(v * drand());
+	    const uint64_t v = umul(N - 1, T[N]);
+	    uint64_t Z = gv_random_u64(v);
 	    unsigned D = 0;
 	    bool more = true;
 	    unsigned M;
 	    do {
 		D++;
-		const unsigned TD = D*T[D];
+		const uint64_t TD = umul(D, T[D]);
 		M = N;
 		J = 0;
 		do {
 		    J++;
 		    if (M < D + 1) break;
 		    M -= D;
-		    if (Z < T[M] * TD) {
+		    if (Z < umul(T[M], TD)) {
                       more = false;
                       break;
                     }
-		    Z -= T[M]*TD;
+		    Z -= umul(T[M], TD);
 		} while (true);
 	    } while (more);
 	    push(stack, J, D);
@@ -625,7 +621,7 @@ writeTree (tree_t* tp, edgefn ef)
 
 struct treegen_s {
     unsigned N;
-    unsigned* T;
+    uint64_t *T;
     int_stack_t sp;
     tree_t* tp;
 };
@@ -637,14 +633,13 @@ treegen_t *makeTreeGen(unsigned N) {
     tg->T = genCnt(N);
     tg->sp = (int_stack_t){0};
     tg->tp = mkTree(N+1);
-    srand((unsigned)time(0));
 
     return tg;
 }
 
 void makeRandomTree (treegen_t* tg, edgefn ef)
 {
-    int_stack_clear(&tg->sp);
+    LIST_CLEAR(&tg->sp);
     resetTree(tg->tp);
     genTree(tg->N, tg->T, &tg->sp, tg->tp);
     writeTree (tg->tp, ef);
@@ -654,7 +649,7 @@ void
 freeTreeGen(treegen_t* tg)
 {
     free (tg->T);
-    int_stack_free(&tg->sp);
+    LIST_FREE(&tg->sp);
     freeTree (tg->tp);
     free (tg);
 }

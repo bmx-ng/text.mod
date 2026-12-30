@@ -4,14 +4,16 @@
  */
 
 /*************************************************************************
- * Copyright (c) 2011 AT&T Intellectual Property 
+ * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <cgraph/cgraph.h>
 #include <cgraph/ingraphs.h>
@@ -28,57 +30,55 @@ static bool chkOnly;
 static const char useString[] = "Usage: nop [-p?] <files>\n\
   -p - check for valid DOT\n\
   -? - print usage\n\
-If no files are specified, stdin is used\n";
+If no files are specified, stdin is used";
 
-static void usage(int v)
-{
-    printf("%s",useString);
-    graphviz_exit(v);
+static void usage(int v) {
+  puts(useString);
+  graphviz_exit(v);
 }
 
-static void init(int argc, char *argv[])
-{
-    int c;
+static void init(int argc, char *argv[]) {
+  int c;
 
-    opterr = 0;
-    while ((c = getopt(argc, argv, "p?")) != -1) {
-	switch (c) {
-	case 'p':
-	    chkOnly = true;
-	    break;
-	case '?':
-	    if (optopt == '\0' || optopt == '?')
-		usage(EXIT_SUCCESS);
-	    else {
-		fprintf(stderr, "nop: option -%c unrecognized\n",
-			optopt);
-		usage(EXIT_FAILURE);
-	    }
-	    break;
-	default:
-	    fprintf(stderr, "nop: unexpected error\n");
-	    graphviz_exit(EXIT_FAILURE);
-	}
+  opterr = 0;
+  while ((c = getopt(argc, argv, "p?")) != -1) {
+    switch (c) {
+    case 'p':
+      chkOnly = true;
+      break;
+    case '?':
+      if (optopt == '\0' || optopt == '?')
+        usage(EXIT_SUCCESS);
+      else {
+        fprintf(stderr, "nop: option -%c unrecognized\n", optopt);
+        usage(EXIT_FAILURE);
+      }
+      break;
+    default:
+      fprintf(stderr, "nop: unexpected error\n");
+      graphviz_exit(EXIT_FAILURE);
     }
-    argv += optind;
-    argc -= optind;
+  }
+  argv += optind;
+  argc -= optind;
 
-    if (argc)
-	Files = argv;
+  if (argc)
+    Files = argv;
 }
 
-int main(int argc, char **argv)
-{
-    Agraph_t *g;
-    ingraph_state ig;
+int main(int argc, char **argv) {
+  Agraph_t *g;
+  ingraph_state ig;
 
-    init(argc, argv);
-    newIngraph(&ig, Files);
+  init(argc, argv);
+  newIngraph(&ig, Files);
 
-    while ((g = nextGraph(&ig)) != 0) {
-	if (!chkOnly) agwrite(g, stdout);
-	agclose(g);
-    }
+  while ((g = nextGraph(&ig)) != 0) {
+    if (!chkOnly)
+      agwrite(g, stdout);
+    agclose(g);
+  }
 
-    graphviz_exit(ig.errors != 0 || agerrors() != 0 ? EXIT_FAILURE : EXIT_SUCCESS);
+  graphviz_exit(ig.errors != 0 || agerrors() != 0 ? EXIT_FAILURE
+                                                  : EXIT_SUCCESS);
 }

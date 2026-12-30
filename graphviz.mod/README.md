@@ -6,6 +6,18 @@ layout. You can render an [SVG](examples/example_01.bmx) or use the
 [geometry directly](examples/geometry.bmx) in a diagram editor. Neither
 requires MaxUI, a Graphviz executable or a parser for Graphviz output.
 
+## Bundled version
+
+Text.Graphviz 1.04 embeds [Graphviz 16.1.3](https://gitlab.com/graphviz/graphviz/-/releases/16.1.3)
+under the [Eclipse Public License 2.0](graphviz/COPYING). The BlitzMax API
+is unchanged. Rebuild applications that statically link the module.
+If you call the C API directly, the output length passed to `gvRenderData`
+is now a `Size_T`. The bundled plugins use Graphviz plugin ABI 8.
+
+Layout coordinates can change between releases, even with a fixed seed.
+Save node positions separately if an application must preserve a particular
+arrangement. Use `nop2` for routing nodes with specified positions.
+
 ## Read a layout
 
 ```blitzmax
@@ -137,3 +149,18 @@ Try `neato` or `sfdp` to compare strategies. Ranked engines such as `dot`
 have their own spacing rules. A limited iteration budget may leave
 intersections. Shrinking the distances between centres while keeping labels
 at their original size can also reintroduce overlap.
+
+## Compare layout performance
+
+Build [tests/benchmark.bmx](tests/benchmark.bmx) in release mode and
+redirect its CSV output to a file. Run it several times on the same machine.
+Each row times DOT construction, parsing, placement, geometry extraction
+and graph cleanup. Edge routing is disabled. Patterns 0, 1 and 2 are a
+branching tree, a star and a chain with cross-links. The largest cases
+use 384 nodes with `neato` and `sfdp`.
+
+The `pairs` column counts intersecting boxes in Graphviz coordinates.
+The `fitted_pairs` column counts intersections after scaling the centres
+into a 1200 by 700 area while retaining original box sizes. This illustrates
+what happens when a view is too small, before any UI-specific adjustment.
+Overlap counting is outside the timed section.

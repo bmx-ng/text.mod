@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -12,19 +12,23 @@
 
 #include <stdlib.h>
 
-#include <common/types.h>
-#include <common/utils.h>
 #include <gvc/gvplugin_render.h>
 #include <gvc/gvplugin_device.h>
 #include <gvc/gvio.h>
 #include <util/unreachable.h>
+#include <util/xml.h>
 
-typedef enum { FORMAT_IMAP, FORMAT_ISMAP, FORMAT_CMAP, FORMAT_CMAPX, } format_type;
+enum { FORMAT_IMAP, FORMAT_ISMAP, FORMAT_CMAP, FORMAT_CMAPX, };
 
-// wrapper around `xml_escape` to set flags for URL escaping
+/// wrap `gvputs` to offer a `void *` first parameter
+static int gvputs_wrapper(void *state, const char *s) {
+  return gvputs(state, s);
+}
+
+// wrapper around `gv_xml_escape` to set flags for URL escaping
 static void xml_url_puts(GVJ_t *job, const char *s) {
   const xml_flags_t flags = {0};
-  (void)xml_escape(s, flags, (int(*)(void*, const char*))gvputs, job);
+  (void)gv_xml_escape(s, flags, gvputs_wrapper, job);
 }
 
 static void map_output_shape(GVJ_t *job, map_shape_t map_shape, pointf *AF, size_t nump,

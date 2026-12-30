@@ -1,13 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include <guiddef.h>
 #include <gvc/gvplugin.h>
 
 #include "gvplugin_gdiplus.h"
@@ -71,7 +74,7 @@ void SaveBitmapToStream(Bitmap &bitmap, IStream *stream, int format)
 	ImageCodecInfo *codecs = (ImageCodecInfo *)&codec_buffer.front();
 	GetImageEncoders(encoderNum, encoderSize, codecs);
 	for (UINT i = 0; i < encoderNum; ++i)
-		if (memcmp(&(format_id[format]), &codecs[i].FormatID, sizeof(GUID)) == 0) {
+		if (IsEqualGUID(format_id[format], codecs[i].FormatID)) {
 			bitmap.Save(stream, &codecs[i].Clsid, nullptr);
 			break;
 		}

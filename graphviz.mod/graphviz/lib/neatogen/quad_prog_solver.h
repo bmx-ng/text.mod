@@ -1,14 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
+
+#include <stddef.h>
+#include <util/api.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,16 +28,17 @@ typedef struct {
 	float *fArray4;
 	int *ordering;
 	int *levels;
-	int num_levels;
+	size_t num_levels;
 }CMajEnv;
 
-extern CMajEnv* initConstrainedMajorization(float *, int, int*, int*, int);
+PRIVATE CMajEnv *initConstrainedMajorization(float *, int, int *, int *,
+                                             size_t);
 
-extern void constrained_majorization_new_with_gaps(CMajEnv*, float*, float**, 
-                                                   int, int, float);
-extern void deleteCMajEnv(CMajEnv *e);
+PRIVATE void constrained_majorization_new_with_gaps(CMajEnv*, float*, float**, 
+                                            int, int, float);
+PRIVATE void deleteCMajEnv(CMajEnv *e);
 
-extern float** unpackMatrix(float * packedMat, int n);
+PRIVATE float** unpackMatrix(float * packedMat, int n);
 
 #endif 
 

@@ -1,15 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include    <assert.h>
-#include    <cgraph/list.h>
 #include    <common/render.h>
 #include    <common/utils.h>
 #include    <patchwork/patchwork.h>
@@ -18,11 +19,13 @@
 #include    <pack/pack.h>
 #include    <neatogen/neatoprocs.h>
 #include    <stdbool.h>
+#include    <stddef.h>
+#include    <util/list.h>
 
 /* the following code shamelessly copied from lib/fdpgen/layout.c
 and should be extracted and made into a common function */
 
-DEFINE_LIST(clist, graph_t*)
+typedef LIST(graph_t *) clist_t;
 
 /* mkClusters:
  * Attach list of immediate child clusters.
@@ -40,7 +43,7 @@ mkClusters (graph_t * g, clist_t* pclist, graph_t* parent)
 
     if (pclist == NULL) {
         // [0] is empty. The clusters are in [1..cnt].
-        clist_append(&list, NULL);
+        LIST_APPEND(&list, NULL);
         clist = &list;
     }
     else
@@ -49,7 +52,7 @@ mkClusters (graph_t * g, clist_t* pclist, graph_t* parent)
     for (subg = agfstsubg(g); subg; subg = agnxtsubg(subg)) {
         if (is_a_cluster(subg)) {
 	    agbindrec(subg, "Agraphinfo_t", sizeof(Agraphinfo_t), true);
-            clist_append(clist, subg);
+            LIST_APPEND(clist, subg);
             mkClusters(subg, NULL, subg);
         }
         else {
@@ -57,13 +60,13 @@ mkClusters (graph_t * g, clist_t* pclist, graph_t* parent)
         }
     }
     if (pclist == NULL) {
-        assert(clist_size(&list) - 1 <= INT_MAX);
-        GD_n_cluster(g) = (int)(clist_size(&list) - 1);
-        if (clist_size(&list) > 1) {
-            clist_shrink_to_fit(&list);
-            GD_clust(g) = clist_detach(&list);
+        assert(LIST_SIZE(&list) - 1 <= INT_MAX);
+        GD_n_cluster(g) = (int)(LIST_SIZE(&list) - 1);
+        if (LIST_SIZE(&list) > 1) {
+            LIST_SHRINK_TO_FIT(&list);
+            LIST_DETACH(&list, &GD_clust(g), NULL);
         } else {
-            clist_free(&list);
+            LIST_FREE(&list);
         }
     }
 }
@@ -83,9 +86,10 @@ static void patchwork_init_node_edge(graph_t * g)
     node_t *n;
     edge_t *e;
     int i = 0;
-    rdata* alg = gv_calloc(agnnodes(g), sizeof(rdata));
+    const size_t nnodes = agnnodes_z(g);
+    rdata* alg = gv_calloc(nnodes, sizeof(rdata));
 
-    GD_neato_nlist(g) = gv_calloc(agnnodes(g) + 1, sizeof(node_t*));
+    GD_neato_nlist(g) = gv_calloc(nnodes + 1, sizeof(node_t*));
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
 	agbindrec(n, "Agnodeinfo_t", sizeof(Agnodeinfo_t), true);  // node custom data
 	ND_alg(n) = alg + i;
@@ -100,7 +104,7 @@ static void patchwork_init_node_edge(graph_t * g)
 
 static void patchwork_init_graph(graph_t * g)
 {
-    N_shape = agattr(g, AGNODE, "shape","box");
+    N_shape = agattr_text(g, AGNODE, "shape","box");
     setEdgeType (g, EDGETYPE_LINE);
     Ndim = GD_ndim(g) = 2;	/* The algorithm only makes sense in 2D */
     mkClusters(g, NULL, g);

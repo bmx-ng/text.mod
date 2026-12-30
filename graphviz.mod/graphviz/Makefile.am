@@ -17,14 +17,17 @@ SUBDIRS = $(subdirs) lib plugin cmd tclpkg doc contrib share graphs tests
 doxygen:
 	doxygen
 
-dist-hook:
-	echo "$(VERSION)" >GRAPHVIZ_VERSION
-
 BUILT_SOURCES = $(top_builddir)/graphviz_version.h
 
 $(top_builddir)/graphviz_version.h: config.h
 	printf '#pragma once\n' > $(top_builddir)/graphviz_version.h
 	$(EGREP) 'PACKAGE|VERSION|GVPLUGIN' config.h >> $(top_builddir)/graphviz_version.h
+	printf '\n/// Graphviz version constants\n///\n' >> $(top_builddir)/graphviz_version.h
+	printf '/// These are only accurate for releases, not inter-release Graphviz commits\n' >> $(top_builddir)/graphviz_version.h
+	printf '/// built from source.\n' >> $(top_builddir)/graphviz_version.h
+	printf '#define GRAPHVIZ_VERSION_MAJOR @GRAPHVIZ_VERSION_MAJOR@\n' >> $(top_builddir)/graphviz_version.h
+	printf '#define GRAPHVIZ_VERSION_MINOR @GRAPHVIZ_VERSION_MINOR@\n' >> $(top_builddir)/graphviz_version.h
+	printf '#define GRAPHVIZ_VERSION_PATCH @GRAPHVIZ_VERSION_PATCH@\n' >> $(top_builddir)/graphviz_version.h
 
 EXTRA_DIST = graphviz.spec \
 	config/depcomp \
@@ -54,6 +57,11 @@ deb: dist
 
 .PHONY: pkg
 pkg: dist
-	tar xzf graphviz-$(VERSION).tar.gz && make -C graphviz-$(VERSION)/macosx/build && mv graphviz-$(VERSION)/macosx/build/graphviz-*.pkg .
+	(dir=`mktemp -d` ;\
+ tar xzf graphviz-$(VERSION).tar.gz -C $${dir} --strip-components 1 ;\
+ make -C $${dir}/macosx/build PREFIX=${prefix} ;\
+ mv $${dir}/macosx/build/graphviz-*.pkg . ;\
+ rm -rf $${dir}\
+)
 
-DISTCLEANFILES = config.cache builddate.h FEATURE/* graphviz-$(VERSION)*
+DISTCLEANFILES = config.cache builddate.h FEATURE/* graphviz-$(VERSION)* graphviz-*.pkg

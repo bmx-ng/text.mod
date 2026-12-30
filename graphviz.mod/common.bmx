@@ -21,6 +21,6 @@ Extern
 
 	Function gvLayout:Int(gvc:Byte Ptr, g:Byte Ptr, layout:Byte Ptr)
 
-	Function gvRenderData:Int(gvc:Byte Ptr, g:Byte Ptr, format:Byte Ptr, data:Byte Ptr Ptr, length:UInt Var)
+	Function gvRenderData:Int(gvc:Byte Ptr, g:Byte Ptr, format:Byte Ptr, data:Byte Ptr Ptr, length:Size_T Var)
 	Function gvFreeRenderData(data:Byte Ptr)
 End Extern

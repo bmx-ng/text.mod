@@ -66,7 +66,8 @@ gxl2gv_CPPFLAGS = $(AM_CPPFLAGS) $(EXPAT_CFLAGS)
 gxl2gv_LDADD = \
 	$(top_builddir)/lib/gvc/libgvc.la \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
-	$(top_builddir)/lib/cdt/libcdt.la $(EXPAT_LIBS)
+	$(top_builddir)/lib/cdt/libcdt.la \
+	$(top_builddir)/lib/util/libutil_C.la $(EXPAT_LIBS)
 
 .1.1.pdf:
 	rm -f $@; pdffile=$@; psfile=$${pdffile%pdf}ps; \
@@ -77,8 +78,8 @@ SUFFIXES = .1 .1.pdf
 sccmap_SOURCES = sccmap.c
 
 sccmap_LDADD = \
-	$(top_builddir)/lib/cgraph/libcgraph.la $(EXPAT_LIBS)
-
+	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la $(EXPAT_LIBS)
 
 ccomps_SOURCES = ccomps.c
 
@@ -120,13 +121,14 @@ gvcolor_SOURCES = gvcolor.c colxlate.c colortbl.h colorxlate.h
 
 gvcolor_LDADD = \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la \
 	$(MATH_LIBS)
 
 bcomps_SOURCES = bcomps.c
 
 bcomps_LDADD = \
-	$(top_builddir)/lib/cgraph/libcgraph.la
-
+	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la
 
 gc_SOURCES = gc.c
 
@@ -178,7 +180,8 @@ gv2gml_SOURCES = gv2gml.c
 
 gv2gml_LDADD = \
 	$(top_builddir)/lib/gvc/libgvc.la \
-	$(top_builddir)/lib/cgraph/libcgraph.la
+	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la
 
 gml2gv_SOURCES = gml2gv.c gmlparse.y gmlscan.l
 
@@ -193,16 +196,16 @@ gmlscan.c: $(top_srcdir)/cmd/tools/gmlscan.l
 
 gml2gv_LDADD = \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
-	$(top_builddir)/lib/cdt/libcdt.la $(MATH_LIBS)
-
+	$(top_builddir)/lib/cdt/libcdt.la \
+	$(top_builddir)/lib/util/libutil_C.la $(MATH_LIBS)
 
 graphml2gv_SOURCES = graphml2gv.c
 graphml2gv_CPPFLAGS = $(AM_CPPFLAGS) $(EXPAT_CFLAGS)
 
 graphml2gv_LDADD = \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
-	$(top_builddir)/lib/cdt/libcdt.la $(EXPAT_LIBS)
-
+	$(top_builddir)/lib/cdt/libcdt.la \
+	$(top_builddir)/lib/util/libutil_C.la $(EXPAT_LIBS)
 
 dijkstra_SOURCES = dijkstra.c
 
@@ -214,7 +217,9 @@ dijkstra_LDADD = \
 gvgen_SOURCES = gvgen.c graph_generator.c
 
 gvgen_LDADD = \
-	$(top_builddir)/lib/cgraph/libcgraph.la $(MATH_LIBS)
+	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la \
+	$(MATH_LIBS)
 
 EXTRA_DIST = gmlscan.c gmlparse.c gmlparse.h
 

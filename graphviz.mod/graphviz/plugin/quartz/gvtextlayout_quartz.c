@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -37,23 +37,24 @@ extern const CFStringRef kCTForegroundColorFromContextAttributeName;
 
 void *quartz_new_layout(char* fontname, double fontsize, char* text)
 {
-	CFStringRef fontnameref = CFStringCreateWithBytes(kCFAllocatorDefault, (const UInt8 *)fontname, strlen(fontname), kCFStringEncodingUTF8, FALSE);
-	CFStringRef textref = CFStringCreateWithBytes(kCFAllocatorDefault, (const UInt8 *)text, strlen(text), kCFStringEncodingUTF8, FALSE);
+	CFStringRef fontnameref = CFStringCreateWithCString(NULL, fontname, kCFStringEncodingUTF8);
+	CFStringRef textref = CFStringCreateWithCString(NULL, text, kCFStringEncodingUTF8);
 	CTLineRef line = NULL;
 	
 	if (fontnameref && textref) {
 		/* set up the Core Text line */
 		CTFontRef font = CTFontCreateWithName(fontnameref, fontsize, NULL);
-		CFTypeRef attributeNames[] = { kCTFontAttributeName, kCTForegroundColorFromContextAttributeName };
-		CFTypeRef attributeValues[] = { font, kCFBooleanTrue };
+		const void *attributeNames[] = {
+		  kCTFontAttributeName, kCTForegroundColorFromContextAttributeName};
+		const void *attributeValues[] = {font, kCFBooleanTrue};
 		CFDictionaryRef attributes = CFDictionaryCreate(
-			kCFAllocatorDefault,
-			(const void**)attributeNames,
-			(const void**)attributeValues,
-			2,
+			NULL,
+			attributeNames,
+			attributeValues,
+			sizeof(attributeNames) / sizeof(attributeNames[0]),
 			&kCFTypeDictionaryKeyCallBacks,
 			&kCFTypeDictionaryValueCallBacks);
-		CFAttributedStringRef attributed = CFAttributedStringCreate(kCFAllocatorDefault, textref, attributes);
+		CFAttributedStringRef attributed = CFAttributedStringCreate(NULL, textref, attributes);
 		line = CTLineCreateWithAttributedString(attributed);
 		
 		CFRelease(attributed);
@@ -65,7 +66,18 @@ void *quartz_new_layout(char* fontname, double fontsize, char* text)
 		CFRelease(textref);
 	if (fontnameref)
 		CFRelease(fontnameref);
+// Suppress Clang/GCC -Wcast-qual warning. Casting away const here is acceptable
+// as we do not intend to modify the target through the resulting non-const
+// pointer. We need a non-const pointer simply to satisfy the type of
+// `textspan_t.layout`.
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+#endif
 	return (void *)line;
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 }
 
 void quartz_size_layout(void *layout, double* width, double* height, double* yoffset_layout)
@@ -90,7 +102,7 @@ void quartz_free_layout(void *layout)
 {
 	if (layout)
 		CFRelease(layout);
-};
+}
 
 #endif
 

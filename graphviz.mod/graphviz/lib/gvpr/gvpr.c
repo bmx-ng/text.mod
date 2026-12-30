@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,13 +14,13 @@
  * Written by Emden Gansner
  */
 
+#include "config.h"
+
 #include "builddate.h"
 #include <assert.h>
 #include <ast/error.h>
 #include <cgraph/cgraph.h>
-#include <cgraph/gv_ctype.h>
 #include <cgraph/ingraphs.h>
-#include <cgraph/list.h>
 #include <common/globals.h>
 #include <getopt.h>
 #include <gvpr/actions.h>
@@ -32,15 +32,18 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
 #include <util/exit.h>
+#include <util/gv_ctype.h>
+#include <util/gv_find_me.h>
+#include <util/gv_fopen.h>
+#include <util/list.h>
+#include <util/path.h>
+#include <util/strview.h>
 #include <util/unreachable.h>
-
-#ifndef DFLT_GVPRPATH
-#define DFLT_GVPRPATH "."
-#endif
 
 static char *Info[] = {
     "gvpr",          /* Program */
@@ -57,6 +60,7 @@ static const char *usage =
    -o <ofile> - write output to <ofile>; stdout by default\n\
    -n         - no read-ahead of input graphs\n\
    -q         - turn off warning messages\n\
+   -v         - enable verbose messages\n\
    -V         - print version info\n\
    -?         - print usage info\n\
 If no files are specified, stdin is used\n";
@@ -69,22 +73,27 @@ typedef struct {
   compflags_t compflags;
   int readAhead;
   char **inFiles;
-  int argc;
-  char **argv;
+  strviews_t args;
   int state; /* > 0 : continue; <= 0 finish */
   int verbose;
 } options;
 
+static clock_t start_timer(void) { return clock(); }
+
+static double elapsed_sec(clock_t start) {
+  const clock_t end = clock();
+  return (end - start) / (double)CLOCKS_PER_SEC;
+}
+
 static FILE *openOut(char *name) {
-  FILE *outs = fopen(name, "w");
+  FILE *const outs = gv_fopen(name, "w");
   if (outs == 0) {
     error(ERROR_ERROR, "could not open %s for writing", name);
   }
   return outs;
 }
 
-/* gettok:
- * Tokenize a string. Tokens consist of either a non-empty string
+/* Tokenize a string. Tokens consist of either a non-empty string
  * of non-space characters, or all characters between a pair of
  * single or double quotes. As usual, we map
  *   \c -> c
@@ -103,12 +112,12 @@ static char *gettok(char **sp) {
 
   while (gv_isspace(*rs))
     rs++;
-  if ((c = *rs) == '\0')
+  if (*rs == '\0')
     return NULL;
   while ((c = *rs)) {
-    if (q && (q == c)) { /* end quote */
+    if (q && q == c) { /* end quote */
       q = '\0';
-    } else if (!q && ((c == '"') || (c == '\''))) {
+    } else if (!q && (c == '"' || c == '\'')) {
       q = c;
     } else if (c == '\\') {
       rs++;
@@ -135,48 +144,22 @@ static char *gettok(char **sp) {
   return s;
 }
 
-#define NUM_ARGS 100
-
-/* parseArgs:
- * Split s into whitespace separated tokens, allowing quotes.
+/* Split s into whitespace separated tokens, allowing quotes.
  * Append tokens to argument list and return new number of arguments.
- * argc is the current number of arguments, with the arguments
- * stored in *argv.
+ *
+ * @param arg [in,out] The current arguments
  */
-static int parseArgs(char *s, int argc, char ***argv) {
-  int i, cnt = 0;
-  char *args[NUM_ARGS];
+static void parseArgs(char *s, strviews_t *arg) {
   char *t;
-  char **av;
-
-  assert(argc >= 0);
 
   while ((t = gettok(&s))) {
-    if (cnt == NUM_ARGS) {
-      error(ERROR_WARNING,
-            "at most %d arguments allowed per -a flag - ignoring rest",
-            NUM_ARGS);
-      break;
-    }
-    args[cnt++] = t;
+    LIST_APPEND(arg, strview(t, '\0'));
   }
-
-  if (cnt) {
-    int oldcnt = argc;
-    argc = oldcnt + cnt;
-    av = gv_recalloc(*argv, (size_t)oldcnt, (size_t)argc, sizeof(char *));
-    for (i = 0; i < cnt; i++)
-      av[oldcnt + i] = gv_strdup(args[i]);
-    *argv = av;
-  }
-  return argc;
 }
 
 #if defined(_WIN32) && !defined(__MINGW32__)
-#define PATHSEP '\\'
 #define LISTSEP ';'
 #else
-#define PATHSEP '/'
 #define LISTSEP ':'
 #endif
 
@@ -186,8 +169,53 @@ static char *concat(char *pfx, char *sfx) {
   return agxbdisown(&sp);
 }
 
-/* resolve:
- * Translate -f arg parameter into a pathname.
+/// get gvpr’s default paths to search for scripts
+///
+/// The content returned is a list of paths separated by the platform’s native
+/// `$PATH` separator, either ':' or ';'. The caller is responsible for freeing
+/// the returned string.
+///
+/// @return Search path for scripts or `NULL` on failure
+static char *dflt_gvprpath(void) {
+
+  // find our containing executable
+  char *const exe = gv_find_me();
+  if (exe == NULL) {
+    return NULL;
+  }
+
+  // assume it is of the form …/bin/foo[.exe] and construct
+  // .:…/share/graphviz/gvpr
+
+  char *slash = strrchr(exe, PATH_SEPARATOR);
+  if (slash == NULL) {
+    free(exe);
+    return NULL;
+  }
+
+  *slash = '\0';
+  slash = strrchr(exe, PATH_SEPARATOR);
+  if (slash == NULL) {
+    free(exe);
+    return NULL;
+  }
+
+  *slash = '\0';
+  const size_t share_len =
+      strlen(".:") + strlen(exe) + strlen("/share/graphviz/gvpr") + 1;
+  char *const share = malloc(share_len);
+  if (share == NULL) {
+    free(exe);
+    return NULL;
+  }
+  snprintf(share, share_len, ".%c%s%cshare%cgraphviz%cgvpr", LISTSEP, exe,
+           PATH_SEPARATOR, PATH_SEPARATOR, PATH_SEPARATOR);
+  free(exe);
+
+  return share;
+}
+
+/* Translate -f arg parameter into a pathname.
  * If arg contains '/', return arg.
  * Else search directories in GVPRPATH for arg.
  * Return NULL on error.
@@ -201,20 +229,27 @@ static char *resolve(char *arg, int verbose) {
   char *pathp = NULL;
   size_t sz;
 
-  if (strchr(arg, PATHSEP))
+  if (strchr(arg, PATH_SEPARATOR))
     return gv_strdup(arg);
+
+  char *const dflt = dflt_gvprpath();
+  if (dflt == NULL) {
+    error(ERROR_ERROR, "Could not determine DFLT_GVPRPATH");
+  }
 
   path = getenv("GVPRPATH");
   if (!path)
     path = getenv("GPRPATH"); // deprecated
-  if (path && (c = *path)) {
+  if (dflt == NULL) {
+    // do not use `dflt` at all
+  } else if (path && (c = *path)) {
     if (c == LISTSEP) {
-      pathp = path = concat(DFLT_GVPRPATH, path);
-    } else if ((c = path[strlen(path) - 1]) == LISTSEP) {
-      pathp = path = concat(path, DFLT_GVPRPATH);
+      pathp = path = concat(dflt, path);
+    } else if (path[strlen(path) - 1] == LISTSEP) {
+      pathp = path = concat(path, dflt);
     }
   } else
-    path = DFLT_GVPRPATH;
+    path = dflt;
   if (verbose)
     fprintf(stderr, "PATH: %s\n", path);
   agxbuf fp = {0};
@@ -233,7 +268,7 @@ static char *resolve(char *arg, int verbose) {
       sz = agxbput(&fp, path);
       path += sz;
     }
-    agxbprint(&fp, "%c%s", PATHSEP, arg);
+    agxbprint(&fp, "%c%s", PATH_SEPARATOR, arg);
     s = agxbuse(&fp);
 
     if (access(s, R_OK) == 0) {
@@ -241,13 +276,16 @@ static char *resolve(char *arg, int verbose) {
     }
   }
 
+  free(dflt);
+
   if (!fname)
     error(ERROR_ERROR, "Could not find file \"%s\" in GVPRPATH", arg);
 
   agxbfree(&fp);
   free(pathp);
   if (verbose)
-    fprintf(stderr, "file %s resolved to %s\n", arg, fname);
+    fprintf(stderr, "file %s resolved to %s\n", arg,
+            fname == NULL ? "<null>" : fname);
   return fname;
 }
 
@@ -271,8 +309,7 @@ static char *getOptarg(int c, char **argp, int *argip, int argc, char **argv) {
   return rv;
 }
 
-/* doFlags:
- * Process a command-line argument starting with a '-'.
+/* Process a command-line argument starting with a '-'.
  * argi is the index of the next available item in argv[].
  * argc has its usual meaning.
  *
@@ -307,7 +344,7 @@ static int doFlags(char *arg, int argi, int argc, char **argv, options *opts) {
       break;
     case 'a':
       if ((optarg = getOptarg(c, &arg, &argi, argc, argv))) {
-        opts->argc = parseArgs(optarg, opts->argc, &(opts->argv));
+        parseArgs(optarg, &opts->args);
       } else
         return -1;
       break;
@@ -325,7 +362,6 @@ static int doFlags(char *arg, int argi, int argc, char **argv, options *opts) {
     case 'V':
       fprintf(stderr, "%s version %s (%s)\n", Info[0], Info[1], Info[2]);
       return 0;
-      break;
     case '?':
       if (optopt == '\0' || optopt == '?')
         fprintf(stderr, "Usage: gvpr%s", usage);
@@ -333,7 +369,6 @@ static int doFlags(char *arg, int argi, int argc, char **argv, options *opts) {
         error(ERROR_USAGE | ERROR_WARNING, "%s", usage);
       }
       return 0;
-      break;
     default:
       error(ERROR_WARNING, "option -%c unrecognized", c);
       break;
@@ -348,16 +383,10 @@ static void freeOpts(options opts) {
   free(opts.inFiles);
   if (opts.useFile)
     free(opts.program);
-  for (int i = 0; i < opts.argc; i++)
-    free(opts.argv[i]);
-  free(opts.argv);
+  LIST_FREE(&opts.args);
 }
 
-DEFINE_LIST(strs, char *)
-
-/* scanArgs:
- * Parse command line options.
- */
+/// parse command line options
 static options scanArgs(int argc, char **argv) {
   char *arg;
   options opts = {0};
@@ -368,7 +397,7 @@ static options scanArgs(int argc, char **argv) {
   setErrorId(opts.cmdName);
   opts.verbose = 0;
 
-  strs_t input_filenames = {0};
+  LIST(char *) input_filenames = {0};
 
   /* loop over arguments */
   for (int i = 1; i < argc;) {
@@ -380,24 +409,24 @@ static options scanArgs(int argc, char **argv) {
         goto opts_done;
       }
     } else if (arg)
-      strs_append(&input_filenames, arg);
+      LIST_APPEND(&input_filenames, arg);
   }
 
   /* Handle additional semantics */
   if (opts.useFile == 0) {
-    if (strs_is_empty(&input_filenames)) {
+    if (LIST_IS_EMPTY(&input_filenames)) {
       error(ERROR_ERROR, "No program supplied via argument or -f option");
       opts.state = -1;
     } else {
-      opts.program = strs_pop_front(&input_filenames);
+      opts.program = LIST_POP_FRONT(&input_filenames);
     }
   }
-  if (strs_is_empty(&input_filenames)) {
+  if (LIST_IS_EMPTY(&input_filenames)) {
     opts.inFiles = 0;
-    strs_free(&input_filenames);
+    LIST_FREE(&input_filenames);
   } else {
-    strs_append(&input_filenames, NULL);
-    opts.inFiles = strs_detach(&input_filenames);
+    LIST_APPEND(&input_filenames, NULL);
+    LIST_DETACH(&input_filenames, &opts.inFiles, NULL);
   }
 
   if (!opts.outFile)
@@ -407,7 +436,7 @@ opts_done:
   if (opts.state <= 0) {
     if (opts.state < 0)
       error(ERROR_USAGE | ERROR_ERROR, "%s", usage);
-    strs_free(&input_filenames);
+    LIST_FREE(&input_filenames);
   }
 
   return opts;
@@ -513,90 +542,87 @@ static trav_fns DFSfns = {agfstedge, agnxtedge, 1, 0};
 static trav_fns FWDfns = {agfstout, agnxtout_, 0, 0};
 static trav_fns REVfns = {agfstin, agnxtin_, 0, 0};
 
-DEFINE_LIST(node_queue, Agnode_t *)
-
 static void travBFS(Gpr_t *state, Expr_t *prog, comp_block *xprog) {
-  nodestream nodes;
-  node_queue_t q = {0};
-  ndata *nd;
+  LIST(Agnode_t *) q = {0};
   Agnode_t *n;
-  Agedge_t *cure;
-  Agedge_t *nxte;
   Agraph_t *g = state->curgraph;
+  const size_t nodeseq_limit = aggetseq(g, AGNODE);
+  const size_t edgeseq_limit = aggetseq(g, AGEDGE);
 
-  nodes.oldroot = 0;
-  nodes.prev = 0;
-  while ((n = nextNode(state, &nodes))) {
-    nd = nData(n);
+  for (nodestream nodes = {0}; (n = nextNode(state, &nodes));) {
+    if (AGSEQ(n) > nodeseq_limit) {
+      continue;
+    }
+    ndata *nd = nData(n);
     if (MARKED(nd))
       continue;
     PUSH(nd, 0);
-    node_queue_push_back(&q, n);
-    while (!node_queue_is_empty(&q)) {
-      n = node_queue_pop_front(&q);
+    LIST_PUSH_BACK(&q, n);
+    while (!LIST_IS_EMPTY(&q)) {
+      n = LIST_POP_FRONT(&q);
       nd = nData(n);
       MARK(nd);
       POP(nd);
       state->tvedge = nd->ine;
       if (!evalNode(state, prog, xprog, n))
         continue;
-      for (cure = agfstedge(g, n); cure; cure = nxte) {
-        nxte = agnxtedge(g, cure, n);
-        nd = nData(cure->node);
+      for (Agedge_t *current = agfstedge(g, n), *next; current != NULL;
+           current = next) {
+        next = agnxtedge(g, current, n);
+        if (AGSEQ(current) > edgeseq_limit) {
+          continue;
+        }
+        nd = nData(current->node);
         if (MARKED(nd))
           continue;
-        if (!evalEdge(state, prog, xprog, cure))
+        if (!evalEdge(state, prog, xprog, current))
           continue;
         if (!ONSTACK(nd)) {
-          node_queue_push_back(&q, cure->node);
-          PUSH(nd, cure);
+          LIST_PUSH_BACK(&q, current->node);
+          PUSH(nd, current);
         }
       }
     }
   }
   state->tvedge = 0;
-  node_queue_free(&q);
+  LIST_FREE(&q);
 }
-
-DEFINE_LIST(edge_stack, Agedge_t *)
 
 static void travDFS(Gpr_t *state, Expr_t *prog, comp_block *xprog,
                     trav_fns *fns) {
   Agnode_t *n;
-  edge_stack_t stk = {0};
-  Agnode_t *curn;
-  Agedge_t *cure;
-  Agedge_t *entry;
-  int more;
-  ndata *nd;
-  nodestream nodes;
-  Agedgepair_t seed;
+  LIST(Agedge_t *) stk = {0};
+  const size_t nodeseq_limit = aggetseq(state->curgraph, AGNODE);
+  const size_t edgeseq_limit = aggetseq(state->curgraph, AGEDGE);
 
-  nodes.oldroot = 0;
-  nodes.prev = 0;
-  while ((n = nextNode(state, &nodes))) {
-    nd = nData(n);
+  for (nodestream nodes = {0}; (n = nextNode(state, &nodes));) {
+    ndata *nd = nData(n);
     if (MARKED(nd))
       continue;
-    seed.out.node = n;
-    seed.in.node = 0;
-    curn = n;
-    entry = &(seed.out);
-    state->tvedge = cure = 0;
+    if (AGSEQ(n) > nodeseq_limit) {
+      continue;
+    }
+    Agedgepair_t seed = {.out = {.node = n}};
+    Agnode_t *curn = n;
+    Agedge_t *entry = &seed.out;
+    state->tvedge = NULL;
     MARK(nd);
     PUSH(nd, 0);
     if (fns->visit & PRE_VISIT)
       evalNode(state, prog, xprog, n);
-    more = 1;
-    while (more) {
-      if (cure)
-        cure = fns->nxtedge(state->curgraph, cure, curn);
+    bool more = true;
+    for (Agedge_t *current = NULL; more;) {
+      if (current != NULL)
+        current = fns->nxtedge(state->curgraph, current, curn);
       else
-        cure = fns->fstedge(state->curgraph, curn);
-      if (cure) {
-        if (entry == agopp(cure)) /* skip edge used to get here */
+        current = fns->fstedge(state->curgraph, curn);
+      if (current) {
+        if (AGSEQ(current) > edgeseq_limit) {
           continue;
-        nd = nData(cure->node);
+        }
+        if (entry == agopp(current)) // skip edge used to get here
+          continue;
+        nd = nData(current->node);
         if (MARKED(nd)) {
           /* For undirected DFS, visit an edge only if its head
            * is on the stack, to avoid visiting it twice.
@@ -604,15 +630,15 @@ static void travDFS(Gpr_t *state, Expr_t *prog, comp_block *xprog,
            */
           if (fns->undirected) {
             if (ONSTACK(nd))
-              evalEdge(state, prog, xprog, cure);
+              evalEdge(state, prog, xprog, current);
           } else
-            evalEdge(state, prog, xprog, cure);
+            evalEdge(state, prog, xprog, current);
         } else {
-          evalEdge(state, prog, xprog, cure);
-          edge_stack_push_back(&stk, entry);
-          state->tvedge = entry = cure;
-          curn = cure->node;
-          cure = 0;
+          evalEdge(state, prog, xprog, current);
+          LIST_PUSH_BACK(&stk, entry);
+          state->tvedge = entry = current;
+          curn = current->node;
+          current = NULL;
           if (fns->visit & PRE_VISIT)
             evalNode(state, prog, xprog, curn);
           MARK(nd);
@@ -623,21 +649,21 @@ static void travDFS(Gpr_t *state, Expr_t *prog, comp_block *xprog,
           evalNode(state, prog, xprog, curn);
         nd = nData(curn);
         POP(nd);
-        cure = entry;
-        entry = edge_stack_is_empty(&stk) ? NULL : edge_stack_pop_back(&stk);
-        if (entry == &(seed.out))
+        current = entry;
+        entry = LIST_IS_EMPTY(&stk) ? NULL : LIST_POP_BACK(&stk);
+        if (entry == &seed.out)
           state->tvedge = 0;
         else
           state->tvedge = entry;
         if (entry)
           curn = entry->node;
         else
-          more = 0;
+          more = false;
       }
     }
   }
   state->tvedge = 0;
-  edge_stack_free(&stk);
+  LIST_FREE(&stk);
 }
 
 static void travNodes(Gpr_t *state, Expr_t *prog, comp_block *xprog) {
@@ -671,22 +697,28 @@ static void travFlat(Gpr_t *state, Expr_t *prog, comp_block *xprog) {
   Agedge_t *e;
   Agedge_t *nexte;
   Agraph_t *g = state->curgraph;
+  const size_t nodeseq_limit = aggetseq(g, AGNODE);
+  const size_t edgeseq_limit = aggetseq(g, AGEDGE);
   for (n = agfstnode(g); n; n = next) {
     next = agnxtnode(g, n);
+    if (AGSEQ(n) > nodeseq_limit) {
+      continue;
+    }
     if (!evalNode(state, prog, xprog, n))
       continue;
     if (xprog->n_estmts > 0) {
       for (e = agfstout(g, n); e; e = nexte) {
         nexte = agnxtout(g, e);
+        if (AGSEQ(e) > edgeseq_limit) {
+          continue;
+        }
         evalEdge(state, prog, xprog, e);
       }
     }
   }
 }
 
-/* doCleanup:
- * Reset node traversal data
- */
+/// reset node traversal data
 static void doCleanup(Agraph_t *g) {
   Agnode_t *n;
   ndata *nd;
@@ -698,9 +730,7 @@ static void doCleanup(Agraph_t *g) {
   }
 }
 
-/* traverse:
- * return true if traversal requires cleanup
- */
+/// return true if traversal requires cleanup
 static bool traverse(Gpr_t *state, Expr_t *prog, comp_block *bp, bool cleanup) {
   if (!state->target) {
     char *target;
@@ -811,15 +841,14 @@ static bool traverse(Gpr_t *state, Expr_t *prog, comp_block *bp, bool cleanup) {
   return cleanup;
 }
 
-/* addOutputGraph:
- * Append output graph to option struct.
+/* Append output graph to option struct.
  * We know uopts and state->outgraph are non-NULL.
  */
 static void addOutputGraph(Gpr_t *state, gvpropts *uopts) {
   Agraph_t *g = state->outgraph;
 
   if ((agroot(g) == state->curgraph) && !uopts->ingraphs)
-    g = (Agraph_t *)cloneO(0, (Agobj_t *)g);
+    g = (Agraph_t *)cloneO(0, &g->base);
 
   uopts->outgraphs = gv_recalloc(uopts->outgraphs, uopts->n_outgraphs,
                                  uopts->n_outgraphs + 1, sizeof(Agraph_t *));
@@ -837,7 +866,15 @@ static void chkClose(Agraph_t *g) {
     agclose(g);
 }
 
-static Agraph_t *ing_read(void *fp) { return readG(fp); }
+static Agraph_t *ing_read(const char *filename, void *fp) {
+  Agraph_t *g = agconcat(NULL, filename, fp, NULL);
+  if (g) {
+    aginit(g, AGRAPH, UDATA, sizeof(gdata), false);
+    aginit(g, AGNODE, UDATA, sizeof(ndata), false);
+    aginit(g, AGEDGE, UDATA, sizeof(edata), false);
+  }
+  return g;
+}
 
 /// collective managed state used in `gvpr_core`
 typedef struct {
@@ -848,8 +885,7 @@ typedef struct {
   options opts;
 } gvpr_state_t;
 
-/* gvexitf:
- * Only used if GV_USE_EXIT not set during exeval.
+/* Only used if GV_USE_EXIT not set during exeval.
  * This implies setjmp/longjmp set up.
  */
 static void gvexitf(void *env, int v) {
@@ -858,17 +894,18 @@ static void gvexitf(void *env, int v) {
   longjmp(st->state->jbuf, v);
 }
 
-static void gverrorf(Expr_t *handle, Exdisc_t *discipline, int level,
+static void gverrorf(const char *prefix, void *user_state, int level,
                      const char *fmt, ...) {
+  assert(user_state != NULL);
+
   va_list ap;
 
   va_start(ap, fmt);
-  errorv((discipline && handle) ? *((char **)handle) : (char *)handle, level,
-         fmt, ap);
+  errorv(prefix, level, fmt, ap);
   va_end(ap);
 
   if (level >= ERROR_ERROR) {
-    Gpr_t *state = discipline->user;
+    Gpr_t *state = user_state;
     if (state->flags & GV_USE_EXIT)
       graphviz_exit(1);
     else if (state->flags & GV_USE_JUMP)
@@ -876,8 +913,7 @@ static void gverrorf(Expr_t *handle, Exdisc_t *discipline, int level,
   }
 }
 
-/* gvpr_core:
- * Return 0 on success; non-zero on error.
+/* Return 0 on success; non-zero on error.
  *
  * FIX/TODO:
  *  - close non-source/non-output graphs
@@ -898,21 +934,16 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
     return gs->opts.state;
   }
 
-  if (gs->opts.verbose)
-    gvstart_timer();
+  clock_t start = start_timer();
   gs->prog = parseProg(gs->opts.program, gs->opts.useFile);
   if (gs->prog == NULL) {
     return 1;
   }
   info.outFile = gs->opts.outFile;
-  info.argc = gs->opts.argc;
-  info.argv = gs->opts.argv;
+  info.args = gs->opts.args;
   info.errf = gverrorf;
-  if (uopts)
-    info.flags = uopts->flags;
-  else
-    info.flags = 0;
-  if ((uopts->flags & GV_USE_EXIT))
+  info.flags = uopts->flags;
+  if (uopts->flags & GV_USE_EXIT)
     info.exitf = 0;
   else
     info.exitf = gvexitf;
@@ -929,7 +960,7 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
 
   initGPRState(gs->state);
 
-  if ((uopts->flags & GV_USE_OUTGRAPH)) {
+  if (uopts->flags & GV_USE_OUTGRAPH) {
     uopts->outgraphs = 0;
     uopts->n_outgraphs = 0;
   }
@@ -941,28 +972,27 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
     }
   }
 
-  bool incoreGraphs = uopts && uopts->ingraphs;
+  bool incoreGraphs = uopts->ingraphs != NULL;
 
   if (gs->opts.verbose)
-    fprintf(stderr, "Parse/compile/init: %.2f secs.\n", gvelapsed_sec());
+    fprintf(stderr, "Parse/compile/init: %.2f secs.\n", elapsed_sec(start));
   /* do begin */
   if (gs->xprog->begin_stmt != NULL)
     exeval(gs->xprog->prog, gs->xprog->begin_stmt, gs->state);
 
   /* if program is not null */
   if (gs->xprog->uses_graph) {
-    if (uopts && uopts->ingraphs)
+    if (uopts->ingraphs)
       gs->ing = newIngGraphs(0, uopts->ingraphs, ing_read);
     else
       gs->ing = newIng(0, gs->opts.inFiles, ing_read);
 
-    if (gs->opts.verbose)
-      gvstart_timer();
+    start = start_timer();
     Agraph_t *nextg = NULL;
     for (gs->state->curgraph = nextGraph(gs->ing); gs->state->curgraph;
          gs->state->curgraph = nextg) {
       if (gs->opts.verbose)
-        fprintf(stderr, "Read graph: %.2f secs.\n", gvelapsed_sec());
+        fprintf(stderr, "Read graph: %.2f secs.\n", elapsed_sec(start));
       gs->state->infname = fileName(gs->ing);
       if (gs->opts.readAhead)
         nextg = gs->state->nextgraph = nextGraph(gs->ing);
@@ -991,7 +1021,7 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
       if (gs->xprog->endg_stmt != NULL)
         exeval(gs->xprog->prog, gs->xprog->endg_stmt, gs->state);
       if (gs->opts.verbose)
-        fprintf(stderr, "Finish graph: %.2f secs.\n", gvelapsed_sec());
+        fprintf(stderr, "Finish graph: %.2f secs.\n", elapsed_sec(start));
 
       /* if $O == $G and $T is empty, delete $T */
       if (gs->state->outgraph == gs->state->curgraph &&
@@ -1004,7 +1034,7 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
        */
       if (gs->state->outgraph != NULL &&
           (agnnodes(gs->state->outgraph) || gs->opts.compflags.srcout)) {
-        if (uopts && (uopts->flags & GV_USE_OUTGRAPH))
+        if (uopts->flags & GV_USE_OUTGRAPH)
           addOutputGraph(gs->state, uopts);
         else
           sfioWrite(gs->state->outgraph, gs->opts.outFile);
@@ -1012,15 +1042,15 @@ static int gvpr_core(int argc, char *argv[], gvpropts *uopts,
 
       if (!incoreGraphs)
         chkClose(gs->state->curgraph);
+      gs->state->infname = NULL;
       gs->state->target = 0;
       gs->state->outgraph = 0;
 
-      if (gs->opts.verbose)
-        gvstart_timer();
+      start = start_timer();
       if (!gs->opts.readAhead)
         nextg = nextGraph(gs->ing);
       if (gs->opts.verbose && nextg != NULL) {
-        fprintf(stderr, "Read graph: %.2f secs.\n", gvelapsed_sec());
+        fprintf(stderr, "Read graph: %.2f secs.\n", elapsed_sec(start));
       }
     }
   }
@@ -1043,6 +1073,11 @@ int gvpr(int argc, char *argv[], gvpropts *uopts) {
 
   // initialize opts to something that makes freeOpts() a no-op if we fail early
   gvpr_state.opts.outFile = stdout;
+
+  gvpropts DEFAULT_OPTS = {0};
+  if (uopts == NULL) {
+    uopts = &DEFAULT_OPTS;
+  }
 
   int rv = gvpr_core(argc, argv, uopts, &gvpr_state);
 

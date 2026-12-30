@@ -1,19 +1,23 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include "../tcl-compat.h"
 #include "tcldot.h"
 #include <cgraph/rdr.h>
 #include <stdlib.h>
 #include <string.h>
 #include <tcl.h>
 #include <util/alloc.h>
+#include <util/streq.h>
 
 static int dotnew_internal(ClientData clientData, Tcl_Interp *interp, int argc,
                            char *argv[]) {
@@ -22,19 +26,19 @@ static int dotnew_internal(ClientData clientData, Tcl_Interp *interp, int argc,
   int i;
   Agdesc_t kind;
 
-  if ((argc < 2)) {
+  if (argc < 2) {
     Tcl_AppendResult(
         interp, "wrong # args: should be \"", argv[0],
         " graphtype ?graphname? ?attributename attributevalue? ?...?\"", NULL);
     return TCL_ERROR;
   }
-  if (strcmp("digraph", argv[1]) == 0) {
+  if (streq("digraph", argv[1])) {
     kind = Agdirected;
-  } else if (strcmp("digraphstrict", argv[1]) == 0) {
+  } else if (streq("digraphstrict", argv[1])) {
     kind = Agstrictdirected;
-  } else if (strcmp("graph", argv[1]) == 0) {
+  } else if (streq("graph", argv[1])) {
     kind = Agundirected;
-  } else if (strcmp("graphstrict", argv[1]) == 0) {
+  } else if (streq("graphstrict", argv[1])) {
     kind = Agstrictundirected;
   } else {
     Tcl_AppendResult(interp, "bad graphtype \"", argv[1], "\": must be one of:",
@@ -43,16 +47,16 @@ static int dotnew_internal(ClientData clientData, Tcl_Interp *interp, int argc,
   }
   if (argc % 2) {
     /* if odd number of args then argv[2] is name */
-    g = agopen(argv[2], kind, (Agdisc_t *)ictx);
+    g = agopen(argv[2], kind, &ictx->mydisc);
     i = 3;
   } else {
     /* else use handle as name */
 #if TCL_MAJOR_VERSION == 8 && TCL_MINOR_VERSION >= 4
     char *name = gv_strdup(Tcl_GetStringResult(interp));
-    g = agopen(name, kind, (Agdisc_t *)ictx);
+    g = agopen(name, kind, &ictx->mydisc);
     free(name);
 #else
-    g = agopen(Tcl_GetStringResult(interp), kind, (Agdisc_t *)ictx);
+    g = agopen(Tcl_GetStringResult(interp), kind, &ictx->mydisc);
 #endif
     i = 2;
   }
@@ -60,7 +64,7 @@ static int dotnew_internal(ClientData clientData, Tcl_Interp *interp, int argc,
     Tcl_AppendResult(interp, "\nFailure to open graph.", NULL);
     return TCL_ERROR;
   }
-  setgraphattributes(g, &argv[i], argc - i);
+  setgraphattributes(g, &argv[i], (Tcl_Size)(argc - i));
   Tcl_AppendResult(interp, obj2cmd(g), NULL);
 
   return TCL_OK;
@@ -68,9 +72,9 @@ static int dotnew_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
 static int dotnew(ClientData clientData, Tcl_Interp *interp, int argc,
                   const char *argv[]) {
-  char **argv_copy = tcldot_argv_dup(argc, argv);
+  char **argv_copy = tcldot_argv_dup((Tcl_Size)argc, argv);
   int rc = dotnew_internal(clientData, interp, argc, argv_copy);
-  tcldot_argv_free(argc, argv_copy);
+  tcldot_argv_free((Tcl_Size)argc, argv_copy);
   return rc;
 }
 
@@ -155,6 +159,9 @@ static int dotstring(ClientData clientData, Tcl_Interp *interp, int argc,
   return TCL_OK;
 }
 
+#ifdef GVDLL
+__declspec(dllexport)
+#endif
 int Tcldot_Init(Tcl_Interp *interp);
 int Tcldot_Init(Tcl_Interp *interp) {
   ictx_t *ictx = calloc(1, sizeof(ictx_t));
@@ -169,17 +176,19 @@ int Tcldot_Init(Tcl_Interp *interp) {
   ictx->myioDisc.putstr = AgIoDisc.putstr; /* no change */
   ictx->myioDisc.flush = AgIoDisc.flush;   /* no change */
 
-  ictx->mydisc.id = &myiddisc;         /* complete replacement */
-  ictx->mydisc.io = &(ictx->myioDisc); /* change parts */
+  ictx->mydisc.id = &myiddisc;       /* complete replacement */
+  ictx->mydisc.io = &ictx->myioDisc; /* change parts */
 
   ictx->ctr = 1; /* init to first odd number,  increment by 2 */
 
 #ifdef USE_TCL_STUBS
   if (Tcl_InitStubs(interp, TCL_VERSION, 0) == NULL) {
+    free(ictx);
     return TCL_ERROR;
   }
 #else
   if (Tcl_PkgRequire(interp, "Tcl", TCL_VERSION, 0) == NULL) {
+    free(ictx);
     return TCL_ERROR;
   }
 #endif
@@ -193,6 +202,7 @@ int Tcldot_Init(Tcl_Interp *interp) {
             strlen(tilde_dev + strlen("~dev.")) + 1);
   }
   if (Tcl_PkgProvide(interp, "Tcldot", adjusted_version) != TCL_OK) {
+    free(ictx);
     return TCL_ERROR;
   }
 
@@ -210,8 +220,14 @@ int Tcldot_Init(Tcl_Interp *interp) {
   return TCL_OK;
 }
 
+#ifdef GVDLL
+__declspec(dllexport)
+#endif
 int Tcldot_SafeInit(Tcl_Interp *interp);
 int Tcldot_SafeInit(Tcl_Interp *interp) { return Tcldot_Init(interp); }
 
+#ifdef GVDLL
+__declspec(dllexport)
+#endif
 int Tcldot_builtin_Init(Tcl_Interp *interp);
 int Tcldot_builtin_Init(Tcl_Interp *interp) { return Tcldot_Init(interp); }

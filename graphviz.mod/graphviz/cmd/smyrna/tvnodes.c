@@ -1,22 +1,24 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include "tvnodes.h"
 #include "viewport.h"
 #include "topviewfuncs.h"
-#include <cgraph/strview.h>
-#include <cgraph/tokenize.h>
 #include <stdbool.h>
 #include <string.h>
 #include <util/alloc.h>
+#include <util/strview.h>
+#include <util/tokenize.h>
 
 typedef struct {
     GType type;
@@ -86,37 +88,28 @@ static int create_save_subgraph_from_filter(char *filename, int withEdges)
 static void set_visibility(Agraph_t * g, int visibility)
 {
     Agnode_t *v;
-    char *bf;
     Agsym_t *visible_attr = GN_visible(g);
     Agsym_t *selected_attr = GN_selected(g);
 
     if (!selected_attr)
 	return;
     if (!visible_attr)
-	visible_attr = GN_visible(g) = agattr(g, AGNODE, "visible", "1");
-    if (visibility)
-	bf = "1";
-    else
-	bf = "0";
+	visible_attr = GN_visible(g) = agattr_text(g, AGNODE, "visible", "1");
+    const char *const bf = visibility ? "1" : "0";
     for (v = agfstnode(g); v; v = agnxtnode(g, v)) {
 	if (!ND_selected(v)) continue;
 	agxset(v, visible_attr, bf);
     }
 }
 
-int tv_show_all(void)
-{
+void tv_show_all(void) {
     set_visibility(view->g[view->activeGraph], 1);
     updateSmGraph(view->g[view->activeGraph], view->Topview);
-    return 1;
 }
 
-int tv_hide_all(void)
-{
+void tv_hide_all(void) {
     set_visibility(view->g[view->activeGraph], 0);
     updateSmGraph(view->g[view->activeGraph], view->Topview);
-
-    return 1;
 }
 
 int tv_save_as(int withEdges)

@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <ANN/ANN.h>					// ANN declarations
 #include <mingle/nearest_neighbor_graph_ann.h>
@@ -68,12 +70,12 @@ void nearest_neighbor_graph_ann(int nPts, int k, const std::vector<double> &x,
   //========= graph when sort based on x ========
   int nz = 0;
   sortPtsX(nPts, dataPts);
-  ANNkd_tree kdTree(					// build search structure
+  ANNkd_tree xTree( // build search structure
 			  dataPts,					// the data points
 			  nPts,						// number of points
 			  dim);						// dimension of space
   for (int ip = 0; ip < nPts; ip++){
-    kdTree.annkSearch(						// search
+    xTree.annkSearch( // search
 		       dataPts[ip],						// query point
 		       k,								// number of near neighbors
 		       nnIdx.data(),						// nearest neighbors (returned)
@@ -91,12 +93,12 @@ void nearest_neighbor_graph_ann(int nPts, int k, const std::vector<double> &x,
 
   //========= graph when sort based on y ========
   sortPtsY(nPts, dataPts);
-  kdTree = ANNkd_tree(					// build search structure
+  ANNkd_tree yTree( // build search structure
 			  dataPts,					// the data points
 			  nPts,						// number of points
 			  dim);						// dimension of space
   for (int ip = 0; ip < nPts; ip++){
-    kdTree.annkSearch(						// search
+    yTree.annkSearch( // search
 		       dataPts[ip],						// query point
 		       k,								// number of near neighbors
 		       nnIdx.data(),						// nearest neighbors (returned)

@@ -3,12 +3,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <common/render.h>
 #include <common/pointset.h>
@@ -29,6 +31,21 @@ static pair *mkPair(pointf p) {
 static int cmppair(void *k1, void *k2) {
     const pointf *key1 = k1;
     const pointf *key2 = k2;
+    if (key1->x > key2->x)
+	return 1;
+    else if (key1->x < key2->x)
+	return -1;
+    else if (key1->y > key2->y)
+	return 1;
+    else if (key1->y < key2->y)
+	return -1;
+    else
+	return 0;
+}
+
+static int cmpmpair(void *k1, void *k2) {
+    const point *key1 = k1;
+    const point *key2 = k2;
     if (key1->x > key2->x)
 	return 1;
     else if (key1->x < key2->x)
@@ -125,7 +142,7 @@ static Dtdisc_t intMPairDisc = {
     offsetof(mpair, link),
     mkMPair,
     free,
-    cmppair,
+    cmpmpair,
 };
 
 PointMap *newPM(void)

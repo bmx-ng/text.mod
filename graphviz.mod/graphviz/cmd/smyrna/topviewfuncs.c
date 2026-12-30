@@ -1,21 +1,22 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <assert.h>
 #include "topviewfuncs.h"
-#include <cgraph/gv_ctype.h>
 #include <cgraph/cgraph.h>
 #include "smyrna_utils.h"
 #include <common/colorprocs.h>
 #include "draw.h"
-#include "frmobjectui.h"
+#include "gui/frmobjectui.h"
 #include <xdot/xdot.h>
 #include <glcomp/glutils.h>
 #include "selectionfuncs.h"
@@ -27,6 +28,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
 
 static xdot *parseXdotwithattrs(void *e)
 {
@@ -124,14 +126,11 @@ static void glCompColorxlate(glCompColor *c, const char *str) {
  */
 static int visible(Agsym_t* attr, void* obj)
 {
-    char* s;
-
     if (attr) {
-	s = agxget (obj, attr);
+	const char *const s = agxget(obj, attr);
 	if (*s) return mapbool(s);
-	else return 1;
     }
-    else return 1;
+    return 1;
 }
 
 static int object_color(void* obj,glCompColor* c)
@@ -139,12 +138,10 @@ static int object_color(void* obj,glCompColor* c)
     gvcolor_t cl;
     Agraph_t* g=view->g[view->activeGraph];
     Agraph_t* objg=agraphof(obj);
-    int return_value = 1;
-    int objType;
     float Alpha = 1;
     Agsym_t* vis;
 
-    objType=AGTYPE(obj);
+    const int objType = AGTYPE(obj);
 
     if(objType==AGEDGE) {
 	Alpha=getAttrFloat(g,objg,"defaultedgealpha",1);
@@ -188,7 +185,7 @@ static int object_color(void* obj,glCompColor* c)
     free(color_scheme);
     free(previous_color_scheme);
 
-    return return_value;
+    return 1;
 }
 
 
@@ -196,38 +193,9 @@ static int object_color(void* obj,glCompColor* c)
 	draws multi edges , single edges
 	this function assumes     glBegin(GL_LINES) has been called 
 */
-static void draw_edge(glCompPoint *posT, glCompPoint *posH, float length,
-                      int deg) {
-    double alpha, R, ITERANGLE;
-    double X1, Y1, X2, Y2;
-
-    if (deg) {
-	R = length / 20.0;
-	if ((deg / 2) * 2 != deg)	/*odd */
-	    ITERANGLE = (deg) * 15.00 * -1;
-	else
-	    ITERANGLE = (deg) * 15.00;
-	ITERANGLE = DEG2RAD * ITERANGLE;
-
-	alpha = atan((posH->y - posT->y) / (posH->x - posT->x));
-	if (posT->x > posH->x)
-	    ITERANGLE = 180 * DEG2RAD - ITERANGLE;
-	X1 = R * cos(alpha - ITERANGLE) + posT->x;
-	Y1 = R * sin(alpha - ITERANGLE) + posT->y;
-	X2 = R * cos(alpha - (180 * DEG2RAD - ITERANGLE)) + posH->x;
-	Y2 = R * sin(alpha - (180 * DEG2RAD - ITERANGLE)) + posH->y;
-	glVertex3f(posT->x, posT->y, posT->z);
-	glVertex3f(X1, Y1, posT->z);
-	glVertex3f(X1, Y1, posT->z);
-	glVertex3f(X2, Y2, posH->z);
-	glVertex3f(X2, Y2, posH->z);
-	glVertex3f(posH->x, posH->y, posH->z);
-    } else {
-	glVertex3f(posT->x, posT->y, posT->z);
-	glVertex3f(posH->x, posH->y, posH->z);
-
-    }
-
+static void draw_edge(glCompPoint posT, glCompPoint posH) {
+    glVertex3f(posT.x, posT.y, posT.z);
+    glVertex3f(posH.x, posH.y, posH.z);
 }
 
 static char* labelOf (Agraph_t* g, Agnode_t* v)
@@ -257,7 +225,6 @@ static void renderSelectedNodes(Agraph_t * g)
     Agsym_t* l_color_attr = GG_nodelabelcolor(g);
     glCompColor c;
     int defaultNodeShape;
-    float nodeSize;
 
     glCompColorxlate(&c,agxget(g,l_color_attr));
 
@@ -279,14 +246,14 @@ static void renderSelectedNodes(Agraph_t * g)
     {
 	if(!ND_selected(v))
 	    continue;
-	glColor4f(view->selectedNodeColor.R, view->selectedNodeColor.G,view->selectedNodeColor.B, view->selectedNodeColor.A);
+	glColor4d(view->selectedNodeColor.R, view->selectedNodeColor.G,view->selectedNodeColor.B, view->selectedNodeColor.A);
 	pos = ND_A(v);
-	nodeSize = ND_size(v);
+	const double nodeSize = ND_size(v);
 
 	if (defaultNodeShape == 0) 
 	    glVertex3f(pos.x, pos.y, pos.z + 0.001f);
 	else if (defaultNodeShape == 1) 
-	    drawCircle(pos.x, pos.y, nodeSize, pos.z + 0.001f);
+	    drawCircle(pos.x, pos.y, nodeSize, pos.z + 0.001);
     }
     if(defaultNodeShape==0)
 	glEnd();
@@ -297,7 +264,7 @@ static void renderSelectedNodes(Agraph_t * g)
 	if (ND_printLabel(v)==1)
 	{
 	    pos = ND_A(v);
-	    glColor4f(c.R, c.G,c.B, c.A);
+	    glColor4d(c.R, c.G,c.B, c.A);
 	    glprintfglut(view->glutfont, pos.x, pos.y, pos.z + 0.002f, labelOf(g, v));
 	}
     }
@@ -307,27 +274,20 @@ static void renderSelectedNodes(Agraph_t * g)
 
 static void renderNodes(Agraph_t * g)
 {
-    Agnode_t *v;
-    glCompPoint pos;
     Agsym_t* pos_attr = GN_pos(g);
     Agsym_t* size_attr = GN_size(g);
     Agsym_t* selected_attr = GN_selected(g);
-    int defaultNodeShape;
-    float nodeSize;
     glCompColor c;
-    xdot * x;
-    int ind;
 
-    defaultNodeShape=getAttrInt(g,g,"defaultnodeshape",0);
+    const int defaultNodeShape=getAttrInt(g, g, "defaultnodeshape", 0);
 
-    x=parseXdotwithattrs(g);
+    xdot *x = parseXdotwithattrs(g);
     if (x) {
 	draw_xdot(x, -0.2);
 	freeXDot (x);
     }
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
-	    if(!object_color(v,&c))
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
+	    if (!object_color(v, &(glCompColor){0}))
 		continue;
 	    x=parseXdotwithattrs(v);
 	    draw_xdot(x, -0.1);
@@ -339,10 +299,9 @@ static void renderNodes(Agraph_t * g)
     if(defaultNodeShape==0)
 	glBegin(GL_POINTS);
 
-    ind=0;
+    int ind = 0;
 
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
 	ND_TVref(v) = ind;
 	if(!object_color(v,&c))
 	{
@@ -356,14 +315,14 @@ static void renderNodes(Agraph_t * g)
 	{
 	    ND_selected(v) = 1;
 	}
-	glColor4f(c.R,c.G,c.B,c.A);	    
-	pos=getPointFromStr(agxget(v, pos_attr));
-	nodeSize = l_float(v, size_attr, 0);
+	glColor4d(c.R,c.G,c.B,c.A);	    
+	const glCompPoint pos = getPointFromStr(agxget(v, pos_attr));
+	double nodeSize = l_float(v, size_attr, 0);
 
 	ND_A(v) = pos;
 
         if (nodeSize > 0)
-	    nodeSize=nodeSize*view->nodeScale;
+	    nodeSize *= view->nodeScale;
 	else
 	    nodeSize=view->nodeScale;
 	if(defaultNodeShape==0)
@@ -382,25 +341,16 @@ static void renderNodes(Agraph_t * g)
 
 static void renderSelectedEdges(Agraph_t * g)
 {
-
-    Agedge_t *e;
-    Agnode_t *v;
-    xdot * x;
-    glCompPoint posT;	/*Tail position*/
-    glCompPoint posH;	/*Head position*/
-    glCompColor c;
     /*xdots tend to be drawn as background shapes,that is why they are being rendered before edges*/
 
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
-	for (e = agfstout(g, v); e; e = agnxtout(g, e)) 
-	{
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
+	for (Agedge_t *e = agfstout(g, v); e; e = agnxtout(g, e)) {
 	    if(!ED_selected(e))
 		continue;
-	    if(!object_color(e,&c))
+	    if (!object_color(e, &(glCompColor){0}))
 		continue;
 
-	    x=parseXdotwithattrs(e);
+	    xdot *const x = parseXdotwithattrs(e);
 	    draw_xdot(x,0);
 	    if(x)
 		freeXDot (x);
@@ -408,21 +358,19 @@ static void renderSelectedEdges(Agraph_t * g)
     }
 
     glBegin(GL_LINES);
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
-	for (e = agfstout(g, v); e; e = agnxtout(g, e)) 
-	{
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
+	for (Agedge_t *e = agfstout(g, v); e; e = agnxtout(g, e)) {
 	    if(!ED_selected(e))
 		continue;
 
-	    if(!object_color(e,&c))
+	    if (!object_color(e, &(glCompColor){0}))
 		continue;
 	    glColor4f(1,0,0,1);	    
-	    posT = ED_posTail(e);
-	    posH = ED_posHead(e);
+	    glCompPoint posT = ED_posTail(e); // tail position
+	    glCompPoint posH = ED_posHead(e); // head position
 	    posT.z +=0.01f;
 	    posH.z +=0.01f;
-	    draw_edge(&posT,&posH,getEdgeLength(e),0);
+	    draw_edge(posT, posH);
 	}
     }
     glEnd();
@@ -601,17 +549,12 @@ static xdot* makeXDotSpline (char* pos)
 
 typedef void (*edgefn) (Agraph_t *, Agedge_t*, glCompColor);
 
-static void renderEdgesFn (Agraph_t * g, edgefn ef, int skipSelected)
-{
-    Agedge_t *e;
-    Agnode_t *v;
+static void renderEdgesFn(Agraph_t *g, edgefn ef, bool skipSelected) {
     glCompColor c;
 
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
-	for (e = agfstout(g, v); e; e = agnxtout(g, e)) 
-	{
-	    if ((ND_visible(agtail(e))==0) || (ND_visible(aghead(e))==0))
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
+	for (Agedge_t *e = agfstout(g, v); e; e = agnxtout(g, e)) {
+	    if (ND_visible(agtail(e)) == 0 || ND_visible(aghead(e)) == 0)
 		continue;
 
 	    if(!object_color(e,&c)) {
@@ -630,8 +573,7 @@ static void edge_xdot (Agraph_t* g, Agedge_t* e, glCompColor c)
     (void)g;
     (void)c;
 
-    xdot * x;
-    x=parseXdotwithattrs(e);
+    xdot *const x = parseXdotwithattrs(e);
     draw_xdot(x,0);
     if(x)
 	freeXDot (x);
@@ -640,13 +582,13 @@ static void edge_xdot (Agraph_t* g, Agedge_t* e, glCompColor c)
 static void edge_seg (Agraph_t* g, Agedge_t* e, glCompColor c)
 {
     Agsym_t* pos_attr = GN_pos(g);
-    glCompPoint posT;	/*Tail position*/
-    glCompPoint posH;	/*Head position*/
 
-    glColor4f(c.R,c.G,c.B,c.A);	   
-    posT=getPointFromStr(agxget(agtail(e), pos_attr));
-    posH=getPointFromStr(agxget(aghead(e), pos_attr));
-    draw_edge(&posT,&posH,getEdgeLength(e),0);
+    glColor4d(c.R,c.G,c.B,c.A);	   
+    // tail position
+    const glCompPoint posT = getPointFromStr(agxget(agtail(e), pos_attr));
+    // head position
+    const glCompPoint posH = getPointFromStr(agxget(aghead(e), pos_attr));
+    draw_edge(posT, posH);
     ED_posTail(e) = posT;
     ED_posHead(e) = posH;
 }
@@ -654,10 +596,9 @@ static void edge_seg (Agraph_t* g, Agedge_t* e, glCompColor c)
 static void edge_spline (Agraph_t* g, Agedge_t* e, glCompColor c)
 {
     Agsym_t* pos_attr_e = GE_pos(g);
-    xdot * x;
 
-    glColor4f(c.R,c.G,c.B,c.A);	   
-    x = makeXDotSpline (agxget(e,pos_attr_e));
+    glColor4d(c.R,c.G,c.B,c.A);	   
+    xdot *const x = makeXDotSpline(agxget(e, pos_attr_e));
     if (x) {
 	draw_xdot(x,0);
 	freeXDot (x);
@@ -670,15 +611,15 @@ static void renderEdges(Agraph_t * g)
     int drawSegs = !(pos_attr_e && view->drawSplines);
     /*xdots tend to be drawn as background shapes,that is why they are being rendered before edges*/
 
-    renderEdgesFn (g, edge_xdot, 0);
+    renderEdgesFn(g, edge_xdot, false);
 
     if (drawSegs) {
 	glBegin(GL_LINES);
-	renderEdgesFn (g, edge_seg, 1);
+	renderEdgesFn(g, edge_seg, true);
 	glEnd();
     }
     else
-	renderEdgesFn (g, edge_spline, 1);
+	renderEdgesFn(g, edge_spline, true);
 }
 
 static void renderNodeLabels(Agraph_t * g)
@@ -699,7 +640,7 @@ static void renderNodeLabels(Agraph_t * g)
 	    continue;
 
 	pos = ND_A(v);
-	glColor4f(c.R,c.G,c.B,c.A);
+	glColor4d(c.R,c.G,c.B,c.A);
 	if(!data_attr)
             glprintfglut(view->glutfont,pos.x,pos.y,pos.z,agnameof(v));
 	else
@@ -732,7 +673,7 @@ static void renderEdgeLabels(Agraph_t * g)
 
 	    posT = ED_posTail(e);
 	    posH = ED_posHead(e);
-	    glColor4f(c.R,c.G,c.B,c.A);
+	    glColor4d(c.R,c.G,c.B,c.A);
 	    float x = posH.x + (posT.x - posH.x) / 2;
 	    float y = posH.y + (posT.y - posH.y) / 2;
 	    float z = posH.z + (posT.z - posH.z) / 2;
@@ -814,11 +755,9 @@ void updateSmGraph(Agraph_t * g,topview* t)
     Agnode_t *v;
     Agedge_t *e;
     float eLength=0;
-    float totalELength=0;
 
     t->Nodecount=0;
     t->maxedgelen=0;
-    t->minedgelen=-1;
 
     t->global_z=0;
     t->sel.selPoly = (glCompPoly_t){0};
@@ -830,11 +769,8 @@ void updateSmGraph(Agraph_t * g,topview* t)
 	for (e = agfstout(g, v); e; e = agnxtout(g, e)) 
 	{
 	    eLength=getEdgeLength(e);
-	    if((t->minedgelen == -1) || (t->minedgelen > eLength))
-		t->minedgelen=eLength;
 	    if(eLength > t->maxedgelen)
 		t->maxedgelen=eLength;
-	    totalELength += eLength;
 	}
 	t->Nodecount++;
 
@@ -876,10 +812,8 @@ void initSmGraph(Agraph_t * g,topview* rv)
 
 void renderSmGraph(topview* t)
 {
-    /*
-	we like to have blending affect where node and edge  overlap
-	to achive this depth test should be turned off.
-    */
+    // We would like to have blending affect where node and edge overlap. To
+    // achieve this, depth test should be turned off.
 
     glEnable(GL_POINT_SMOOTH);
     glEnable(GL_DEPTH_TEST);
@@ -891,19 +825,19 @@ void renderSmGraph(topview* t)
         glCallList(t->cache.seledge_id);
         if(view->drawedgelabels)
 	{
-	    if(view->zoom*-1 <	t->fitin_zoom /(float)view->labelnumberofnodes*-1) 
+	    if (view->zoom * -1 < t->fitin_zoom / view->labelnumberofnodes * -1)
 		    glCallList(t->cache.edgelabel_id);
 
 	}
     }
     if(view->drawnodes)
     {
-	glPointSize(view->nodeScale*t->fitin_zoom/view->zoom);
+	glPointSize((float)(view->nodeScale * t->fitin_zoom / view->zoom));
 	glCallList(t->cache.node_id);
         glCallList(t->cache.selnode_id);
         if(view->drawnodelabels)
 	{
-	    if(view->zoom*-1 <	t->fitin_zoom /(float)view->labelnumberofnodes*-1) 
+	    if (view->zoom * -1 < t->fitin_zoom / view->labelnumberofnodes * -1)
 		glCallList(t->cache.nodelabel_id);
 	}
     }

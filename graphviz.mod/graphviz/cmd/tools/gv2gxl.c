@@ -6,23 +6,24 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include <cgraph/gv_ctype.h>
-#include <common/types.h>
-#include <common/utils.h>
+#include "config.h"
+
 #include "convert.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
 #include <util/startswith.h>
+#include <util/xml.h>
 
 #define EMPTY(s)	((s == 0) || (*s == '\0'))
 #define SLEN(s)     (sizeof(s)-1)
@@ -129,7 +130,7 @@ static bool legalGXLName(const char *id) {
 }
 
 // `fputs` wrapper to handle the difference in calling convention to what
-// `xml_escape`’s `cb` expects
+// `gv_xml_escape`’s `cb` expects
 static inline int put(void *stream, const char *s) {
   return fputs(s, stream);
 }
@@ -137,13 +138,13 @@ static inline int put(void *stream, const char *s) {
 // write a string to the given file, XML-escaping the input
 static inline int xml_puts(FILE *stream, const char *s) {
   const xml_flags_t flags = {.dash = 1, .nbsp = 1};
-  return xml_escape(s, flags, put, stream);
+  return gv_xml_escape(s, flags, put, stream);
 }
 
-// wrapper around `xml_escape` to set flags for URL escaping
+// wrapper around `gv_xml_escape` to set flags for URL escaping
 static int xml_url_puts(FILE *f, const char *s) {
   const xml_flags_t flags = {0};
-  return xml_escape(s, flags, put, f);
+  return gv_xml_escape(s, flags, put, f);
 }
 
 static bool isGxlGrammar(const char *name) {
@@ -423,8 +424,8 @@ static void writeHdr(gxlstate_t *stp, Agraph_t *g, FILE *gxlFile, bool top) {
 	agxbfree(&buf);
 	Level++;
     } else {
-	Tailport = agattr(g, AGEDGE, "tailport", NULL);
-	Headport = agattr(g, AGEDGE, "headport", NULL);
+	Tailport = agattr_text(g, AGEDGE, "tailport", NULL);
+	Headport = agattr_text(g, AGEDGE, "headport", NULL);
     }
 
     char *uniqueName = mapLookup(stp->graphMap, name);

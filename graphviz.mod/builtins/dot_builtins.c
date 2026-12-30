@@ -5,18 +5,18 @@
 
 #include "gvplugin.h"
 
-extern gvplugin_library_t *gvplugin_dot_layout_LTX_library;
-extern gvplugin_library_t *gvplugin_neato_layout_LTX_library;
+extern gvplugin_library_t gvplugin_dot_layout_LTX_library;
+extern gvplugin_library_t gvplugin_neato_layout_LTX_library;
 #ifdef HAVE_LIBGD
-extern gvplugin_library_t *gvplugin_gd_LTX_library;
+extern gvplugin_library_t gvplugin_gd_LTX_library;
 #endif
 #ifdef HAVE_PANGOCAIRO
-extern gvplugin_library_t *gvplugin_pango_LTX_library;
+extern gvplugin_library_t gvplugin_pango_LTX_library;
 #endif
 #ifdef __APPLE__
-extern gvplugin_library_t *gvplugin_quartz_LTX_library;
+extern gvplugin_library_t gvplugin_quartz_LTX_library;
 #endif
-extern gvplugin_library_t *gvplugin_core_LTX_library;
+extern gvplugin_library_t gvplugin_core_LTX_library;
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
 extern gvplugin_library_t gvplugin_native_LTX_library;

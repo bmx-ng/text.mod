@@ -1,27 +1,28 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
-#include "mdichild.h"
+#include "config.h"
+
 #include "mainwindow.h"
+#include "mdichild.h"
 #include <QtGlobal>
 #include <QtWidgets>
 #include <memory>
+
+#include "moc_mdichild.cpp"
 
 MdiChild::MdiChild() {
   setAttribute(Qt::WA_DeleteOnClose);
   isUntitled = true;
   layoutIdx = 0;
   renderIdx = 0;
-  preview = true;
-  applyCairo = false;
-  settingsSet = false;
 }
 
 void MdiChild::newFile() {
@@ -153,5 +154,3 @@ bool MdiChild::loadPreview(const QString &fileName) {
     previewFrm->show();
   return rv;
 }
-
-bool MdiChild::firstTime() { return settingsSet; }

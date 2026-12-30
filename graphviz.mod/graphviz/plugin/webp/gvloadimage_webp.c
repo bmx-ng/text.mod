@@ -1,19 +1,24 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #include "config.h"
 
+#include <assert.h>
+#include <inttypes.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <util/gv_ftell.h>
+#include <util/gv_math.h>
 #include <util/prisize_t.h>
 
 #include <gvc/gvplugin_loadimage.h>
@@ -29,9 +34,9 @@ static const char* const kStatusMessages[] = {
     "UNSUPPORTED_FEATURE", "SUSPENDED", "USER_ABORT", "NOT_ENOUGH_DATA"
 };
 
-typedef enum {
+enum {
     FORMAT_WEBP_CAIRO,
-} format_type;
+};
 
 static void webp_freeimage(usershape_t *us)
 {
@@ -53,45 +58,34 @@ static cairo_surface_t* webp_really_loadimage(const char *in_file, FILE* const i
 	return NULL;
     }
 
-    fseek(in, 0, SEEK_END);
-    long size = ftell(in);
-    if (size < 0) {
-	fprintf(stderr, "Error: WebP could not determine %s size\n", in_file);
-	return NULL;
+    const int64_t data_size = fseek(in, 0, SEEK_END) < 0 ? -1 : gv_ftell(in);
+    if (data_size < 0 || fseek(in, 0, SEEK_SET) < 0) {
+        fprintf(stderr, "Error: WebP could not read %s\n", in_file);
+        return NULL;
     }
-    size_t data_size = (size_t)size;
-    rewind(in);
-    data = malloc(data_size);
-    ok = data_size == 0 || (data != NULL && fread(data, data_size, 1, in) == 1);
+    data = malloc((size_t)data_size);
+    ok = data_size == 0 || (data != NULL && fread(data, (size_t)data_size, 1, in) == 1);
     if (!ok) {
-        fprintf(stderr, "Error: WebP could not read %" PRISIZE_T
+        fprintf(stderr, "Error: WebP could not read %" PRId64
                 " bytes of data from %s\n", data_size, in_file);
         free(data);
         return NULL;
     }
 
-    status = WebPGetFeatures(data, data_size, bitstream);
+    status = WebPGetFeatures(data, (size_t)data_size, bitstream);
     if (status != VP8_STATUS_OK) {
 	goto end;
     }
 
     output_buffer->colorspace = MODE_RGBA;
-    status = WebPDecode(data, data_size, &config);
+    status = WebPDecode(data, (size_t)data_size, &config);
 
     /* FIXME - this is ugly */
     if (! bitstream->has_alpha) {
-	int x, y;
-	unsigned char *p, t;
-
-	for (y = 0; y < output_buffer->height; y++) {
-	    p = output_buffer->u.RGBA.rgba + output_buffer->u.RGBA.stride * y;
-	    for (x = 0; x < output_buffer->width; x++) {
-		t = p[0];     /* swap red/blue */
-		p[0] = p[2];
-		p[2] = t;
-		p += 4;
-	    }
-	}
+	assert(output_buffer->width >= 0);
+	assert(output_buffer->height >= 0);
+	argb2rgba((size_t)output_buffer->width, (size_t)output_buffer->height,
+	          output_buffer->u.RGBA.rgba);
     }
 
 end:
@@ -113,12 +107,10 @@ end:
     return surface;
 }
 
-/* get image either from cached surface, or from freskly loaded surface */
-static cairo_surface_t* webp_loadimage(GVJ_t * job, usershape_t *us)
-{
+// get image either from cached surface, or from freshly loaded surface
+static cairo_surface_t *webp_loadimage(usershape_t *us) {
     cairo_surface_t *surface = NULL; /* source surface */
 
-    assert(job);
     assert(us);
     assert(us->name);
 
@@ -159,7 +151,7 @@ static void webp_loadimage_cairo(GVJ_t * job, usershape_t *us, boxf b, bool fill
     cairo_t *cr = job->context; /* target context */
     cairo_surface_t *surface;	 /* source surface */
 
-    surface = webp_loadimage(job, us);
+    surface = webp_loadimage(us);
     if (surface) {
         cairo_save(cr);
 	cairo_translate(cr, b.LL.x, -b.UR.y);

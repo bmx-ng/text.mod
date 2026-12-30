@@ -3,12 +3,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <common/render.h>
 #include <common/htmltable.h>
@@ -17,6 +19,7 @@
 #include <stddef.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/streq.h>
 
 static char *strdup_and_subst_obj0 (char *str, void *obj, int escBackslash);
 
@@ -24,9 +27,9 @@ static void storeline(GVC_t *gvc, textlabel_t *lp, char *line,
                       char terminator) {
     pointf size;
     textspan_t *span;
-    size_t oldsz = lp->u.txt.nspans + 1;
+    size_t oldsz = lp->u.txt.nspans;
 
-    lp->u.txt.span = gv_recalloc(lp->u.txt.span, oldsz, oldsz + 1,
+    lp->u.txt.span = gv_recalloc(lp->u.txt.span, oldsz, oldsz + 2,
                                  sizeof(textspan_t));
     span = &lp->u.txt.span[lp->u.txt.nspans];
     span->str = line;
@@ -101,17 +104,19 @@ void make_simple_label(GVC_t * gvc, textlabel_t * lp)
     lp->space = lp->dimen;
 }
 
-/* make_label:
- * Assume str is freshly allocated for this instance, so it
+/* Assume str is freshly allocated for this instance, so it
  * can be freed in free_label.
  */
-textlabel_t *make_label(void *obj, char *str, int kind, double fontsize, char *fontname, char *fontcolor)
-{
+textlabel_t *make_label(void *obj, char *str, bool is_html, bool is_record,
+                        double fontsize, char *fontname, char *fontcolor) {
     textlabel_t *rv = gv_alloc(sizeof(textlabel_t));
     graph_t *g = NULL, *sg = NULL;
     node_t *n = NULL;
     edge_t *e = NULL;
         char *s;
+
+    // disregard HTML intent for empty string labels
+    is_html &= !streq(str, "");
 
     switch (agobjkind(obj)) {
     case AGRAPH:
@@ -131,13 +136,13 @@ textlabel_t *make_label(void *obj, char *str, int kind, double fontsize, char *f
     rv->fontcolor = fontcolor;
     rv->fontsize = fontsize;
     rv->charset = GD_charset(g);
-    if (kind & LT_RECD) {
+    if (is_record) {
 	rv->text = gv_strdup(str);
-        if (kind & LT_HTML) {
+        if (is_html) {
 	    rv->html = true;
 	}
     }
-    else if (kind == LT_HTML) {
+    else if (is_html) {
 	rv->text = gv_strdup(str);
 	rv->html = true;
 	if (make_html_label(obj, rv)) {
@@ -156,7 +161,8 @@ textlabel_t *make_label(void *obj, char *str, int kind, double fontsize, char *f
 	}
     }
     else {
-        assert(kind == LT_NONE);
+        assert(!is_record);
+        assert(!is_html);
 	/* This call just processes the graph object based escape sequences. The formatting escape
          * sequences (\n, \l, \r) are processed in make_simple_label. That call also replaces \\ with \.
          */
@@ -176,8 +182,7 @@ textlabel_t *make_label(void *obj, char *str, int kind, double fontsize, char *f
     return rv;
 }
 
-/* free_textspan:
- * Free resources related to textspan_t.
+/* Free resources related to textspan_t.
  * tl is an array of cnt textspan_t's.
  * It is also assumed that the text stored in the str field
  * is all stored in one large buffer shared by all of the textspan_t,
@@ -259,7 +264,7 @@ void emit_label(GVJ_t * job, emit_state_t emit_state, textlabel_t * lp)
 	    p.x = lp->pos.x;
 	    break;
 	}
-	gvrender_textspan(job, p, &(lp->u.txt.span[i]));
+	gvrender_textspan(job, p, &lp->u.txt.span[i]);
 
 	/* UL position for next span */
 	p.y -= lp->u.txt.span[i].size.y;
@@ -269,8 +274,7 @@ void emit_label(GVJ_t * job, emit_state_t emit_state, textlabel_t * lp)
     obj->emit_state = old_emit_state;
 }
 
-/* strdup_and_subst_obj0:
- * Replace various escape sequences with the name of the associated
+/* Replace various escape sequences with the name of the associated
  * graph object. A double backslash \\ can be used to avoid a replacement.
  * If escBackslash is true, convert \\ to \; else leave alone. All other dyads 
  * of the form \. are passed through unchanged.
@@ -379,9 +383,7 @@ static char *strdup_and_subst_obj0 (char *str, void *obj, int escBackslash)
     return agxbdisown(&buf);
 }
 
-/* strdup_and_subst_obj:
- * Processes graph object escape sequences; also collapses \\ to \.
- */
+/// Processes graph object escape sequences; also collapses \\ to \.
 char *strdup_and_subst_obj(char *str, void *obj)
 {
     return strdup_and_subst_obj0 (str, obj, 1);

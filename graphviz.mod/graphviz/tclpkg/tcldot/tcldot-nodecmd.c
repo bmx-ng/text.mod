@@ -1,21 +1,25 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include "../tcl-compat.h"
 #include "tcldot.h"
+#include <stdlib.h>
 #include <string.h>
 #include <util/streq.h>
 
 static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
                             char *argv[]) {
-  char **argv2;
-  int i, j, argc2;
+  const char **argv2;
+  int i;
   Agraph_t *g;
   Agnode_t *n, *head;
   Agedge_t *e;
@@ -35,7 +39,7 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
   g = agraphof(n);
 
   if (streq("addedge", argv[1])) {
-    if ((argc < 3) || (!(argc % 2))) {
+    if (argc < 3 || argc % 2 == 0) {
       Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                        " addedge head ?attributename attributevalue? ?...?\"",
                        NULL);
@@ -56,7 +60,7 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
     }
     e = agedge(g, n, head, NULL, 1);
     Tcl_AppendResult(interp, obj2cmd(e), NULL);
-    setedgeattributes(agroot(g), e, &argv[3], argc - 3);
+    setedgeattributes(agroot(g), e, &argv[3], (Tcl_Size)argc - 3);
     return TCL_OK;
 
   } else if (streq("delete", argv[1])) {
@@ -73,7 +77,7 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
       Tcl_AppendResult(interp, "head node \"", argv[2], "\" not found.", NULL);
       return TCL_ERROR;
     }
-    if (!(e = agfindedge(g, n, head))) {
+    if (!agfindedge(g, n, head)) {
       Tcl_AppendResult(interp, "edge \"", argv[0], " - ", obj2cmd(head),
                        "\" not found.", NULL);
       return TCL_ERROR;
@@ -105,18 +109,20 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
   } else if (streq("queryattributes", argv[1])) {
     for (i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindnodeattr(g, argv2[j]))) {
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if ((a = agfindnodeattr(g, arg))) {
           Tcl_AppendElement(interp, agxget(n, a));
         } else {
-          Tcl_AppendResult(interp, "no attribute named \"", argv2[j], "\"",
-                           NULL);
+          Tcl_AppendResult(interp, "no attribute named \"", arg, "\"", NULL);
+          free(arg);
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -124,19 +130,21 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
   } else if (streq("queryattributevalues", argv[1])) {
     for (i = 2; i < argc; i++) {
-      if (Tcl_SplitList(interp, argv[i], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[i], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      for (j = 0; j < argc2; j++) {
-        if ((a = agfindnodeattr(g, argv2[j]))) {
-          Tcl_AppendElement(interp, argv2[j]);
+      for (Tcl_Size j = 0; j < argc2; j++) {
+        char *arg = strdup(argv2[j]);
+        if ((a = agfindnodeattr(g, arg))) {
+          Tcl_AppendElement(interp, arg);
           Tcl_AppendElement(interp, agxget(n, a));
         } else {
-          Tcl_AppendResult(interp, "no attribute named \"", argv2[j], "\"",
-                           NULL);
+          Tcl_AppendResult(interp, "no attribute named \"", arg, "\"", NULL);
+          free(arg);
           Tcl_Free((char *)argv2);
           return TCL_ERROR;
         }
+        free(arg);
       }
       Tcl_Free((char *)argv2);
     }
@@ -145,10 +153,10 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
   } else if (streq("setattributes", argv[1])) {
     g = agroot(g);
     if (argc == 3) {
-      if (Tcl_SplitList(interp, argv[2], &argc2, (const char ***)&argv2) !=
-          TCL_OK)
+      Tcl_Size argc2;
+      if (Tcl_SplitList(interp, argv[2], &argc2, &argv2) != TCL_OK)
         return TCL_ERROR;
-      if ((argc2 == 0) || (argc2 % 2)) {
+      if (argc2 == 0 || argc2 % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
@@ -156,17 +164,19 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
         Tcl_Free((char *)argv2);
         return TCL_ERROR;
       }
-      setnodeattributes(g, n, argv2, argc2);
+      char **argv2_copy = tcldot_argv_dup(argc2, argv2);
+      setnodeattributes(g, n, argv2_copy, argc2);
+      tcldot_argv_free(argc2, argv2_copy);
       Tcl_Free((char *)argv2);
     } else {
-      if ((argc < 4) || (argc % 2)) {
+      if (argc < 4 || argc % 2 != 0) {
         Tcl_AppendResult(interp, "wrong # args: should be \"", argv[0],
                          "\" setattributes attributename attributevalue "
                          "?attributename attributevalue? ?...?",
                          NULL);
         return TCL_ERROR;
       }
-      setnodeattributes(g, n, &argv[2], argc - 2);
+      setnodeattributes(g, n, &argv[2], (Tcl_Size)argc - 2);
     }
     return TCL_OK;
 
@@ -185,8 +195,8 @@ static int nodecmd_internal(ClientData clientData, Tcl_Interp *interp, int argc,
 
 int nodecmd(ClientData clientData, Tcl_Interp *interp, int argc,
             const char *argv[]) {
-  char **argv_copy = tcldot_argv_dup(argc, argv);
+  char **argv_copy = tcldot_argv_dup((Tcl_Size)argc, argv);
   int rc = nodecmd_internal(clientData, interp, argc, argv_copy);
-  tcldot_argv_free(argc, argv_copy);
+  tcldot_argv_free((Tcl_Size)argc, argv_copy);
   return rc;
 }

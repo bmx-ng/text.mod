@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <sparse/general.h>
 #include <common/geom.h>
@@ -19,7 +21,7 @@
 
 extern double distance_cropped(double *x, int dim, int i, int j);
 
-static node_data node_data_new(int dim, double weight, double *coord, int id){
+static node_data node_data_new(int dim, double weight, const double *coord, int id){
   int i;
   node_data nd = gv_alloc(sizeof(struct node_data_struct));
   nd->node_weight = weight;
@@ -91,18 +93,18 @@ static void QuadTree_get_supernodes_internal(QuadTree qt, double bh, double *pt,
 }
 
 void QuadTree_get_supernodes(QuadTree qt, double bh, double *pt, int nodeid, int *nsuper, 
-			     int *nsupermax, double **center, double **supernode_wgts, double **distances, double *counts) {
+			     double **center, double **supernode_wgts, double **distances, double *counts) {
   int dim = qt->dim;
 
   (*counts) = 0;
 
   *nsuper = 0;
 
-  *nsupermax = 10;
-  if (!*center) *center = gv_calloc(*nsupermax * dim, sizeof(double));
-  if (!*supernode_wgts) *supernode_wgts = gv_calloc(*nsupermax, sizeof(double));
-  if (!*distances) *distances = gv_calloc(*nsupermax, sizeof(double));
-  QuadTree_get_supernodes_internal(qt, bh, pt, nodeid, nsuper, nsupermax, center, supernode_wgts, distances, counts);
+  int nsupermax = 10;
+  if (!*center) *center = gv_calloc(nsupermax * dim, sizeof(double));
+  if (!*supernode_wgts) *supernode_wgts = gv_calloc(nsupermax, sizeof(double));
+  if (!*distances) *distances = gv_calloc(nsupermax, sizeof(double));
+  QuadTree_get_supernodes_internal(qt, bh, pt, nodeid, nsuper, &nsupermax, center, supernode_wgts, distances, counts);
 
 }
 
@@ -153,11 +155,7 @@ static void QuadTree_repulsive_force_interact(QuadTree qt1, QuadTree qt2, double
     f2 = get_or_alloc_force_qt(qt2, dim);
     assert(dist > 0);
     for (k = 0; k < dim; k++){
-      if (p == -1){
-	f = w1*w2*KP*(x1[k] - x2[k])/(dist*dist);
-      } else {
-	f = w1*w2*KP*(x1[k] - x2[k])/pow(dist, 1.- p);
-      }
+      f = w1 * w2 * KP * (x1[k] - x2[k]) / pow(dist, 1.0 - p);
       f1[k] += f;
       f2[k] -= f;
     }
@@ -185,11 +183,7 @@ static void QuadTree_repulsive_force_interact(QuadTree qt1, QuadTree qt2, double
 	counts[1]++;
 	dist = distance_cropped(x, dim, i1, i2);
 	for (k = 0; k < dim; k++){
-	  if (p == -1){
-	    f = wgt1*wgt2*KP*(x1[k] - x2[k])/(dist*dist);
-	  } else {
-	    f = wgt1*wgt2*KP*(x1[k] - x2[k])/pow(dist, 1.- p);
-	  }
+	  f = wgt1 * wgt2 * KP * (x1[k] - x2[k]) / pow(dist, 1.0 - p);
 	  f1[k] += f;
 	  f2[k] -= f;
 	}
@@ -306,23 +300,17 @@ void QuadTree_get_repulsive_force(QuadTree qt, double *force, double *x, double 
   for (i = 0; i < 4; i++) counts[i] /= n;
 
 }
-QuadTree QuadTree_new_from_point_list(int dim, int n, int max_level, double *coord){
+QuadTree QuadTree_new_from_point_list(int dim, int n, int max_level, const double *coord){
   /* form a new QuadTree data structure from a list of coordinates of n points
      coord: of length n*dim, point i sits at [i*dim, i*dim+dim - 1]
    */
-  double *xmin, *xmax, *center, width;
+  double width;
   QuadTree qt = NULL;
   int i, k;
 
-  xmin = gv_calloc(dim, sizeof(double));
-  xmax = gv_calloc(dim, sizeof(double));
-  center = gv_calloc(dim, sizeof(double));
-  if (!xmin || !xmax || !center) {
-      free(xmin);
-      free(xmax);
-      free(center);
-      return NULL;
-  }
+  double *const xmin = gv_calloc(dim, sizeof(double));
+  double *const xmax = gv_calloc(dim, sizeof(double));
+  double *const center = gv_calloc(dim, sizeof(double));
 
   for (i = 0; i < dim; i++) xmin[i] = coord[i];
   for (i = 0; i < dim; i++) xmax[i] = coord[i];
@@ -344,7 +332,7 @@ QuadTree QuadTree_new_from_point_list(int dim, int n, int max_level, double *coo
   qt = QuadTree_new(dim, center, width, max_level);
 
   for (i = 0; i < n; i++){
-    qt = QuadTree_add(qt, &(coord[i*dim]), 1, i);
+    qt = QuadTree_add(qt, &coord[i * dim], 1, i);
   }
 
 
@@ -393,7 +381,7 @@ void QuadTree_delete(QuadTree q){
   free(q);
 }
 
-static int QuadTree_get_quadrant(int dim, double *center, double *coord){
+static int QuadTree_get_quadrant(int dim, double *center, const double *coord){
   /* find the quadrant that a point of coordinates coord is going into with reference to the center.
      if coord - center == {+,-,+,+} = {1,0,1,1}, then it will sit in the i-quadrant where
      i's binary representation is 1011 (that is, decimal 11).
@@ -432,7 +420,7 @@ QuadTree QuadTree_new_in_quadrant(int dim, double *center, double width, int max
   return qt;
 
 }
-static QuadTree QuadTree_add_internal(QuadTree q, double *coord, double weight, int id, int level){
+static QuadTree QuadTree_add_internal(QuadTree q, const double *coord, double weight, int id, int level){
   int i, dim = q->dim, ii;
   node_data nd = NULL;
 
@@ -511,8 +499,7 @@ static QuadTree QuadTree_add_internal(QuadTree q, double *coord, double weight, 
   return q;
 }
 
-
-QuadTree QuadTree_add(QuadTree q, double *coord, double weight, int id){
+QuadTree QuadTree_add(QuadTree q, const double *coord, double weight, int id){
   if (!q) return q;
   return QuadTree_add_internal(q, coord, weight, id, 0);
   
@@ -629,7 +616,7 @@ void QuadTree_print(FILE *fp, QuadTree q){
   }
 }
 
-static void QuadTree_get_nearest_internal(QuadTree qt, double *x, double *y,
+static void QuadTree_get_nearest_internal(QuadTree qt, const double *x, double *y,
                                           double *min, int *imin,
                                           bool tentative) {
   /* get the nearest point years to {x[0], ..., x[dim]} and store in y.*/

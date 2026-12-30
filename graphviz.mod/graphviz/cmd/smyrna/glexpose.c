@@ -1,12 +1,15 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
+
 #include "glexpose.h"
 #include "draw.h"
 #include "topviewfuncs.h"
@@ -16,6 +19,7 @@
 #include "arcball.h"
 #include "hotkeymap.h"
 #include "polytess.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 static void drawRotatingAxis(void)
@@ -36,7 +40,7 @@ static void drawRotatingAxis(void)
 
 	glPushMatrix();
 	glLoadIdentity();
-	glMultMatrixf(view->arcball->Transform.M);	/*arcball transformations , experimental */
+	glMultMatrixd(view->arcball->Transform.M);	/*arcball transformations , experimental */
 	glLineWidth(3);
 	glBegin(GL_LINES);
 	glColor3f(1, 1, 0);
@@ -70,27 +74,26 @@ static void drawRotatingAxis(void)
 static int glupdatecamera(ViewInfo * vi)
 {
     if (vi->active_camera == SIZE_MAX)
-	glTranslatef(-vi->panx, -vi->pany, vi->panz);
+	glTranslated(-vi->panx, -vi->pany, 0);
 
 
     /*toggle to active camera */
     else {
-	glMultMatrixf(vi->arcball->Transform.M);	/*arcball transformations , experimental */
-	glTranslatef(-vi->cameras[vi->active_camera]->targetx,
+	glMultMatrixd(vi->arcball->Transform.M);	/*arcball transformations , experimental */
+	glTranslated(-vi->cameras[vi->active_camera]->targetx,
 		     -vi->cameras[vi->active_camera]->targety, 0);
     }
     vi->clipX1=0;
     vi->clipX2=0;
     vi->clipY1=0;
     vi->clipY2=0;
-    GetOGLPosRef(1, vi->h - 5, &(vi->clipX1), &(vi->clipY1));
-    GetOGLPosRef(vi->w - 1, 1, &(vi->clipX2), &(vi->clipY2));
+    GetOGLPosRef(1, vi->h - 5, &vi->clipX1, &vi->clipY1);
+    GetOGLPosRef(vi->w - 1, 1, &vi->clipX2, &vi->clipY2);
 
     if (vi->active_camera == SIZE_MAX) {
-	glScalef(1 / vi->zoom * -1, 1 / vi->zoom * -1,
-		 1 / vi->zoom * -1);
+	glScaled(1 / vi->zoom * -1, 1 / vi->zoom * -1, 1 / vi->zoom * -1);
     } else {
-	glScalef(1 / vi->cameras[vi->active_camera]->r,
+	glScaled(1 / vi->cameras[vi->active_camera]->r,
 		 1 / vi->cameras[vi->active_camera]->r,
 		 1 / vi->cameras[vi->active_camera]->r);
     }
@@ -107,17 +110,14 @@ static int glupdatecamera(ViewInfo * vi)
 static void glexpose_grid(ViewInfo * vi)
 {
     //drawing grids
-    float x, y;
     if (vi->gridVisible) {
 	glPointSize(1);
 	glBegin(GL_POINTS);
-	glColor4f(vi->gridColor.R, vi->gridColor.G, vi->gridColor.B,
+	glColor4d(vi->gridColor.R, vi->gridColor.G, vi->gridColor.B,
 		  vi->gridColor.A);
-	for (x = vi->bdxLeft; x <= vi->bdxRight;
-	     x = x + vi->gridSize) {
-	    for (y = vi->bdyBottom; y <= vi->bdyTop;
-		 y = y + vi->gridSize) {
-		glVertex3f(x, y, 0);
+	for (double x = vi->bdxLeft; x <= vi->bdxRight; x += vi->gridSize) {
+	    for (double y = vi->bdyBottom; y <= vi->bdyTop; y += vi->gridSize) {
+		glVertex3d(x, y, 0);
 	    }
 	}
 	glEnd();
@@ -144,21 +144,15 @@ static int glexpose_drawgraph(ViewInfo * vi)
     return 0;
 }
 
-/*
-	main gl expose ,any time sreen needs to be redrawn, this function is called by gltemplate
-	,all drawings are initialized in this function
-	params:ViewInfo	, global view variable defined in viewport.c
-	return value:0 if something goes wrong with GL 1 , otherwise
-*/
 int glexpose_main(ViewInfo * vi)
 {
-    static int doonce = 0;
+    static bool doonce;
     if (!glupdatecamera(vi))
 	return 0;
 
     if (vi->activeGraph >= 0) {
 	if (!doonce) {
-	    doonce = 1;
+	    doonce = true;
 	    btnToolZoomFit_clicked(NULL, NULL);
 	    btnToolZoomFit_clicked(NULL, NULL);
 	}

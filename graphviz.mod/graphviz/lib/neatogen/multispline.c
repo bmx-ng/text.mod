@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <float.h>
@@ -18,6 +20,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
 
 static bool spline_merge(node_t * n)
 {
@@ -69,8 +72,6 @@ static int cmpItem(void *item1, void *item2) {
     return 0;
 }
 
-/* newItem:
- */
 static void *newItem(void *p, Dtdisc_t *disc) {
     item *objp = p;
     item *newp = gv_alloc(sizeof(item));
@@ -95,11 +96,8 @@ static Dtdisc_t itemdisc = {
 static void addMap(Dt_t * map, int a, int b, int t)
 {
     item it;
-    int tmp;
     if (a > b) {
-	tmp = a;
-	a = b;
-	b = tmp;
+	SWAP(&a, &b);
     }
     it.a[0] = a;
     it.a[1] = b;
@@ -107,8 +105,7 @@ static void addMap(Dt_t * map, int a, int b, int t)
     dtinsert(map, &it);
 }
 
-/* mapSegToTri:
- * Create mapping from indices of side endpoints to triangle id 
+/* Create mapping from indices of side endpoints to triangle id 
  * We use a set rather than a bag because the segments used for lookup
  * will always be a side of a polygon and hence have a unique triangle.
  */
@@ -133,9 +130,7 @@ static int findMap(Dt_t * map, int a, int b)
     item it;
     item *ip;
     if (a > b) {
-	int tmp = a;
-	a = b;
-	b = tmp;
+	SWAP(&a, &b);
     }
     it.a[0] = a;
     it.a[1] = b;
@@ -201,9 +196,7 @@ static int vMap(Dt_t * map, int i)
     return ip->j;
 }
 
-/* mapTri:
- * Map vertex indices from router_t to tripoly_t coordinates.
- */
+/// map vertex indices from router_t to tripoly_t coordinates
 static void mapTri(Dt_t * map, tri * tp)
 {
     for (; tp; tp = tp->nxttri) {
@@ -212,8 +205,6 @@ static void mapTri(Dt_t * map, tri * tp)
     }
 }
 
-/* addTri:
- */
 static tri *
 addTri(int i, int j, tri * oldp)
 {
@@ -224,9 +215,7 @@ addTri(int i, int j, tri * oldp)
     return tp;
 }
 
-/* bisect:
- * Return the angle bisecting the angle pp--cp--np
- */
+/// return the angle bisecting the angle pp--cp--np
 static double bisect(pointf pp, pointf cp, pointf np)
 {
     double theta, phi;
@@ -235,9 +224,7 @@ static double bisect(pointf pp, pointf cp, pointf np)
     return (theta + phi) / 2.0;
 }
 
-/* raySeg:
- * Check if ray v->w intersects segment a--b.
- */
+/// check if ray v->w intersects segment a--b
 static int raySeg(pointf v, pointf w, pointf a, pointf b)
 {
     int wa = wind(v, w, a);
@@ -251,8 +238,7 @@ static int raySeg(pointf v, pointf w, pointf a, pointf b)
     }
 }
 
-/* raySegIntersect:
- * Find the point p where ray v->w intersects segment ai-bi, if any.
+/* Find the point p where ray v->w intersects segment ai-bi, if any.
  * Return 1 on success, 0 on failure
  */
 static int
@@ -264,8 +250,7 @@ raySegIntersect(pointf v, pointf w, pointf a, pointf b, pointf * p)
 	return 0;
 }
 
-/* triPoint:
- * Given the triangle vertex v, and point w so that v->w points
+/* Given the triangle vertex v, and point w so that v->w points
  * into the polygon, return where the ray v->w intersects the
  * polygon. The search uses all of the opposite sides of triangles
  * with v as vertex.
@@ -284,8 +269,7 @@ triPoint(tripoly_t * trip, int vx, pointf v, pointf w, pointf * ip)
     return 1;
 }
 
-/* ctrlPtIdx:
- * Find the index of v in the points polys->ps.
+/* Find the index of v in the points polys->ps.
  * We start at 1 since the point corresponding to 0 
  * will never be used as v.
  */
@@ -304,10 +288,9 @@ static int ctrlPtIdx(pointf v, Ppoly_t * polys)
 
 #define SEP 15
 
-/* mkCtrlPts:
- * Generate mult points associated with v.
+/* Generate mult points associated with v.
  * The points will lie on the ray bisecting the angle prev--v--nxt.
- * The first point will aways be v.
+ * The first point will always be v.
  * The rest are positioned equally spaced with maximum spacing SEP.
  * In addition, they all lie within the polygon trip->poly.
  * Parameter s gives the index after which a vertex lies on the
@@ -346,6 +329,7 @@ static pointf *mkCtrlPts(int s, int mult, pointf prev, pointf v,
     }
 
     if (triPoint(trip, idx, v, w, &q)) {
+	free(ps);
 	return 0;
     }
 
@@ -398,11 +382,10 @@ struct router_s {
     int *tris;	/* indices of triangle i are tris[3*i]...tris[3*i+2] */
     Dt_t *trimap; /* map from obstacle side (a,b) to index of adj. triangle */
     int tn;	  /* no. of nodes in tg */
-    tgraph *tg;	  /* graph of triangles */
+    tgraph tg;	  /* graph of triangles */
 };
 
-/* triCenter:
- * Given an array of points and 3 integer indices,
+/* Given an array of points and 3 integer indices,
  * compute and return the center of the triangle.
  */
 static pointf triCenter(pointf * pts, int *idxs)
@@ -418,8 +401,7 @@ static pointf triCenter(pointf * pts, int *idxs)
 
 #define MARGIN 32
 
-/* bbox:
- * Compute bounding box of polygons, and return it
+/* Compute bounding box of polygons, and return it
  * with an added margin of MARGIN.
  * Store total number of points in *np.
  */
@@ -462,14 +444,13 @@ static int *mkTriIndices(surface_t * sf)
     return tris;
 }
 
-/* sharedEdge:
- * Returns a pair of integer (x,y), x < y, where x and y are the
+/* Returns a pair of integer (x,y), x < y, where x and y are the
  * indices of the two vertices of the shared edge.
  */
 static ipair sharedEdge(int *p, int *q)
 {
     ipair pt;
-    int tmp, p1, p2;
+    int p1, p2;
     p1 = *p;
     p2 = *(p + 1);
     if (p1 == *q) {
@@ -489,17 +470,14 @@ static ipair sharedEdge(int *p, int *q)
     }
 
     if (p1 > p2) {
-	tmp = p1;
-	p1 = p2;
-	p2 = tmp;
+	SWAP(&p1, &p2);
     }
     pt.i = p1;
     pt.j = p2;
     return pt;
 }
 
-/* addTriEdge:
- * Add an edge to g, with tail t, head h, and shared
+/* Add an edge to g, with tail t, head h, and shared
  * segment seg.
  */
 static void addTriEdge(tgraph *g, int t, int h, ipair seg) {
@@ -531,45 +509,34 @@ static void freeTriGraph(tgraph * tg)
     }
     free(tg->nodes);
     free(tg->edges);
-    free(tg);
+    *tg = (tgraph){0};
 }
 
-/* mkTriGraph:
- * Generate graph with triangles as nodes and an edge iff two triangles
+/* Generate graph with triangles as nodes and an edge iff two triangles
  * share an edge.
  */
-static tgraph *mkTriGraph(surface_t *sf, pointf *pts) {
-    tnode *np;
-    int j, i, ne = 0;
-    int *jp;
+static tgraph mkTriGraph(surface_t *sf, pointf *pts) {
+    int j;
 
-    /* ne is twice no. of edges */
-    for (i = 0; i < 3 * sf->nfaces; i++)
-	if (sf->neigh[i] != -1)
-	    ne++;
-
-    tgraph *g = gv_alloc(sizeof(tgraph));
+    tgraph g = {0};
 
     /* plus 2 for nodes added as endpoints of an edge */
-    g->nnodes = sf->nfaces + 2;
-    g->nodes = gv_calloc(g->nnodes, sizeof(tnode));
+    g.nnodes = sf->nfaces + 2;
+    g.nodes = gv_calloc(g.nnodes, sizeof(tnode));
 
-    for (i = 0; i < sf->nfaces; i++) {
-	np = g->nodes + i;
+    for (int i = 0; i < sf->nfaces; i++) {
+	tnode *const np = g.nodes + i;
 	np->ctr = triCenter(pts, sf->faces + 3 * i);
     }
 
-    for (i = 0; i < sf->nfaces; i++) {
-	np = g->nodes + i;
-	jp = sf->neigh + 3 * i;
-        ne = 0;
-	while (ne < 3 && (j = *jp++) != -1) {
+    for (int i = 0; i < sf->nfaces; i++) {
+	int *jp = sf->neigh + 3 * i;
+	for (int ne = 0; ne < 3 && (j = *jp++) != -1; ++ne) {
 	    if (i < j) {
 		ipair seg =
 		    sharedEdge(sf->faces + 3 * i, sf->faces + 3 * j);
-		addTriEdge(g, i, j, seg);
+		addTriEdge(&g, i, j, seg);
 	    }
-	    ne++;
 	}
     }
 
@@ -582,7 +549,7 @@ void freeRouter(router_t * rtr)
     free(rtr->obs);
     free(rtr->tris);
     dtclose(rtr->trimap);
-    freeTriGraph(rtr->tg);
+    freeTriGraph(&rtr->tg);
     free(rtr);
 }
 
@@ -657,16 +624,13 @@ router_t *mkRouter(Ppoly_t** obsp, int npoly)
     return rtr;
 }
 
-/* finishEdge:
- * Finish edge generation, clipping to nodes and adding arrowhead
+/* Finish edge generation, clipping to nodes and adding arrowhead
  * if necessary, and adding edge labels
  */
 static void finishEdge(edge_t* e, Ppoly_t spl, int flip) {
     if (flip) {
 	for (size_t j = 0; j < spl.pn / 2; j++) {
-	    pointf tmp = spl.ps[spl.pn - 1 - j];
-	    spl.ps[spl.pn - 1 - j] = spl.ps[j];
-	    spl.ps[j] = tmp;
+	    SWAP(&spl.ps[spl.pn - 1 - j], &spl.ps[j]);
 	}
     }
     if (Verbose > 1)
@@ -678,8 +642,7 @@ static void finishEdge(edge_t* e, Ppoly_t spl, int flip) {
 
 #define EQPT(p,q) (((p).x==(q).x)&&((p).y==(q).y))
 
-/* tweakEnd:
- * Hack because path routing doesn't know about the interiors
+/* Hack because path routing doesn't know about the interiors
  * of polygons. If the first or last segment of the shortest path
  * lies along one of the polygon boundaries, the path may flip
  * inside the polygon. To avoid this, we shift the point a bit.
@@ -718,14 +681,12 @@ static void tweakPath(Ppoly_t poly, size_t t, Ppolyline_t pl) {
 }
 
 
-/* genroute:
- * Generate splines for e and cohorts.
+/* Generate splines for e and cohorts.
  * Edges go from 0 to t.
  * Return 0 on success.
  */
 static int genroute(tripoly_t *trip, int t, edge_t *e, int doPolyline) {
     pointf eps[2];
-    Pvector_t evs[2];
     pointf **cpts = NULL;		/* lists of control points */
     Ppoly_t poly;
     Ppolyline_t pl, spl;
@@ -749,9 +710,6 @@ static int genroute(tripoly_t *trip, int t, edge_t *e, int doPolyline) {
 	goto finish;
     }
 
-    evs[0].x = evs[0].y = 0;
-    evs[1].x = evs[1].y = 0;
-
     if (mult == 1 || Concentrate) {
 	poly = trip->poly;
 	Pedge_t *medges = gv_calloc(poly.pn, sizeof(Pedge_t));
@@ -761,7 +719,7 @@ static int genroute(tripoly_t *trip, int t, edge_t *e, int doPolyline) {
 	}
 	assert(t >= 0);
 	tweakPath(poly, (size_t)t, pl);
-	if (Proutespline(medges, poly.pn, pl, evs, &spl) < 0) {
+	if (Proutespline(medges, poly.pn, pl, (Pvector_t[2]){0}, &spl) < 0) {
 	    agwarningf("Could not create control points for multiple spline for edge (%s,%s)\n", agnameof(agtail(e)), agnameof(aghead(e)));
 	    rv = 1;
 	    goto finish;
@@ -813,7 +771,8 @@ static int genroute(tripoly_t *trip, int t, edge_t *e, int doPolyline) {
 		medges[j].b = poly.ps[(j + 1) % poly.pn];
 	    }
 	    tweakPath(poly, pl.pn - 1, mmpl);
-	    const bool failed_routing = Proutespline(medges, poly.pn, mmpl, evs, &spl) < 0;
+	    const bool failed_routing =
+	      Proutespline(medges, poly.pn, mmpl, (Pvector_t[2]){0}, &spl) < 0;
 	    free(medges);
 	    if (failed_routing) {
 		agwarningf("Could not create control points for multiple spline for edge (%s,%s)\n", 
@@ -839,9 +798,7 @@ finish :
 
 #define NSMALL -0.0000000001
 
-/* inCone:
- * Returns true iff q is in the convex cone a-b-c
- */
+/// returns true iff q is in the convex cone a-b-c
 static int
 inCone (pointf a, pointf b, pointf c, pointf q)
 {
@@ -857,8 +814,7 @@ static pointf southwest = {-1, -1};
 static pointf west = {-1, 0};
 static pointf northwest = {-1, 1};
 
-/* addEndpoint:
- * Add node to graph representing spline end point p inside obstruction obs_id.
+/* Add node to graph representing spline end point p inside obstruction obs_id.
  * For each side of obstruction, add edge from p to corresponding triangle.
  * The node id of the new node in the graph is v_id.
  * If p lies on the side of its node (sides != 0), we limit the triangles
@@ -921,8 +877,8 @@ static void addEndpoint(router_t * rtr, pointf p, node_t* v, int v_id, int sides
 	break;
     }
 
-    rtr->tg->nodes[v_id].ne = 0;
-    rtr->tg->nodes[v_id].ctr = p;
+    rtr->tg.nodes[v_id].ne = 0;
+    rtr->tg.nodes[v_id].ctr = p;
     for (i = starti; i < endi; i++) {
 	ipair seg;
 	seg.i = i;
@@ -933,27 +889,25 @@ static void addEndpoint(router_t * rtr, pointf p, node_t* v, int v_id, int sides
 	t = findMap(rtr->trimap, seg.i, seg.j);
 	if (sides && !inCone (v0, p, v1, pts[seg.i]) && !inCone (v0, p, v1, pts[seg.j]) && !raySeg(p,vr,pts[seg.i],pts[seg.j]))
 	    continue;
-	addTriEdge(rtr->tg, v_id, t, seg);
+	addTriEdge(&rtr->tg, v_id, t, seg);
     }
-    assert(rtr->tg->nodes[v_id].ne > 0 && "no edges were added");
+    assert(rtr->tg.nodes[v_id].ne > 0 && "no edges were added");
 }
 
-/* edgeToSeg:
- * Given edge from i to j, find segment associated
+/* Given edge from i to j, find segment associated
  * with the edge.
  *
  * This lookup could be made faster by modifying the 
  * shortest path algorithm to store the edges rather than
  * the nodes.
  */
-static ipair edgeToSeg(tgraph * tg, int i, int j)
-{
+static ipair edgeToSeg(tgraph tg, int i, int j) {
     ipair ip = {0, 0};
-    tnode *np = tg->nodes + i;
+    tnode *np = tg.nodes + i;
     tedge *ep;
 
     for (size_t k = 0; k < np->ne; k++) {
-	ep = tg->edges + np->edges[k];
+	ep = tg.edges + np->edges[k];
 	if (ep->t == j || ep->h == j)
 	    return ep->seg;
     }
@@ -991,8 +945,7 @@ typedef struct {
     tri *ts;
 } side_t;
 
-/* mkPoly:
- * Construct simple polygon from shortest path from t to s in g.
+/* Construct simple polygon from shortest path from t to s in g.
  * dad gives the indices of the triangles on path.
  * sx used to store index of s in points.
  * index of t is always 0
@@ -1107,14 +1060,12 @@ static tripoly_t *mkPoly(router_t * rtr, int *dad, int s, int t,
     return ps;
 }
 
-/* resetGraph:
- * Remove edges and nodes added for current edge routing
- */
-static void resetGraph(tgraph *g, int ncnt, int ecnt,
+/// remove edges and nodes added for current edge routing
+static void resetGraph(tgraph g, int ncnt, int ecnt,
                        size_t *original_edge_count) {
     int i;
-    tnode *np = g->nodes;
-    g->nedges = ecnt;
+    tnode *np = g.nodes;
+    g.nedges = ecnt;
     for (i = 0; i < ncnt; i++) {
 	np->ne = original_edge_count[i];
 	np++;
@@ -1122,7 +1073,7 @@ static void resetGraph(tgraph *g, int ncnt, int ecnt,
 }
 
 #define PQTYPE int
-#define PQVTYPE float
+#define PQVTYPE double
 
 #define PQ_TYPES
 #include <neatogen/fPQ.h>
@@ -1145,15 +1096,12 @@ typedef struct {
 #define E_WT(e) (e->dist)
 #define UNSEEN (-FLT_MAX)
 
-/* triPath:
- * Find the shortest path with lengths in g from
+/* Find the shortest path with lengths in g from
  * v0 to v1. The returned vector (dad) encodes the
  * shorted path from v1 to v0. That path is given by
  * v1, dad[v1], dad[dad[v1]], ..., v0.
  */
-static int *
-triPath(tgraph * g, int n, int v0, int v1, PQ * pq)
-{
+static int *triPath(tgraph g, int n, int v0, int v1, PQ *pq) {
     int i, adjn;
     double d;
     tnode *np;
@@ -1173,16 +1121,16 @@ triPath(tgraph * g, int n, int v0, int v1, PQ * pq)
 	N_VAL(pq, i) *= -1;
 	if (i == v1)
 	    break;
-	np = g->nodes + i;
+	np = g.nodes + i;
 	for (size_t j = 0; j < np->ne; j++) {
-	    e = g->edges + np->edges[j];
+	    e = g.edges + np->edges[j];
 	    if (e->t == i)
 		adjn = e->h;
 	    else
 		adjn = e->t;
 	    if (N_VAL(pq, adjn) < 0) {
 		d = -(N_VAL(pq, i) + E_WT(e));
-		if (N_VAL(pq, adjn) == UNSEEN) {
+		if (is_exactly_equal(N_VAL(pq, adjn), UNSEEN)) {
 		    N_VAL(pq, adjn) = d;
 		    N_DAD(adjn) = i;
 		    if (PQinsert(pq, adjn)) {
@@ -1199,8 +1147,7 @@ triPath(tgraph * g, int n, int v0, int v1, PQ * pq)
     return dad;
 }
 
-/* makeMultiSpline:
- * FIX: we don't really use the shortest path provided by ED_path,
+/* FIX: we don't really use the shortest path provided by ED_path,
  * so avoid in neato spline code.
  * Return 0 on success.
  */
@@ -1215,16 +1162,16 @@ int makeMultiSpline(edge_t* e, router_t * rtr, int doPolyline) {
     int *sp;
     int t_id = rtr->tn;
     int h_id = rtr->tn + 1;
-    int ecnt = rtr->tg->nedges;
+    int ecnt = rtr->tg.nedges;
     PPQ pq;
     int ret;
 
     // record the number of edges in each node, so we can drop the added ones
     // later
-    size_t *original_edge_count = gv_calloc(rtr->tg->nnodes,
+    size_t *original_edge_count = gv_calloc(rtr->tg.nnodes,
                                             sizeof(original_edge_count[0]));
-    for (size_t i = 0; i < rtr->tg->nnodes; ++i)
-        original_edge_count[i] = rtr->tg->nodes[i].ne;
+    for (size_t i = 0; i < rtr->tg.nnodes; ++i)
+        original_edge_count[i] = rtr->tg.nodes[i].ne;
 
 	/* Add endpoints to triangle graph */
     addEndpoint(rtr, t_p, t, t_id, ED_tail_port(e).side);

@@ -1,5 +1,5 @@
 # Process this file with autoconf to produce a configure script
-AC_PREREQ(2.61)
+AC_PREREQ(2.69)
 
 dnl ===========================================================================
 dnl Set Graphviz version information
@@ -7,19 +7,21 @@ dnl Set Graphviz version information
 # set:
 #	graphviz_version_major
 #	graphviz_version_minor
-#	graphviz_version_micro
+#	graphviz_version_patch
+#	graphviz_version_pre_release
 #	graphviz_version_date
 #	graphviz_change_date
 #	graphviz_author_name
 #	graphviz_author_email
 m4_include(./version.m4)
 
-AC_INIT([graphviz],[graphviz_version_major().graphviz_version_minor().graphviz_version_micro()],
+AC_INIT([graphviz],[graphviz_version_major().graphviz_version_minor().graphviz_version_patch()graphviz_version_pre_release()],
   [https://gitlab.com/graphviz/graphviz/-/issues])
 
 GRAPHVIZ_VERSION_MAJOR=graphviz_version_major()
 GRAPHVIZ_VERSION_MINOR=graphviz_version_minor()
-GRAPHVIZ_VERSION_MICRO=graphviz_version_micro()
+GRAPHVIZ_VERSION_PATCH=graphviz_version_patch()
+GRAPHVIZ_VERSION_PRE_RELEASE=graphviz_version_pre_release()
 
 # NB: date/time of last commit - or "0"
 GRAPHVIZ_VERSION_DATE=graphviz_version_date()
@@ -30,7 +32,8 @@ GRAPHVIZ_CHANGE_DATE=graphviz_change_date()
 
 AC_SUBST([GRAPHVIZ_VERSION_MAJOR])
 AC_SUBST([GRAPHVIZ_VERSION_MINOR])
-AC_SUBST([GRAPHVIZ_VERSION_MICRO])
+AC_SUBST([GRAPHVIZ_VERSION_PATCH])
+AC_SUBST([GRAPHVIZ_VERSION_PRE_RELEASE])
 AC_SUBST([GRAPHVIZ_VERSION_DATE])
 AC_SUBST([GRAPHVIZ_AUTHOR_NAME])
 AC_SUBST([GRAPHVIZ_AUTHOR_EMAIL])
@@ -41,11 +44,11 @@ dnl ===========================================================================
 # libtool shared library version for plugins
 
 # Increment if the interface has additions, changes, removals.
-GVPLUGIN_CURRENT=6
+GVPLUGIN_CURRENT=8
 
 # Increment any time the source changes; set to
 # 0 if you increment CURRENT
-GVPLUGIN_REVISION=0
+GVPLUGIN_REVISION=18
 
 # Increment if any interfaces have been added; set to 0
 # if any interfaces have been removed. removal has
@@ -71,15 +74,7 @@ dnl Checks for system type
 
 AC_CANONICAL_HOST
 
-# This nonsense drives me crazy!!
-case "${host_os}" in
-  *irix* | *nonstopux* )
-    GVPLUGIN_VERSION=`expr $GVPLUGIN_CURRENT + 1`
-    ;;
-  * )
-    GVPLUGIN_VERSION=$GVPLUGIN_CURRENT
-    ;;
-esac
+GVPLUGIN_VERSION=$GVPLUGIN_CURRENT
 AC_DEFINE_UNQUOTED(GVPLUGIN_VERSION,$GVPLUGIN_VERSION,[Compatibility version number for plugins.])
 AC_SUBST([GVPLUGIN_VERSION])
 
@@ -92,7 +87,7 @@ if test -z "${LIBPOSTFIX++}"; then
   case "${host_os}" in
     *linux* )
       case "${host_cpu}" in
-        aarch64 | powerpc64 | powerpc64le | s390x | x86_64 | sparc64 | mips64* | riscv64 | e2k )
+        aarch64 | powerpc64 | powerpc64le | s390x | x86_64 | sparc64 | mips64* | riscv64 | e2k | loongarch64 )
           LIBPOSTFIX="64"
           INTGOSIZE=64
           ;;
@@ -133,16 +128,11 @@ case "${host_os}" in
 	;;
   *darwin* )
 	DARWIN=yes
-	AC_DEFINE_UNQUOTED(DARWIN,1,[Define for any Darwin-based OS.])
+	AC_DEFINE(DARWIN,1,[Define for any Darwin-based OS.])
 	BROWSER="open"
 	JSHEXT=jnilib
 	SHARED_LIBRARY_SUFFIX=.dylib
 	AC_DEFINE_UNQUOTED(DARWIN_DYLIB,"$DARWIN_DYLIB",[Define for Darwin-style shared library names.])
-	;;
-  hpux* )
-	BROWSER="xdg-open"
-	JSHEXT=so
-	SHARED_LIBRARY_SUFFIX=.sl
 	;;
   * )
 	BROWSER="xdg-open"
@@ -202,7 +192,7 @@ if test "$enable_shared" != "no"; then
         use_shared="Yes"
 	case "${host_os}" in
   		*uwin* | *cygwin* | *mingw32* )
-			AC_DEFINE_UNQUOTED(GVDLL,1, [Define for DLLs on Windows.])
+			AC_DEFINE(GVDLL,1,[Define for DLLs on Windows.])
 		;;
 	esac
 
@@ -265,19 +255,34 @@ fi
 dnl -----------------------------------
 dnl checks for compilers
 
-AM_PROG_CC_C_O
-AC_PROG_CC_C99
-if test "$ac_cv_prog_cc_c99" = "no"; then
-  AC_MSG_ERROR([C compiler does not support C99])
+AC_PROG_CC
+m4_version_prereq([2.70],[],[
+  AX_CHECK_COMPILE_FLAG([-std=gnu17],[
+    CFLAGS+=" -std=gnu17"
+  ],[
+    AX_CHECK_COMPILE_FLAG([-std=c17],[
+      CFLAGS+=" -std=c17"
+    ],[
+      AX_CHECK_COMPILE_FLAG([-std:c17],[
+        CFLAGS+=" -std:c17"
+      ],[
+        ac_cv_prog_cc_c17="no"
+      ])
+    ])
+  ])
+])
+if test "$ac_cv_prog_cc_c17" = "no"; then
+  AC_MSG_ERROR([C compiler does not support C17])
 fi
 AC_PROG_CXX
 AX_CXX_COMPILE_STDCXX_17(noext,mandatory)
 AC_PROG_OBJC
 
-AC_C_INLINE
-
 dnl ===========================================================================
 dnl Set GCC compiler flags
+
+# Use 64-bit off_t on 32-bit Linux
+AC_SYS_LARGEFILE
 
 if [ test "${GCC}" = "yes" ]
 then
@@ -290,7 +295,7 @@ then
   # Enable specific warning flags not included by -Wall or -Wextra
   CFLAGS="${CFLAGS} -Wmissing-include-dirs -Wswitch-default -Wfloat-equal -Wundef -Wshadow -Wpointer-arith -Wbad-function-cast -Wcast-qual -Wconversion -Wstrict-prototypes -Wmissing-prototypes -Wnested-externs"
 
-  # Enable additional C99 warnings
+  # Enable additional C warnings
   save_CFLAGS="${CFLAGS}"
   CFLAGS=""
   AX_CHECK_COMPILE_FLAG([-Wtrampolines],
@@ -305,9 +310,6 @@ fi
 
 if test "${GCC}" != "yes" ; then
     case "${build}" in
-        *-*-hpux* )
-	    CFLAGS="${CFLAGS} -Wp,-H30000"
-            ;;
         *-dec-osf* )
             CFLAGS="${CFLAGS} -ieee"
             ;;
@@ -362,11 +364,7 @@ AC_TYPE_SSIZE_T
 dnl -----------------------------------
 dnl Checks for header files
 
-# AC_HEADER_STDC
-AC_CHECK_HEADERS( \
-	sys/time.h sys/select.h \
-	sys/mman.h \
-	sys/ioctl.h sys/inotify.h)
+AC_CHECK_HEADERS([sys/time.h sys/select.h sys/mman.h sys/ioctl.h sys/inotify.h])
 
 dnl -----------------------------------
 dnl Checks for -lm library
@@ -377,8 +375,7 @@ AC_SUBST([MATH_LIBS])
 # -----------------------------------
 
 # Checks for library functions
-AC_CHECK_FUNCS([lrand48 drand48 srand48 setmode setenv \
-  memrchr select dl_iterate_phdr inotify_init1])
+AC_CHECK_FUNCS([drand48 srand48 setmode setenv memrchr select dl_iterate_phdr inotify_init1])
 
 AC_REPLACE_FUNCS([strcasestr])
 
@@ -421,7 +418,6 @@ AC_PATH_XTRA
 if test "$no_x" = "yes"; then
   use_xlib="No (disabled or unavailable)"
   AC_MSG_WARN([X11 not available.])
-  X_SUBDIRS=""
 else
   use_xlib="Yes"
   PKG_CHECK_MODULES(XRENDER, [xrender],HAVE_XRENDER="yes" ,HAVE_XRENDER="no")
@@ -576,17 +572,23 @@ else
         AC_SUBST([GUILE_CFLAGS])
         AC_SUBST([GUILE_LIBS])
       ], [
-        PKG_CHECK_MODULES([GUILE], [guile-2.0], [
+        PKG_CHECK_MODULES([GUILE], [guile-2.2], [
           use_guile="Yes"
           AC_SUBST([GUILE_CFLAGS])
           AC_SUBST([GUILE_LIBS])
         ], [
-          PKG_CHECK_MODULES([GUILE], [guile-1.8], [
+          PKG_CHECK_MODULES([GUILE], [guile-2.0], [
             use_guile="Yes"
             AC_SUBST([GUILE_CFLAGS])
             AC_SUBST([GUILE_LIBS])
           ], [
-            use_guile="No (Guile not available)"
+            PKG_CHECK_MODULES([GUILE], [guile-1.8], [
+              use_guile="Yes"
+              AC_SUBST([GUILE_CFLAGS])
+              AC_SUBST([GUILE_LIBS])
+            ], [
+              use_guile="No (Guile not available)"
+            ])
           ])
         ])
       ])
@@ -730,13 +732,13 @@ else
 	        for l in "$lua_suffix" "" "54" "5.4" "53" "5.3" "52" "5.2" "51" "5.1" ; do
 	            pkgconfig_lua_found=`$PKG_CONFIG --exists lua$l 2>/dev/null`
 	            if test "$?" = "0" ; then
-                        LUA_INCLUDES="$LUA_CFLAGS "`$PKG_CONFIG --cflags lua$l`
+                        LUA_INCLUDES="$LUA_CFLAGS "`$PKG_CONFIG --cflags-only-I lua$l`
                         LUA_LIBS="$LUA_LFLAGS "`$PKG_CONFIG --libs lua$l`
 		        LUA_INSTALL_DIR="`$PKG_CONFIG --variable=libdir lua$l`/lua"
 
 		        pkgconfig_lualib_found=`$PKG_CONFIG --exists lualib$l 2>/dev/null`
 		        if test  "$?" = "0"; then
-		           LUA_INCLUDES="$LUA_CFLAGS "`$PKG_CONFIG --cflags lualib$l`
+		           LUA_INCLUDES="$LUA_CFLAGS "`$PKG_CONFIG --cflags-only-I lualib$l`
 		           LUA_LIBS="$LUA_LFLAGS "`$PKG_CONFIG --libs lualib$l`
 		        fi
                         break
@@ -869,21 +871,15 @@ else
       use_php="No (swig does not support -php or -php7 option)"
     else
       AC_CHECK_PROG(PHP,php,php)
-      if test "$PHP" = ""; then
-        use_php="No (php not available)"
+      AC_CHECK_PROG(PHPCONFIG,php-config,php-config)
+      if test "$PHPCONFIG" = ""; then
+        use_php="No (php-config not available)"
       else
-        AC_CHECK_PROG(PHPCONFIG,php-config,php-config)
-        if test "$PHPCONFIG" = ""; then
-          use_php="No (php-config not available)"
-        else
-          PHP_INCLUDES="`$PHPCONFIG --includes`"
-          PHP_INSTALL_DIR="`$PHPCONFIG --extension-dir`"
-          PHP_INSTALL_DATADIR="/usr/share/php"
-          PHP_LIBS="`$PHPCONFIG --ldflags` `$PHPCONFIG --libs`"
-        fi
-      fi
-      if test "$PHP" != ""; then
-	    use_php="Yes"
+        use_php="Yes"
+        PHP_INCLUDES="`$PHPCONFIG --includes`"
+        PHP_INSTALL_DIR="`$PHPCONFIG --extension-dir`"
+        PHP_INSTALL_DATADIR="/usr/share/php"
+        PHP_LIBS="`$PHPCONFIG --ldflags` `$PHPCONFIG --libs`"
         AC_SUBST([PHP_INCLUDES])
         AC_SUBST([PHP_INSTALL_DIR])
         AC_SUBST([PHP_INSTALL_DATADIR])
@@ -907,6 +903,7 @@ AC_ARG_ENABLE(python3,
   [AS_HELP_STRING([--enable-python3=yes],[python3 language bindings])],
   [], [enable_python3=yes])
 
+AC_CHECK_PROG(PYTHON3,python3,python3)
 if test "$enable_python3" != "yes"; then
   use_python3="No (disabled)"
 else
@@ -916,7 +913,6 @@ else
     if test `$SWIG -help 2>&1 | $EGREP -c '\-python *- Generate'` = 0; then
       use_python="No (swig does not support -python option)"
     else
-      AC_CHECK_PROG(PYTHON3,python3,python3)
       if test "$PYTHON3" = ""; then
         use_python3="No (python3 not available)"
       else
@@ -1127,8 +1123,7 @@ if test "$use_tcl" = ""; then
   if test "${TCL_SUPPORTS_STUBS}" = "1"; then
     use_tcl="Yes"
     TCL_CFLAGS="${TCL_CFLAGS} -DUSE_TCL_STUBS"
-    AC_DEFINE_UNQUOTED(HAVE_TCL,1,
-	[Define if you have the tcl library])
+    AC_DEFINE(HAVE_TCL,1,[Define if you have the tcl library])
   else
     AC_MSG_WARN([Tcl does not have STUBs support, perhaps it is too old?  The Tcl packages will not be built])
     use_tcl="No (no STUBs support)"
@@ -1191,7 +1186,7 @@ else
   ],[])
 
   if test "$use_expat" = "Yes"; then
-    AC_DEFINE_UNQUOTED([HAVE_EXPAT],[1],[Define if you have the expat library])
+    AC_DEFINE([HAVE_EXPAT],[1],[Define if you have the expat library])
   fi
 fi
 
@@ -1232,8 +1227,7 @@ else
 fi
 if test "$use_devil" = ""; then
   use_devil="Yes"
-  AC_DEFINE_UNQUOTED(HAVE_DEVIL,1,
-    [Define if you have the DevIL library])
+  AC_DEFINE(HAVE_DEVIL,1,[Define if you have the DevIL library])
   AC_SUBST([DEVIL_INCLUDES])
   AC_SUBST([DEVIL_LIBS])
 fi
@@ -1257,10 +1251,9 @@ LDFLAGS="$LDFLAGS $Z_LIBS"
 AC_CHECK_HEADER(zlib.h,
 	[AC_CHECK_LIB(z,main,
 		[Z_LIBS="$Z_LIBS -lz"
-		AC_DEFINE_UNQUOTED(HAVE_LIBZ,1,[Define if you have the Z library])],
+		AC_DEFINE(HAVE_LIBZ,1,[Define if you have the Z library])],
 			AC_MSG_WARN(Optional z library not available))],
 	AC_MSG_WARN(Optional z library not available - no zlib.h))
-	LDFLAGS="$LDFLAGS $Z_LIBS"
 LDFLAGS=$save_LDFLAGS
 CPPFLAGS=$save_CPPFLAGS
 AC_SUBST([Z_INCLUDES])
@@ -1278,8 +1271,7 @@ if test "$with_webp" != "yes"; then
 else
   PKG_CHECK_MODULES(WEBP, [libwebp],[
     use_webp="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_WEBP,1,
-      [Define if you have the webp library])
+    AC_DEFINE(HAVE_WEBP,1,[Define if you have the webp library])
     AC_SUBST([WEBP_CFLAGS])
     AC_SUBST([WEBP_LIBS])
   ],[
@@ -1300,8 +1292,7 @@ if test "$with_poppler" != "yes"; then
 else
   PKG_CHECK_MODULES(POPPLER, [poppler-glib],[
     use_poppler="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_POPPLER,1,
-      [Define if you have the poppler library])
+    AC_DEFINE(HAVE_POPPLER,1,[Define if you have the poppler library])
     AC_SUBST([POPPLER_CFLAGS])
     AC_SUBST([POPPLER_LIBS])
   ],[
@@ -1348,8 +1339,6 @@ else
         AC_CHECK_LIB(gs, main, GS_LIBS="-lgs", use_ghostscript="No (missing lib)")
         if test "$use_ghostscript" = ""; then
           use_ghostscript="Yes"
-          AC_DEFINE_UNQUOTED(HAVE_GS,1,
-            [Define if you have the gs library])
           AC_SUBST([GS_CFLAGS])
           AC_SUBST([GS_LIBS])
         fi
@@ -1370,8 +1359,7 @@ if test "$with_pangocairo" != "yes"; then
 else
   PKG_CHECK_MODULES(PANGOCAIRO, [pangocairo >= 1.22.0],[
     use_pangocairo="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_PANGOCAIRO,1,
-      [Define if you have the pangocairo library])
+    AC_DEFINE(HAVE_PANGOCAIRO,1,[Define if you have the pangocairo library])
     AC_SUBST([PANGOCAIRO_CFLAGS])
     AC_SUBST([PANGOCAIRO_LIBS])
   ],[
@@ -1404,8 +1392,6 @@ else
   else
     PKG_CHECK_MODULES(LASI, [lasi],[
       use_lasi="Yes"
-      AC_DEFINE_UNQUOTED(HAVE_LASI,1,
-        [Define if you have the lasi library])
       AC_SUBST([LASI_CFLAGS])
       AC_SUBST([LASI_LIBS])
     ],[
@@ -1486,8 +1472,6 @@ if test "$with_gtk" != "yes"; then
 else
   PKG_CHECK_MODULES(GTK, [gtk+-2.0 >= 2.7.0],[
     use_gtk="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_GTK,1,
-      [Define if you have the gtk library])
     AC_SUBST([GTK_CFLAGS])
     AC_SUBST([GTK_LIBS])
   ],[
@@ -1508,8 +1492,6 @@ if test "$with_gtkgl" != "yes"; then
 else
   PKG_CHECK_MODULES(GTKGL, [gtkgl-2.0],[
     use_gtkgl="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_GTKGL,1,
-      [Define if you have the gtkgl library])
     AC_SUBST([GTKGL_CFLAGS])
     AC_SUBST([GTKGL_LIBS])
   ],[
@@ -1550,8 +1532,7 @@ if test "$with_gts" != "yes"; then
 else
   PKG_CHECK_MODULES(GTS, [gts],[
     use_gts="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_GTS,1,
-      [Define if you have the gts library])
+    AC_DEFINE(HAVE_GTS,1,[Define if you have the gts library])
     AC_SUBST([GTS_CFLAGS])
     AC_SUBST([GTS_LIBS])
   ],[
@@ -1696,10 +1677,9 @@ if test "$with_quartz" != "yes"; then
 else
   if test -d "/System/Library/Frameworks/ApplicationServices.framework"; then
     use_quartz="Yes"
-    QUARTZ_CFLAGS=''
     QUARTZ_LIBS='-framework ApplicationServices'
-    AC_SUBST([QUARTZ_CFLAGS])
     AC_SUBST([QUARTZ_LIBS])
+    AC_DEFINE(HAVE_QUARTZ,1,[Define if you have the Quartz framework for macOS])
   else
     use_quartz="No (missing ApplicationServices.framework)"
   fi
@@ -1732,13 +1712,6 @@ if test "$with_gdiplus" != "yes"; then
 else
   if test -f "$PLATFORMSDKINCLUDE\GdiPlus.h" -a -f "$PLATFORMSDKLIB\GdiPlus.lib"; then
     use_gdiplus="Yes"
-    AC_DEFINE_UNQUOTED(HAVE_GDIPLUS,1,[Define if you have the GDI+ framework for Windows])
-    GDIPLUS_HEADS=`cd "$PLATFORMSDKINCLUDE" && echo GdiPlus*.h`
-    GDIPLUS_CFLAGS=''
-    GDIPLUS_LIBS=''
-    AC_SUBST([GDIPLUS_HEADS])
-    AC_SUBST([GDIPLUS_CFLAGS])
-    AC_SUBST([GDIPLUS_LIBS])
   else
     use_gdiplus="No (missing headers)"
     AC_MSG_WARN(--with-gdiplus requires valid --with-platformsdkincludedir and --with-platformsdklibdir.)
@@ -1761,7 +1734,7 @@ if test "$use_gd" = ""; then
    PKG_CHECK_MODULES([GDLIB], [gdlib >= 2.0.33],[
       have_gdlib=1
 # FIXME - why no features in the gdlib.pc?
-      GD_FEATURES="GD_PNG GD_JPEG GD_XPM GD_FONTCONFIG GD_FREETYPE GD_GIF"
+      GD_FEATURES="GD_PNG GD_JPEG GD_XPM GD_FONTCONFIG GD_FREETYPE"
    ],[
       AC_PATH_PROG(GDLIB_CONFIG,gdlib-config)
       if test -n "$GDLIB_CONFIG"; then
@@ -1784,27 +1757,23 @@ if test "$use_gd" = ""; then
      fi
   ])
   if test "$have_gdlib" != ""; then
-      AC_DEFINE_UNQUOTED(HAVE_GDLIB,1,[Define if you have the gdlib library])
       for f in $GD_FEATURES ; do
 	    if test "$f" = "GD_PNG"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_PNG,1,[Define if the GD library supports PNG])
+                AC_DEFINE(HAVE_GD_PNG,1,[Define if the GD library supports PNG])
 	    fi
 	    if test "$f" = "GD_JPEG"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_JPEG,1,[Define if the GD library supports JPEG])
+                AC_DEFINE(HAVE_GD_JPEG,1,[Define if the GD library supports JPEG])
 	    fi
 	    if test "$f" = "GD_XPM"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_XPM,1,[Define if the GD library supports XPM])
+                AC_DEFINE(HAVE_GD_XPM,1,[Define if the GD library supports XPM])
 	    fi
 	    if test "$f" = "GD_FONTCONFIG"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_FONTCONFIG,1,[Define if the GD library supports FONTCONFIG])
+                AC_DEFINE(HAVE_GD_FONTCONFIG,1,[Define if the GD library supports FONTCONFIG])
 		        have_gd_fontconfig=1
 	    fi
 	    if test "$f" = "GD_FREETYPE"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_FREETYPE,1,[Define if the GD library supports FREETYPE])
+                AC_DEFINE(HAVE_GD_FREETYPE,1,[Define if the GD library supports FREETYPE])
 		        have_gd_freetype=1
-	    fi
-	    if test "$f" = "GD_GIF"; then
-                AC_DEFINE_UNQUOTED(HAVE_GD_GIF,1,[Define if the GD library supports GIF])
 	    fi
       done
 
@@ -1847,7 +1816,7 @@ if test "$use_gd" = ""; then
     ])
     if test "$use_gd" = ""; then
       AC_CHECK_LIB(gd,main,[
-          AC_DEFINE_UNQUOTED(HAVE_LIBGD,1,[Define if you have the GD library])
+          AC_DEFINE(HAVE_LIBGD,1,[Define if you have the GD library])
           use_gd="Yes"
         ],[
           AC_MSG_WARN(Optional GD library not available)
@@ -1888,9 +1857,8 @@ else
 
   AC_CHECK_HEADER(GL/glut.h,
     AC_CHECK_LIB(glut,main,
-      [GLUT_LIBS="$GLUT_LIBS -lglut"
-      use_glut="Yes"
-      AC_DEFINE_UNQUOTED(HAVE_GLUT,1,[Define if you have the GLUT library])],
+      [GLUT_LIBS="$GLUT_LIBS -lglut $(pkg-config --libs glu)"
+      use_glut="Yes"],
       use_glut="No (missing libglut)"
       AC_MSG_WARN(Optional glut library not available),
       []),
@@ -1917,15 +1885,6 @@ fi
 fi
 fi
 AC_SUBST([TCLINT_INCLUDES])
-
-# ------------------------------------
-# triangle.[ch]
-
-if test -f "lib/sfdpgen/triangle.c"; then
-if test -f "lib/sfdpgen/triangle.h"; then
-    AC_DEFINE_UNQUOTED(HAVE_TRIANGLE,1,[Define if triangle.[ch] are available.])
-fi
-fi
 
 # ----------------------------------
 # tcl/tk pkgIndex.tcl generation
@@ -1958,7 +1917,7 @@ if test "$with_sfdp" != "yes"; then
   use_sfdp="No (disabled)"
 else
   use_sfdp="Yes"
-  AC_DEFINE_UNQUOTED(SFDP,1,[Define if you want SFDP])
+  AC_DEFINE(SFDP,1,[Define if you want SFDP])
 fi
 AM_CONDITIONAL(WITH_SFDP, [test "$use_sfdp" = "Yes"])
 
@@ -1971,6 +1930,7 @@ AC_ARG_WITH(smyrna,
 
 if test "$with_smyrna" != "yes"; then
   use_smyrna="No (disabled)"
+  SMYRNA_DATA_TO_PACKAGE=
 else
   if test "$use_gtk" != "Yes"; then
      AC_MSG_WARN(SMYRNA requires GTK)
@@ -1994,10 +1954,13 @@ else
   fi
   if test "$requires" != ""; then
      use_smyrna="No (requires:$requires)"
+     SMYRNA_DATA_TO_PACKAGE=
   else
      use_smyrna="Yes"
+     SMYRNA_DATA_TO_PACKAGE=usr/share/graphviz/smyrna
   fi
 fi
+AC_SUBST([SMYRNA_DATA_TO_PACKAGE])
 AM_CONDITIONAL(WITH_SMYRNA, [test "$use_smyrna" = "Yes"])
 
 dnl -----------------------------------
@@ -2011,7 +1974,7 @@ if test "$with_ortho" != "yes"; then
   use_ortho="No (disabled)"
 else
   use_ortho="Yes"
-  AC_DEFINE_UNQUOTED(ORTHO,1,[Define if you want ORTHO])
+  AC_DEFINE(ORTHO,1,[Define if you want ORTHO])
 fi
 AM_CONDITIONAL(WITH_ORTHO, [test "$use_ortho" = "Yes"])
 
@@ -2026,7 +1989,7 @@ if test "$with_digcola" != "yes"; then
   use_digcola="No (disabled)"
 else
   use_digcola="Yes"
-  AC_DEFINE_UNQUOTED(DIGCOLA,1,[Define if you want DIGCOLA])
+  AC_DEFINE(DIGCOLA,1,[Define if you want DIGCOLA])
 fi
 
 dnl -----------------------------------
@@ -2042,7 +2005,7 @@ else
     use_ipsepcola="No (requires: digcola)"
   else
     use_ipsepcola="Yes"
-    AC_DEFINE_UNQUOTED(IPSEPCOLA,1,[Define if you want IPSEPCOLA])
+    AC_DEFINE(IPSEPCOLA,1,[Define if you want IPSEPCOLA])
     IPSEPCOLA_INCLUDES='-I$(top_srcdir)/lib/vpsc'
     IPSEPCOLA_LIBS='$(top_builddir)/lib/vpsc/libvpsc_C.la'
     AC_SUBST([IPSEPCOLA_INCLUDES])
@@ -2051,27 +2014,61 @@ else
 fi
 AM_CONDITIONAL(WITH_IPSEPCOLA, [test "$use_ipsepcola" = "Yes"])
 
+dnl -----------------------------------
+dnl INCLUDES and LIBS for AALIB
+
+AC_ARG_WITH(aalib,
+  [AS_HELP_STRING([--with-aalib=yes],[AALIB allows for output to ascii])],
+  [], [with_aalib=yes])
+
+if test "$with_aalib" != "yes"; then
+  use_aalib="No (disabled)"
+else
+  use_aalib="Yes"
+  AC_ARG_WITH(aaincludedir,
+    [AS_HELP_STRING([--with-aaincludedir=DIR],[use AALIB includes from DIR])],
+    [AALIB_INCLUDES="-I$withval"])
+  AC_ARG_WITH(aalibdir,
+    [AS_HELP_STRING([--with-aalibdir=DIR],[use AA libraries from DIR])],
+    [AA_LIBS="-L$withval"])
+  save_CPPFLAGS=$CPPFLAGS
+  save_LDFLAGS=$LDFLAGS
+  CPPFLAGS="$CPPFLAGS $AA_INCLUDES"
+  LDFLAGS="$LDFLAGS $AA_LIBS"
+  AC_CHECK_HEADER(aalib.h,
+          [AC_CHECK_LIB(aa,main,
+                  [AA_LIBS="$AA_LIBS -laa"],
+                          use_aalib="No (aa library not available)")],
+          use_aalib="No (aa library not available - no aalib.h)")
+          LDFLAGS="$LDFLAGS $AA_LIBS"
+  LDFLAGS=$save_LDFLAGS
+  CPPFLAGS=$save_CPPFLAGS
+  AC_SUBST([AA_INCLUDES])
+  AC_SUBST([AA_LIBS])
+fi
+
+AM_CONDITIONAL(WITH_AALIB, [test "$use_aalib" = "Yes"])
+
 # -----------------------------------------------------------------------
 
 # This is a historical artifact ... there are no other choices these days
 # This #define is never used in our sources,
 #    but apparently may still be in use by others
-AC_DEFINE_UNQUOTED(WITH_CGRAPH,1,[Historical artifact - always true])
+AC_DEFINE(WITH_CGRAPH,1,[Historical artifact - always true])
 AM_CONDITIONAL(WITH_CGRAPH, [true])
 
 # -----------------------------------------------------------------------
 
 # Generate Makefiles
-#	tests/regression_tests/vuln/Makefile was removed
 AC_CONFIG_FILES(Makefile
 	debian/changelog
+	debian/graphviz.install
 	debian/libgv-php5.install
 	doc/Makefile
 	doc/info/Makefile
 	doc/schema/Makefile
 	contrib/Makefile
 	contrib/prune/Makefile
-	contrib/diffimg/Makefile
 	graphs/Makefile
 	graphs/directed/Makefile
 	graphs/undirected/Makefile
@@ -2087,7 +2084,6 @@ AC_CONFIG_FILES(Makefile
 	lib/ast/Makefile
 	lib/sfio/Makefile
 	lib/sfio/Sfio_f/Makefile
-	lib/vmalloc/Makefile
 	lib/dotgen/Makefile
 	lib/neatogen/Makefile
 	lib/fdpgen/Makefile
@@ -2095,7 +2091,6 @@ AC_CONFIG_FILES(Makefile
 	lib/mingle/Makefile
 	lib/label/Makefile
 	lib/sfdpgen/Makefile
-	lib/sfdpgen/libsfdp.pc
 	lib/osage/Makefile
 	lib/edgepaint/Makefile
 	lib/gvpr/Makefile
@@ -2106,7 +2101,6 @@ AC_CONFIG_FILES(Makefile
 	lib/pack/Makefile
 	lib/ortho/Makefile
 	lib/expr/Makefile
-	lib/expr/libexpr.pc
 	lib/common/Makefile
 	lib/vpsc/Makefile
 	lib/gvc/Makefile
@@ -2116,9 +2110,9 @@ AC_CONFIG_FILES(Makefile
 	lib/topfish/Makefile
 	lib/glcomp/Makefile
 	macosx/Info.plist
-	macosx/build/graphviz.pmdoc/01local.xml
-	macosx/build/graphviz.pmdoc/02graphviz.xml
+	macosx/build/Distribution.xml
 	plugin/Makefile
+	plugin/ascii/Makefile
 	plugin/core/Makefile
 	plugin/devil/Makefile
 	plugin/gd/Makefile
@@ -2160,16 +2154,12 @@ AC_CONFIG_FILES(Makefile
 	tclpkg/tclpathplan/demo/pathplan_data/Makefile
 	tclpkg/gv/Makefile
 	tclpkg/gv/demo/Makefile
-	tclpkg/gv/META.gv
 	tests/graphs/Makefile
 	tests/linux.x86/Makefile
 	tests/Makefile
 	tests/regression_tests/Makefile
 	tests/regression_tests/shapes/Makefile
 	tests/regression_tests/shapes/reference/Makefile
-	tests/regression_tests/vuln/Makefile
-	tests/regression_tests/vuln/input/Makefile
-	tests/regression_tests/vuln/reference/Makefile
 	share/Makefile
 	share/examples/Makefile
 	share/gui/Makefile
@@ -2240,6 +2230,7 @@ echo "plugin libraries:"
 echo "  dot_layout:    Yes (always enabled)"
 echo "  neato_layout:  Yes (always enabled)"
 echo "  core:          Yes (always enabled)"
+echo "  ascii:         $use_aalib"
 echo "  devil:         $use_devil"
 echo "  gd:            $use_gd"
 echo "  gdiplus:       $use_gdiplus"

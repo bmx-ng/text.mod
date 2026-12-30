@@ -1,16 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 
 #include "config.h"
-#include <cgraph/list.h>
+#include <cgraph/cgraph.h>
 #include <common/geom.h>
 #include <math.h>
 #include <neatogen/neato.h>
@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
+#include <util/itos.h>
+#include <util/list.h>
 
 /* For precision, scale up before algorithms, then scale down */
 #define SCALE 10   
@@ -67,8 +70,7 @@ static int distX(box * b1, box * b2)
     return ((b1->UR.x - b1->LL.x) + (b2->UR.x - b2->LL.x)) / 2;
 }
 
-/* intersectX0:
- * Return true if boxes could overlap if shifted in y but don't,
+/* Return true if boxes could overlap if shifted in y but don't,
  * or if actually overlap and an y move is smallest to remove overlap.
  * Otherwise (no x overlap or a x move is smaller), return false.
  * Assume q pos to above of p pos.
@@ -89,8 +91,7 @@ static int intersectX0(nitem * p, nitem * q)
     return ydelta <= xdelta;
 }
 
-/* intersectY0:
- * Return true if boxes could overlap if shifted in x but don't,
+/* Return true if boxes could overlap if shifted in x but don't,
  * or if actually overlap and an x move is smallest to remove overlap.
  * Otherwise (no y overlap or a y move is smaller), return false.
  * Assume q pos to right of p pos.
@@ -121,8 +122,6 @@ static int intersectX(nitem * p, nitem * q)
   return p->bb.LL.x <= q->bb.UR.x && q->bb.LL.x <= p->bb.UR.x;
 }
 
-/* mapGraphs:
- */
 static void mapGraphs(graph_t * g, graph_t * cg, distfn dist)
 {
     node_t *n;
@@ -201,8 +200,7 @@ validate(graph_t * g)
 #endif
 
 
-/* mkNConstraintG:
- * Similar to mkConstraintG, except it doesn't enforce orthogonal
+/* Similar to mkConstraintG, except it doesn't enforce orthogonal
  * ordering. If there is overlap, as defined by intersect, the
  * nodes will kept/pushed apart in the current order. If not, no
  * constraint is enforced. If a constraint edge is added, and it
@@ -266,8 +264,7 @@ static graph_t *mkNConstraintG(graph_t * g, Dt_t * list,
      */
     return cg;
 }
-/* mkConstraintG:
- */
+
 static graph_t *mkConstraintG(Dt_t * list, intersectfn intersect, distfn dist) {
     nitem *p;
     nitem *nxt = NULL;
@@ -371,28 +368,25 @@ static graph_t *mkConstraintG(Dt_t * list, intersectfn intersect, distfn dist) {
 
 static void closeGraph(graph_t * cg)
 {
-    node_t *n;
-    for (n = agfstnode(cg); n; n = agnxtnode(cg, n)) {
+    for (node_t *n = agfstnode(cg); n; n = agnxtnode(cg, n)) {
 	free_list(ND_in(n));
 	free_list(ND_out(n));
     }
     agclose(cg);
 }
 
-/* constrainX:
- * Create the X constrains and solve. We use a linear objective function
+/* Create the X constrains and solve. We use a linear objective function
  * (absolute values rather than squares), so we can reuse network simplex.
  * The constraints are encoded as a dag with edges having a minimum length.
  */
-static void constrainX(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
+static void constrainX(graph_t *g, nitem *nlist, size_t nnodes, intersectfn ifn,
                        int ortho)
 {
     Dt_t *list = dtopen(&constr, Dtobag);
     nitem *p = nlist;
     graph_t *cg;
-    int i;
 
-    for (i = 0; i < nnodes; i++) {
+    for (size_t i = 0; i < nnodes; i++) {
 	p->val = p->pos.x;
 	dtinsert(list, p);
 	p++;
@@ -404,7 +398,7 @@ static void constrainX(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
     rank(cg, 2, INT_MAX);
 
     p = nlist;
-    for (i = 0; i < nnodes; i++) {
+    for (size_t i = 0; i < nnodes; i++) {
 	int newpos, oldpos, delta;
 	oldpos = p->pos.x;
 	newpos = ND_rank(p->cnode);
@@ -419,18 +413,15 @@ static void constrainX(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
     dtclose(list);
 }
 
-/* constrainY:
- * See constrainX.
- */
-static void constrainY(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
+/// see constrainX
+static void constrainY(graph_t *g, nitem *nlist, size_t nnodes, intersectfn ifn,
                        int ortho)
 {
     Dt_t *list = dtopen(&constr, Dtobag);
     nitem *p = nlist;
     graph_t *cg;
-    int i;
 
-    for (i = 0; i < nnodes; i++) {
+    for (size_t i = 0; i < nnodes; i++) {
 	p->val = p->pos.y;
 	dtinsert(list, p);
 	p++;
@@ -442,24 +433,21 @@ static void constrainY(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
     rank(cg, 2, INT_MAX);
 #ifdef DEBUG
     {
-	Agsym_t *mlsym = agattr(cg, AGEDGE, "minlen", "");
-	Agsym_t *rksym = agattr(cg, AGNODE, "rank", "");
-	char buf[100];
+	Agsym_t *mlsym = agattr_text(cg, AGEDGE, "minlen", "");
+	Agsym_t *rksym = agattr_text(cg, AGNODE, "rank", "");
 	node_t *n;
 	edge_t *e;
 	for (n = agfstnode(cg); n; n = agnxtnode(cg, n)) {
-	    snprintf(buf, sizeof(buf), "%d", ND_rank(n));
-	    agxset(n, rksym, buf);
+	    agxset(n, rksym, ITOS(ND_rank(n)));
 	    for (e = agfstedge(cg, n); e; e = agnxtedge(cg, e, n)) {
-		snprintf(buf, sizeof(buf), "%d", ED_minlen(e));
-		agxset(e, mlsym, buf);
+		agxset(e, mlsym, ITOS(ED_minlen(e)));
 	    }
 	}
     }
 #endif
 
     p = nlist;
-    for (i = 0; i < nnodes; i++) {
+    for (size_t i = 0; i < nnodes; i++) {
 	int newpos, oldpos, delta;
 	oldpos = p->pos.y;
 	newpos = ND_rank(p->cnode);
@@ -474,17 +462,13 @@ static void constrainY(graph_t* g, nitem* nlist, int nnodes, intersectfn ifn,
     dtclose(list);
 }
 
-/* overlaps:
- */
-static int overlaps(nitem * p, int cnt)
-{
-    int i, j;
+static int overlaps(nitem *p, size_t cnt) {
     nitem *pi = p;
     nitem *pj;
 
-    for (i = 0; i < cnt - 1; i++) {
+    for (size_t i = 0; i + 1 < cnt; i++) {
 	pj = pi + 1;
-	for (j = i + 1; j < cnt; j++) {
+	for (size_t j = i + 1; j < cnt; j++) {
 	    if (OVERLAP(pi->bb, pj->bb))
 		return 1;
 	    pj++;
@@ -494,8 +478,6 @@ static int overlaps(nitem * p, int cnt)
     return 0;
 }
 
-/* initItem:
- */
 static void initItem(node_t * n, nitem * p, expand_t margin)
 {
     int x = POINTS(SCALE * ND_pos(n)[0]);
@@ -504,8 +486,8 @@ static void initItem(node_t * n, nitem * p, expand_t margin)
     box b;
 
     if (margin.doAdd) {
-	w2 = SCALE * (POINTS(ND_width(n)/2.0) + margin.x);
-	h2 = SCALE * (POINTS(ND_height(n)/2.0) + margin.y);
+	w2 = d2i(SCALE * (POINTS(ND_width(n) / 2.0) + margin.x));
+	h2 = d2i(SCALE * (POINTS(ND_height(n) / 2.0) + margin.y));
     }
     else {
 	w2 = POINTS(margin.x * SCALE2 * ND_width(n));
@@ -523,8 +505,7 @@ static void initItem(node_t * n, nitem * p, expand_t margin)
     p->bb = b;
 }
 
-/* cAdjust:
- * Use optimization to remove overlaps.
+/* Use optimization to remove overlaps.
  * Modifications;
  *  - do y;x then x;y and use the better one
  *  - for all overlaps (or if overlap with leftmost nodes), add a constraint;
@@ -555,7 +536,8 @@ static void initItem(node_t * n, nitem * p, expand_t margin)
 int cAdjust(graph_t * g, int mode)
 {
     expand_t margin;
-    int ret, i, nnodes = agnnodes(g);
+    int ret;
+    const size_t nnodes = agnnodes_z(g);
     nitem *nlist = gv_calloc(nnodes, sizeof(nitem));
     nitem *p = nlist;
     node_t *n;
@@ -606,7 +588,7 @@ int cAdjust(graph_t * g, int mode)
 	    break;
 	}
 	p = nlist;
-	for (i = 0; i < nnodes; i++) {
+	for (size_t i = 0; i < nnodes; i++) {
 	    n = p->np;
 	    pt = p->pos;
 	    ND_pos(n)[0] = PS2INCH(pt.x) / SCALE;
@@ -643,17 +625,15 @@ static int sortf(const void *x, const void *y) {
 	return 0;
 }
 
-static double compress(info * nl, int nn)
-{
+static double compress(info *nl, size_t nn) {
     info *p = nl;
     info *q;
-    int i, j;
     double s, sc = 0;
     pointf pt;
 
-    for (i = 0; i < nn; i++) {
+    for (size_t i = 0; i < nn; i++) {
 	q = p + 1;
-	for (j = i + 1; j < nn; j++) {
+	for (size_t j = i + 1; j < nn; j++) {
 	    if (OVERLAP(p->bb, q->bb))
 		return 0;
 	    if (p->pos.x == q->pos.x)
@@ -679,14 +659,12 @@ static double compress(info * nl, int nn)
     return sc;
 }
 
-DEFINE_LIST(points, pointf)
-
 static pointf *mkOverlapSet(info *nl, size_t nn, size_t *cntp) {
     info *p = nl;
     info *q;
-    points_t S = {0};
+    LIST(pointf) S = {0};
 
-    points_append(&S, (pointf){0});
+    LIST_APPEND(&S, (pointf){0});
 
     for (size_t i = 0; i < nn; i++) {
 	q = p + 1;
@@ -707,16 +685,17 @@ static pointf *mkOverlapSet(info *nl, size_t nn, size_t *cntp) {
 		    if (pt.y < 1)
 			pt.y = 1;
 		}
-		points_append(&S, pt);
+		LIST_APPEND(&S, pt);
 	    }
 	    q++;
 	}
 	p++;
     }
 
-    points_shrink_to_fit(&S);
-    *cntp = points_size(&S);
-    return points_detach(&S);
+    LIST_SHRINK_TO_FIT(&S);
+    pointf *ret;
+    LIST_DETACH(&S, &ret, cntp);
+    return ret;
 }
 
 static pointf computeScaleXY(pointf *aarr, size_t m) {
@@ -755,8 +734,7 @@ static pointf computeScaleXY(pointf *aarr, size_t m) {
     return scale;
 }
 
-/* computeScale:
- * For each (x,y) in aarr, scale has to be bigger than the smallest one.
+/* For each (x,y) in aarr, scale has to be bigger than the smallest one.
  * So, the scale is the max min.
  */
 static double computeScale(pointf *aarr, size_t m) {
@@ -774,8 +752,7 @@ static double computeScale(pointf *aarr, size_t m) {
     return sc;
 }
 
-/* scAdjust:
- * Scale the layout.
+/* Scale the layout.
  * equal > 0  => scale uniformly in x and y to remove overlaps
  * equal = 0  => scale separately in x and y to remove overlaps
  * equal < 0  => scale down uniformly in x and y to remove excess space
@@ -786,12 +763,11 @@ static double computeScale(pointf *aarr, size_t m) {
  */
 int scAdjust(graph_t * g, int equal)
 {
-    int nnodes = agnnodes(g);
+    const size_t nnodes = agnnodes_z(g);
     info *nlist = gv_calloc(nnodes, sizeof(info));
     info *p = nlist;
     node_t *n;
     pointf s;
-    int i;
     expand_t margin;
     pointf *aarr;
 
@@ -833,8 +809,7 @@ int scAdjust(graph_t * g, int equal)
 	if (Verbose) fprintf(stderr, "compress %g \n", s.x);
     } else {
 	size_t m;
-	assert(nnodes >= 0);
-	aarr = mkOverlapSet(nlist, (size_t)nnodes, &m);
+	aarr = mkOverlapSet(nlist, nnodes, &m);
 
 	if (m == 1) { // no overlaps
 	    free(aarr);
@@ -852,7 +827,7 @@ int scAdjust(graph_t * g, int equal)
     }
 
     p = nlist;
-    for (i = 0; i < nnodes; i++) {
+    for (size_t i = 0; i < nnodes; i++) {
 	ND_pos(p->np)[0] = s.x * p->pos.x;
 	ND_pos(p->np)[1] = s.y * p->pos.y;
 	p++;

@@ -5,9 +5,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -41,7 +41,7 @@
 extern "C" {
 #endif
 
-    typedef struct epsf_s {
+    typedef struct {
 	int macro_id;
 	pointf offset;
     } epsf_t;
@@ -69,7 +69,10 @@ extern "C" {
                                      bezier*, uint32_t sflag);
     RENDER_API void arrowOrthoClip(edge_t*, pointf *ps, size_t, size_t, bezier*,
                                    uint32_t sflag, uint32_t eflag);
-    RENDER_API void beginpath(path *, Agedge_t *, int, pathend_t *, bool);
+
+/// @param is_flat_edge Is this a flat edge, as opposed to a regular edge?
+RENDER_API void beginpath(path *, Agedge_t *, bool is_flat_edge, pathend_t *,
+                          bool);
     RENDER_API void bezier_clip(inside_t * inside_context,
 			    bool(*insidefn) (inside_t * inside_context,
 						pointf p), pointf * sp, bool left_inside);
@@ -96,7 +99,10 @@ extern "C" {
     RENDER_API bool emit_once(char *message);
     RENDER_API void emit_once_reset(void);
     RENDER_API void emit_map_rect(GVJ_t *job, boxf b);
-    RENDER_API void endpath(path *, Agedge_t *, int, pathend_t *, bool);
+
+/// @param is_flat_edge Is this a flat edge, as opposed to a regular edge?
+RENDER_API void endpath(path *, Agedge_t *, bool is_flat_edge, pathend_t *,
+                        bool);
     RENDER_API void epsf_init(node_t * n);
     RENDER_API void epsf_free(node_t * n);
     RENDER_API shape_desc *find_user_shape(const char *);
@@ -109,13 +115,20 @@ extern "C" {
     RENDER_API void gv_cleanup_edge(Agedge_t * e);
     RENDER_API void gv_cleanup_node(Agnode_t * n);
     RENDER_API void* init_xdot (Agraph_t* g);
-    RENDER_API int initMapData (GVJ_t*, char*, char*, char*, char*, char*, void*);
+RENDER_API bool initMapData(GVJ_t *, char *, char *, char *, char *, char *,
+                            void *);
     RENDER_API bool isPolygon(node_t *);
-    RENDER_API void makeSelfEdge(edge_t *edges[], size_t ind, size_t cnt,
-	double sizex, double sizey, splineInfo * sinfo);
-    RENDER_API textlabel_t *make_label(void *obj, char *str, int kind, double fontsize, char *fontname, char *fontcolor);
+    RENDER_API void makeSelfEdge(edge_t *edges[], size_t cnt, double sizex,
+                                 double sizey, splineInfo *sinfo);
+
+/// @param is_html Create the label as an HTML label
+/// @param is_record Is this destined for use in a record shape?
+RENDER_API textlabel_t *make_label(void *obj, char *str, bool is_html,
+                                   bool is_record, double fontsize,
+                                   char *fontname, char *fontcolor);
+
     RENDER_API bezier *new_spline(edge_t *e, size_t sz);
-    RENDER_API char **parse_style(char *s);
+RENDER_API char **parse_style(const char *s);
     RENDER_API void place_graph_label(Agraph_t *);
     RENDER_API int place_portlabel(edge_t * e, bool head_p);
     RENDER_API void makePortLabels(edge_t * e);
@@ -129,7 +142,7 @@ extern "C" {
     RENDER_API void resolvePorts (edge_t* e);
     RENDER_API void round_corners(GVJ_t *job, pointf *AF, size_t sides,
                                   graphviz_polygon_style_t style, int filled);
-    RENDER_API int routesplinesinit(void);
+RENDER_API void routesplinesinit(void);
     RENDER_API pointf *routesplines(path *, size_t *);
     RENDER_API void routesplinesterm(void);
     RENDER_API pointf* simpleSplineRoute(pointf, pointf, Ppoly_t, size_t *, int);
@@ -146,7 +159,8 @@ extern "C" {
     RENDER_API void textfont_dict_close(GVC_t *gvc);
     RENDER_API void translate_bb(Agraph_t *, int);
     RENDER_API int wedgedEllipse(GVJ_t *job, pointf *pf, const char *clrs);
-    RENDER_API void update_bb_bz(boxf *bb, pointf *cp);
+    // update bounding box to contain a Bézier segment
+    RENDER_API void update_bb_bz(boxf *bb, const pointf *cp);
     RENDER_API boxf xdotBB (graph_t* g);
 
 #undef RENDER_API

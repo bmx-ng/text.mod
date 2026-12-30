@@ -1,16 +1,19 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <limits.h>
 #include <stddef.h>
 #include <util/alloc.h>
+#include <util/list.h>
 #include "selectionfuncs.h"
 #include "topviewfuncs.h"
 #include "smyrna_utils.h"
@@ -20,7 +23,7 @@ static void select_node(Agraph_t* g,Agnode_t*  obj,int reverse)
     Agsym_t* sel_attr = GN_selected(g);
 
     if(!sel_attr)
-	sel_attr = GN_selected(g) = agattr(g, AGNODE,"selected","0");
+	sel_attr = GN_selected(g) = agattr_text(g, AGNODE,"selected","0");
     if(!reverse)
     {
         agxset(obj,sel_attr,"1");
@@ -49,7 +52,7 @@ static void select_edge(Agraph_t* g,Agedge_t*  obj,int reverse)
     Agsym_t* sel_attr = GE_selected(g); 
 
     if (!sel_attr)
-	sel_attr = GE_selected(g) = agattr(g, AGEDGE,"selected","0");
+	sel_attr = GE_selected(g) = agattr_text(g, AGEDGE,"selected","0");
     if (!reverse)
     {
 	agxset(obj,sel_attr,"1");
@@ -106,44 +109,35 @@ static void pick_objects_in_rect(Agraph_t *g, float x1, float y1, float x2,
 
 static void* pick_object(Agraph_t* g,glCompPoint p)
 {
-    Agnode_t *v;
-    Agedge_t *e;
-    glCompPoint posT;
-    glCompPoint posH;
-    glCompPoint posN;
-    int defaultNodeShape;
-    float dist = FLT_MAX;
-    float nd; // node distance to point
-    float ed; // edge distance to point
-    float nodeSize=0;
+    double dist = DBL_MAX;
+    double nodeSize = 0;
     void *rv = NULL;
 
-    defaultNodeShape=getAttrBool(g,g,"defaultnodeshape",0);
+    const int defaultNodeShape = getAttrBool(g, g, "defaultnodeshape", 0);
 
     if(defaultNodeShape==0)
         nodeSize=GetOGLDistance(view->nodeScale*view->Topview->fitin_zoom/view->zoom);
 
-    for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
-    {
+    for (Agnode_t *v = agfstnode(g); v; v = agnxtnode(g, v)) {
 	if(!ND_visible(v))
 	    continue;
-	posN = ND_A(v);
+	const glCompPoint posN = ND_A(v);
 	if(defaultNodeShape==1)
 	{
 	    nodeSize = ND_size(v);
 	}
 
-	nd=distBetweenPts(posN,p,nodeSize);
+	// node distance to point
+	const double nd = distBetweenPts(posN , p, nodeSize);
 	if( nd < dist )
 	{
 	    rv=v;dist=nd;
 	}
 
-	for (e = agfstout(g, v); e; e = agnxtout(g, e)) 
-	{
-	    posT = ED_posTail(e);
-	    posH = ED_posHead(e);
-	    ed=point_to_lineseg_dist(p, posT,posH);
+	for (Agedge_t *e = agfstout(g, v); e; e = agnxtout(g, e)) {
+	    const glCompPoint posT = ED_posTail(e);
+	    const glCompPoint posH = ED_posHead(e);
+	    const double ed = point_to_lineseg_dist(p, posT, posH);
 	    if( ed < dist ) {rv=e;dist=ed;}
 	}
     }
@@ -151,16 +145,14 @@ static void* pick_object(Agraph_t* g,glCompPoint p)
 }
 
 void pick_object_xyz(Agraph_t *g, topview *t, float x, float y, float z) {
-    glCompPoint p;
-    void* a;
-    p.x=x;p.y=y;p.z=z;
-    a=pick_object(g,p);
+    const glCompPoint p = {.x = x, .y = y, .z = z};
+    void *const a = pick_object(g, p);
     if (!a)
 	return;
     if(agobjkind(a)==AGNODE)
     {
 	select_node(g,a,1);	
-	ND_printLabel((Agnode_t*)a) = 1;
+	ND_printLabel(a) = 1;
 
 	cacheSelectedNodes(g,t);
 
@@ -212,9 +204,9 @@ void deselect_all(Agraph_t* g)
     Agsym_t* nsel_attr = GN_selected(g);
     Agsym_t* esel_attr = GE_selected(g);
     if(!nsel_attr)
-	nsel_attr = GN_selected(g) = agattr(g, AGNODE,"selected","0");
+	nsel_attr = GN_selected(g) = agattr_text(g, AGNODE,"selected","0");
     if(!esel_attr)
-	esel_attr = GE_selected(g) = agattr(g, AGEDGE,"selected","0");
+	esel_attr = GE_selected(g) = agattr_text(g, AGEDGE,"selected","0");
     for (v = agfstnode(g); v; v = agnxtnode(g, v)) 
     {
 	agxset(v,nsel_attr,"0");
@@ -233,11 +225,11 @@ void deselect_all(Agraph_t* g)
 
 static int close_poly(glCompPoly_t *selPoly, glCompPoint pt) {
     /* int i=0; */
-    const float EPS = GetOGLDistance(3.0f);
-    if (glCompPoly_size(selPoly) < 2)
+    const double EPS = GetOGLDistance(3.0);
+    if (LIST_SIZE(selPoly) < 2)
 	return 0;
-    if (glCompPoly_front(selPoly)->x - pt.x < EPS &&
-        glCompPoly_front(selPoly)->y - pt.y < EPS)
+    if (LIST_FRONT(selPoly)->x - pt.x < EPS &&
+        LIST_FRONT(selPoly)->y - pt.y < EPS)
 	return 1;
     return 0;
 }
@@ -258,12 +250,12 @@ static void select_polygon(Agraph_t *g, glCompPoly_t *selPoly) {
 void add_selpoly(Agraph_t *g, glCompPoly_t *selPoly, glCompPoint pt) {
     if(!close_poly(selPoly,pt))
     {
-	glCompPoly_append(selPoly, (glCompPoint){.x = pt.x, .y = pt.y});
+	LIST_APPEND(selPoly, (glCompPoint){.x = pt.x, .y = pt.y});
     }
     else
     {
 	select_polygon (g,selPoly);
-	glCompPoly_free(selPoly);	
+	LIST_FREE(selPoly);	
     }
 }
 

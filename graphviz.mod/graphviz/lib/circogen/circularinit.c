@@ -6,13 +6,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include    <cgraph/cgraph.h>
 #include    <circogen/circular.h>
 #include    <neatogen/adjust.h>
 #include    <pack/pack.h>
@@ -36,9 +39,9 @@ static void circular_init_node_edge(graph_t * g)
     node_t *n;
     edge_t *e;
     int i = 0;
-    ndata* alg = gv_calloc(agnnodes(g), sizeof(ndata));
+    ndata *alg = gv_calloc(agnnodes_z(g), sizeof(ndata));
 
-    GD_neato_nlist(g) = gv_calloc(agnnodes(g) + 1, sizeof(node_t*));
+    GD_neato_nlist(g) = gv_calloc(agnnodes_z(g) + 1, sizeof(node_t *));
     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
 	neato_init_node(n);
 	ND_alg(n) = alg + i;

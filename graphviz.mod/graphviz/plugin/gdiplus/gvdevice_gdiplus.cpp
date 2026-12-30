@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,6 +15,7 @@
 #include <gvc/gvplugin_render.h>
 #include <gvc/gvio.h>
 #include "gvplugin_gdiplus.h"
+#include <util/gv_math.h>
 
 using namespace Gdiplus;
 
@@ -32,7 +33,8 @@ static void gdiplus_format(GVJ_t *job)
 		job->height,					/* height in pixels */
 		job->width * BYTES_PER_PIXEL,	/* bytes per row: exactly width # of pixels */
 		PixelFormat32bppPARGB,			/* pixel format: corresponds to CAIRO_FORMAT_ARGB32 */
-		(BYTE*)job->imagedata);				/* pixel data from job */
+		job->imagedata);				/* pixel data from job */
+	bitmap.SetResolution(job->dpi.x, job->dpi.y);
 	SaveBitmapToStream(bitmap, stream, job->device.id);
 
 	/* blast the streamed buffer back to the gvdevice */

@@ -1,6 +1,6 @@
 ## Process this file with automake to produce Makefile.in
 
-CDT_VERSION = "5:0:0"
+CDT_VERSION = "6:3:0"
 
 pkgextraincludedir = $(pkgincludedir)
 
@@ -21,7 +21,7 @@ endif
 pkgconfig_DATA = libcdt.pc
 
 libcdt_C_la_SOURCES = dtclose.c dtdisc.c dtextract.c dtflatten.c \
-	dthash.c dtlist.c dtmethod.c dtopen.c dtrenew.c dtrestore.c dtsize.c \
+	dthash.c dtmethod.c dtopen.c dtrenew.c dtrestore.c dtsize.c \
 	dtstat.c dtstrhash.c dttree.c dtview.c dtwalk.c
 
 libcdt_la_LDFLAGS = -version-info $(CDT_VERSION) -no-undefined

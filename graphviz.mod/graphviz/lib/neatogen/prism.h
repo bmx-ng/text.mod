@@ -4,6 +4,6 @@
 #pragma once
 #include "config.h"
 
-#if defined(SFDP) && !defined(HAVE_GTS) && !defined(HAVE_TRIANGLE)
+#if defined(SFDP) && !defined(HAVE_GTS)
 #define BMX_PRISM 1
 #endif

@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <neatogen/matrix_ops.h>
 #include <neatogen/conjgrad.h>
@@ -87,9 +89,8 @@ cleanup0 :
 ** C.G. method - DENSE      *
 ****************************/
 
-int conjugate_gradient_f
-    (float **A, double *x, double *b, int n, double tol,
-     int max_iterations, bool ortho1) {
+int conjugate_gradient_d(double **A, double *x, double *b, int n, double tol,
+                         int max_iterations, bool ortho1) {
     /* Solves Ax=b using Conjugate-Gradients method */
     /* 'x' and 'b' are orthogonalized against 1 if 'ortho1=true' */
 
@@ -108,13 +109,13 @@ int conjugate_gradient_f
 	orthog1(n, orth_b);
 	orthog1(n, x);
     }
-    right_mult_with_vector_f(A, n, x, Ax);
+    right_mult_with_vector_d(A, n, n, x, Ax);
     vectors_subtraction(n, orth_b, Ax, r);
     copy_vector(n, r, p);
     r_r = vectors_inner_product(n, r, r);
 
     for (i = 0; i < max_iterations && max_abs(n, r) > tol; i++) {
-	right_mult_with_vector_f(A, n, p, Ap);
+	right_mult_with_vector_d(A, n, n, p, Ap);
 	p_Ap = vectors_inner_product(n, p, Ap);
 	if (p_Ap == 0)
 	    break;		/*exit(1); */
@@ -129,7 +130,7 @@ int conjugate_gradient_f
 	    vectors_scalar_mult(n, Ap, alpha, Ap);
 	    vectors_subtraction(n, r, Ap, r);	/* fast computation of r, the residual */
 
-	    /* Alternaive accurate, but slow, computation of the residual - r */
+	    // Alternative accurate, but slow, computation of the residual - r
 	    /* right_mult_with_vector(A, n, x, Ax); */
 	    /* vectors_subtraction(n,b,Ax,r); */
 
@@ -162,7 +163,7 @@ conjugate_gradient_mkernel(float *A, float *x, float *b, int n,
 {
     /* Solves Ax=b using Conjugate-Gradients method */
     /* A is a packed symmetric matrix */
-    /* matrux A is "packed" (only upper triangular portion exists, row-major); */
+    // matrix A is “packed” (only upper triangular portion exists, row-major)
 
     int i, rv = 0;
 

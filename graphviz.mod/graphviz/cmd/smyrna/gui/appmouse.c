@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include "appmouse.h"
 #include "topfisheyeview.h"
@@ -15,7 +17,9 @@
 #include "hotkeymap.h"
 
 #include "selectionfuncs.h"
+#include <stdbool.h>
 #include <stdint.h>
+#include <util/list.h>
 #include "topviewfuncs.h"
 
 static int lastAction;
@@ -33,8 +37,8 @@ static void apply_actions(ViewInfo* v,int x,int y)
 	seconds = g_timer_elapsed(view->timer3, NULL);
 	if (seconds > 0.1) {
 	    g_timer_stop(view->timer3);
-		view->arcball->MousePt.s.X = (float)x;
-		view->arcball->MousePt.s.Y = (float)y;
+		view->arcball->MousePt.X = (float)x;
+		view->arcball->MousePt.Y = (float)y;
 		if (!view->arcball->isDragging) {
 		    arcmouseClick();
 		    view->arcball->isDragging = 1;
@@ -75,7 +79,7 @@ static void appmouse_down(ViewInfo* v,int x,int y)
 {
     view->mouse.dragX = 0;
     view->mouse.dragY = 0;
-    v->mouse.down=1;
+    v->mouse.down = true;
     v->mouse.x = x;
     v->mouse.y = y;
     
@@ -84,7 +88,7 @@ static void appmouse_down(ViewInfo* v,int x,int y)
 }
 
 void appmouse_up(ViewInfo *v, int x, int y) {
-    v->mouse.down=0;
+    v->mouse.down = false;
     to3D(x,y, &v->mouse.GLfinalPos.x,&v->mouse.GLfinalPos.y,&v->mouse.GLfinalPos.z);
     apply_actions(v,x,y);
     view->mouse.dragX = 0;
@@ -133,7 +137,7 @@ void appmouse_key_release(ViewInfo* v)
 {
     if(lastAction==MM_POLYGON_SELECT)
     {
-	glCompPoly_free(&view->Topview->sel.selPoly);
+	LIST_FREE(&view->Topview->sel.selPoly);
 	glexpose();
     }
     v->keyVal = 0;

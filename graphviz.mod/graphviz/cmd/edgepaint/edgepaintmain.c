@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  *************************************************************************/
 
@@ -20,6 +20,7 @@
 #include <getopt.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/debug.h>
 #include <util/exit.h>
 #include <util/startswith.h>
 #include <util/unreachable.h>
@@ -155,6 +156,7 @@ static void init(int argc, char *argv[], double *angle, double *accuracy,
     case 'c':
     case 'r':
     case 'l':
+    case 's':
       fprintf(stderr, "option -%c unrecognized.\n", c);
       usage(cmd, EXIT_FAILURE);
       UNREACHABLE();
@@ -277,9 +279,7 @@ int main(int argc, char *argv[])
 		    agclose(prev);
 		prev = g;
 		fname = fileName(&ig);
-		if (Verbose)
-		    fprintf(stderr, "Process graph %s in file %s\n", agnameof(g),
-			    fname);
+		GV_INFO("Process graph %s in file %s", agnameof(g), fname);
 		if (clarify(g, angle, accuracy, check_edges_with_same_endpoint, seed,
 		            color_scheme, lightness) != 0) {
 		    rv = EXIT_FAILURE;

@@ -1,15 +1,19 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <neatogen/digcola.h>
+#include <stddef.h>
 #include <util/alloc.h>
+#include <util/sort.h>
 #ifdef DIGCOLA
 #include <neatogen/kkutils.h>
 
@@ -23,7 +27,7 @@
  * This is controlled by two parameters: 'abs_tol' and 
  * 'relative_tol'. The smaller these two are, the more 
  * levels we'll get. 
- * More speciffically:
+ * More specifically:
  * We never consider gaps smaller than 'abs_tol'
  * Additionally, we never consider gaps smaller than 'abs_tol'*<avg_gap>
  * 
@@ -46,7 +50,7 @@
 int
 compute_hierarchy(vtx_data * graph, int n, double abs_tol,
 		  double relative_tol, double *given_coords,
-		  int **orderingp, int **levelsp, int *num_levelsp)
+		  int **orderingp, int **levelsp, size_t *num_levelsp)
 {
     double *y;
     int i, rv=0;
@@ -54,7 +58,6 @@ compute_hierarchy(vtx_data * graph, int n, double abs_tol,
     int *levels;
     double tol;			/* node 'i' precedes 'j' in hierarchy iff y[i]-y[j]>tol */
     double hierarchy_span;
-    int num_levels;
 
     /* compute optimizer of hierarchy energy: 'y' */
     if (given_coords) {
@@ -67,12 +70,12 @@ compute_hierarchy(vtx_data * graph, int n, double abs_tol,
 	}
     }
 
-    /* sort nodes accoridng to their y-ordering */
+    // sort nodes according to their y-ordering
     *orderingp = ordering = gv_calloc(n, sizeof(int));
     for (i = 0; i < n; i++) {
 	ordering[i] = i;
     }
-    quicksort_place(y, ordering, n);
+    sort_place(y, ordering, (size_t)n);
 
     /* compute tolerance
      * take the maximum between 'abs_tol' and a fraction of the average gap
@@ -85,7 +88,7 @@ compute_hierarchy(vtx_data * graph, int n, double abs_tol,
 
     /* count how many levels the hierarchy contains (a SINGLE_LINK clustering */
     /* alternatively we could use COMPLETE_LINK clustering) */
-    num_levels = 0;
+    size_t num_levels = 0;
     for (i = 1; i < n; i++) {
 	if (y[ordering[i]] - y[ordering[i - 1]] > tol) {
 	    num_levels++;

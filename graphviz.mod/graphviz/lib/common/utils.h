@@ -3,9 +3,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -14,6 +14,9 @@
 
 #include "config.h"
 
+#include <common/geom.h>
+#include <common/types.h>
+#include <common/usershape.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <util/agxbuf.h>
@@ -34,40 +37,30 @@ extern "C" {
 #define UTILS_API /* nothing */
 #endif
 
-// options to tweak the behavior of XML escaping
-typedef struct {
-  // assume no embedded escapes, and escape "\n" and "\r"
-  unsigned raw : 1;
-  // escape '-'
-  unsigned dash : 1;
-  // escape consecutive ' '
-  unsigned nbsp : 1;
-  // anticipate non-ASCII characters that need to be encoded
-  unsigned utf8 : 1;
-} xml_flags_t;
-
-UTILS_API pointf Bezier(pointf *, double, pointf *, pointf *);
+UTILS_API pointf Bezier(const pointf *, double, pointf *, pointf *);
 
 /// @return Computed ymin + ymax
 UTILS_API double attach_attrs_and_arrows(graph_t *, bool *, bool *);
 
-/** XML-escape a string
- *
- * \param s Source string to process.
- * \param flags Options of how to configure escaping.
- * \param cb An `fputs` analogue for emitting escaped output.
- * \param state Caller-defined data to pass to `cb`.
- * \return The first negative value `cb` returns or the last return value of
- *   `cb`.
- */
-UTILS_API int xml_escape(const char *s, xml_flags_t flags,
-                         int (*cb)(void *state, const char *s), void *state);
-
-UTILS_API void write_plain(GVJ_t *job, graph_t *g, FILE *f, bool extend);
+UTILS_API void write_plain(GVJ_t *job, graph_t *g, void *f, bool extend);
 
 /// @param yOff Displacement to apply to `y`
 UTILS_API double yDir(double y, double yOff);
-UTILS_API char *ps_string(char *s, int);
+
+/// translate string for emitting into a PostScript file
+///
+/// Internally, strings are always UTF-8. If `chset` is `CHAR_LATIN1`, we know
+/// all of the values can be represented by Latin-1; if `chset` is `CHAR_UTF8`,
+/// we use the string as is; otherwise, we test to see if the string is ASCII,
+/// Latin-1 or non-Latin, and translate to Latin-l if possible.
+///
+/// The caller must free the returned string.
+///
+/// @param s String to translate
+/// @param chset Character set
+/// @return Translated string
+UTILS_API char *ps_string(char *s, int chset);
+
 UTILS_API char *strdup_and_subst_obj(char *str, void *obj);
 UTILS_API void epsf_emit_body(GVJ_t *job, usershape_t *us);
 UTILS_API void epsf_define(GVJ_t *job);

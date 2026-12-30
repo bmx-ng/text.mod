@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -11,9 +11,11 @@
 #include "config.h"
 #include <neatogen/prism.h>
 #include <neatogen/overlap.h>
+#include <stdatomic.h>
 #include <util/alloc.h>
+#include <util/prisize_t.h>
 
-#if ((defined(HAVE_GTS) || defined(HAVE_TRIANGLE) || defined(BMX_PRISM)) && defined(SFDP))
+#if (defined(HAVE_GTS) || defined(BMX_PRISM)) && defined(SFDP)
 
 #include <sparse/SparseMatrix.h>
 #include <neatogen/call_tri.h>
@@ -30,7 +32,7 @@ static void ideal_distance_avoid_overlap(int dim, SparseMatrix A, double *x, dou
       new ideal distance = (1+t) old_distance. t can be negative sometimes.
       The result ideal distance is set to negative if the edge needs shrinking
   */
-  int i, j, jj;
+  int j, jj;
   int *ia = A->ia, *ja = A->ja;
   double dist, dx, dy, wx, wy, t;
   double expandmax = 1.5, expandmin = 1;
@@ -38,15 +40,15 @@ static void ideal_distance_avoid_overlap(int dim, SparseMatrix A, double *x, dou
   *tmax = 0;
   *tmin = 1.e10;
   assert(SparseMatrix_is_symmetric(A, false));
-  for (i = 0; i < A->m; i++){
+  for (size_t i = 0; i < A->m; i++){
     for (j = ia[i]; j < ia[i+1]; j++){
       jj = ja[j];
-      if (jj == i) continue;
-      dist = distance(x, dim, i, jj);
-      dx = fabs(x[i*dim] - x[jj*dim]);
-      dy = fabs(x[i*dim+1] - x[jj*dim+1]);
-      wx = width[i*dim]+width[jj*dim];
-      wy = width[i*dim+1]+width[jj*dim+1];
+      if (jj == (int)i) continue;
+      dist = distance(x, dim, (int)i, jj);
+      dx = fabs(x[(int)i * dim] - x[jj * dim]);
+      dy = fabs(x[(int)i * dim + 1] - x[jj * dim + 1]);
+      wx = width[(int)i * dim] + width[jj * dim];
+      wy = width[(int)i * dim + 1] + width[jj * dim + 1];
       if (dx < MACHINEACC*wx && dy < MACHINEACC*wy){
 	ideal_distance[j] = hypot(wx, wy);
 	*tmax = 2;
@@ -85,17 +87,17 @@ typedef struct {
 static int comp_scan_points(const void *p, const void *q){
   const scan_point *pp = p;
   const scan_point *qq = q;
-  if (pp->x > qq->x){
+  if (pp->x > qq->x) {
     return 1;
-  } else if (pp->x < qq->x){
+  }
+  if (pp->x < qq->x) {
     return -1;
-  } else {
-    if (pp->node > qq->node){
-      return 1;
-    } else if (pp->node < qq->node){
-      return -1;
-    }
-    return 0;
+  }
+  if (pp->node > qq->node) {
+    return 1;
+  }
+  if (pp->node < qq->node) {
+    return -1;
   }
   return 0;
 }
@@ -113,7 +115,7 @@ static SparseMatrix get_overlap_graph(int dim, int n, double *x, double *width, 
   rb_red_blk_tree* treey;
   double one = 1;
 
-  A = SparseMatrix_new(n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
+  A = SparseMatrix_new((size_t)n, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
 
   scan_point *scanpointsx = gv_calloc(2 * n, sizeof(scan_point));
   for (i = 0; i < n; i++){
@@ -211,7 +213,7 @@ check_overlap_RETURN:
   SparseMatrix_delete(A);
   A = SparseMatrix_symmetrize(B, false);
   SparseMatrix_delete(B);
-  if (Verbose) fprintf(stderr, "found %d clashes\n", A->nz);
+  if (Verbose) fprintf(stderr, "found %" PRISIZE_T " clashes\n", A->nz);
   return A;
 }
 
@@ -226,7 +228,8 @@ static void relative_position_constraints_delete(void *d){
   free(data->irn);
   free(data->jcn);
   free(data->val);
-  /* other stuff inside relative_position_constraints is passed back to the user hence no need to deallocator*/
+  // other stuff inside `relative_position_constraints` is passed back to the
+  // user hence no need to deallocate
   free(d);
 }
 
@@ -251,9 +254,9 @@ static void scale_coord(int dim, int m, double *x, double scale){
   }
 }
 
-static double overlap_scaling(int dim, int m, double *x, double *width,
-                              double scale_sta, double scale_sto,
-                              double epsilon, int maxiter) {
+static void overlap_scaling(int dim, int m, double *x, double *width,
+                            double scale_sta, double scale_sto, double epsilon,
+                            int maxiter) {
   /* do a bisection between scale_sta and scale_sto, up to maxiter iterations or till interval <= epsilon, to find the best scaling to avoid overlap
      m: number of points
      x: the coordinates
@@ -281,7 +284,7 @@ static double overlap_scaling(int dim, int m, double *x, double *width,
     if (!C || C->nz == 0) {
       if (Verbose) fprintf(stderr," shrinking with %f works\n", scale_sta);
       SparseMatrix_delete(C);
-      return scale_sta;
+      return;
     }
     scale_coord(dim, m, x, 1./scale_sta);
     SparseMatrix_delete(C);
@@ -324,14 +327,22 @@ static double overlap_scaling(int dim, int m, double *x, double *width,
 
   /* final scaling */
   scale_coord(dim, m, x, scale_best);
-  return scale_best;
 }
- 
-OverlapSmoother OverlapSmoother_new(SparseMatrix A, int m, 
-				    int dim, double *x, double *width, bool neighborhood_only,
-				    double *max_overlap, double *min_overlap,
-				    int edge_labeling_scheme, int n_constr_nodes, int *constr_nodes, SparseMatrix A_constr, int shrink
-				    ){
+
+typedef StressMajorizationSmoother OverlapSmoother;
+
+#define OverlapSmoother_struct StressMajorizationSmoother_struct
+
+static void OverlapSmoother_delete(OverlapSmoother sm) {
+  StressMajorizationSmoother_delete(sm);
+}
+
+static OverlapSmoother
+OverlapSmoother_new(SparseMatrix A, int m, int dim, double *x, double *width,
+                    bool neighborhood_only, double *max_overlap,
+                    double *min_overlap, int edge_labeling_scheme,
+                    int n_constr_nodes, int *constr_nodes,
+                    SparseMatrix A_constr, int shrink) {
   int i, j, k, *iw, *jw, jdiag;
   SparseMatrix B;
   double *d, *w, diag_d, diag_w, dist;
@@ -349,7 +360,7 @@ OverlapSmoother OverlapSmoother_new(SparseMatrix A, int m,
   }
 
   sm->tol_cg = 0.01;
-  sm->maxit_cg = floor(sqrt(A->m));
+  sm->maxit_cg = floor(sqrt((double)A->m));
 
   sm->lambda = gv_calloc(m, sizeof(double));
   
@@ -377,12 +388,12 @@ OverlapSmoother OverlapSmoother_new(SparseMatrix A, int m,
 
   /* no overlap at all! */
   if (*max_overlap < 1 && shrink){
-    double scale_sta = fmin(1, *max_overlap * 1.0001);
+    const double scale_sta = fmin(1, *max_overlap * 1.0001);
     const double scale_sto = 1;
 
     if (Verbose) fprintf(stderr," no overlap (overlap = %f), rescale to shrink\n", *max_overlap - 1);
 
-    scale_sta = overlap_scaling(dim, m, x, width, scale_sta, scale_sto, 0.0001, 15);
+    overlap_scaling(dim, m, x, width, scale_sta, scale_sto, 0.0001, 15);
 
     *max_overlap = 1;
     goto RETURN;
@@ -422,13 +433,7 @@ OverlapSmoother OverlapSmoother_new(SparseMatrix A, int m,
   return sm;
 }
 
-void OverlapSmoother_delete(OverlapSmoother sm){
-
-  StressMajorizationSmoother_delete(sm);
-
-}
-
-double OverlapSmoother_smooth(OverlapSmoother sm, int dim, double *x){
+static double OverlapSmoother_smooth(OverlapSmoother sm, int dim, double *x) {
   int maxit_sm = 1;/* only using 1 iteration of stress majorization 
 		      is found to give better results and save time! */
   return StressMajorizationSmoother_smooth(sm, dim, x, maxit_sm);
@@ -438,7 +443,6 @@ double OverlapSmoother_smooth(OverlapSmoother sm, int dim, double *x){
 
 static void scale_to_edge_length(int dim, SparseMatrix A, double *x, double avg_label_size){
   double dist;
-  int i;
 
   if (!A) return;
   dist = average_edge_length(A, dim, x);
@@ -447,25 +451,25 @@ static void scale_to_edge_length(int dim, SparseMatrix A, double *x, double avg_
 
   dist = avg_label_size / fmax(dist, MACHINEACC);
 
-  for (i = 0; i < dim*A->m; i++) x[i] *= dist;
+  for (size_t i = 0; i < (size_t)dim * A->m; i++) x[i] *= dist;
 }
 
-static void print_bounding_box(int n, int dim, double *x){
-  int i, k;
+static void print_bounding_box(size_t n, int dim, double *x) {
+  int k;
 
   double *xmin = gv_calloc(dim, sizeof(double));
   double *xmax = gv_calloc(dim, sizeof(double));
 
-  for (i = 0; i < dim; i++) xmin[i]=xmax[i] = x[i];
+  for (int i = 0; i < dim; i++) xmin[i] = xmax[i] = x[i];
 
-  for (i = 0; i < n; i++){
+  for (size_t i = 0; i < n; i++) {
     for (k = 0; k < dim; k++){
-      xmin[k] = fmin(xmin[k], x[i * dim + k]);
-      xmax[k] = fmax(xmax[k], x[i * dim + k]);
+      xmin[k] = fmin(xmin[k], x[(int)i * dim + k]);
+      xmax[k] = fmax(xmax[k], x[(int)i * dim + k]);
     }
   }
   fprintf(stderr,"bounding box = \n");
-  for (i = 0; i < dim; i++) fprintf(stderr,"{%f,%f}, ",xmin[i], xmax[i]);
+  for (int i = 0; i < dim; i++) fprintf(stderr,"{%f,%f}, ", xmin[i], xmax[i]);
   fprintf(stderr,"\n");
 
   free(xmin);
@@ -475,7 +479,7 @@ static void print_bounding_box(int n, int dim, double *x){
 static int check_convergence(double max_overlap, double res,
                              bool has_penalty_terms, double epsilon) {
   if (!has_penalty_terms)
-    return (max_overlap <= 1);
+    return max_overlap <= 1;
   return res < epsilon;
 }
 
@@ -494,7 +498,6 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
   */
 
   OverlapSmoother sm;
-  int i;
   double LARGE = 100000;
   double avg_label_size, res = LARGE;
   double max_overlap = 0, min_overlap = 999;
@@ -514,8 +517,8 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
 
   if (initial_scaling < 0) {
     avg_label_size = 0;
-    for (i = 0; i < A->m; i++) avg_label_size += label_sizes[i*dim]+label_sizes[i*dim+1];
-    avg_label_size /= A->m;
+    for (size_t i = 0; i < A->m; i++) avg_label_size += label_sizes[(int)i * dim] + label_sizes[(int)i * dim + 1];
+    avg_label_size /= (double)A->m;
     scale_to_edge_length(dim, A, x, -initial_scaling*avg_label_size);
   } else if (initial_scaling > 0){
     scale_to_edge_length(dim, A, x, initial_scaling);
@@ -529,9 +532,10 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
 
   bool has_penalty_terms =
       edge_labeling_scheme != ELSCHEME_NONE && n_constr_nodes > 0;
+  int i;
   for (i = 0; i < ntry; i++){
     if (Verbose) print_bounding_box(A->m, dim, x);
-    sm = OverlapSmoother_new(A, A->m, dim, x, label_sizes, neighborhood_only,
+    sm = OverlapSmoother_new(A, (int)A->m, dim, x, label_sizes, neighborhood_only,
 			     &max_overlap, &min_overlap, edge_labeling_scheme, n_constr_nodes, constr_nodes, A_constr, shrink); 
     if (Verbose) {
       fprintf(stderr,
@@ -585,14 +589,12 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
 void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int ntry, double initial_scaling,
 		    int edge_labeling_scheme, int n_constr_nodes, int *constr_nodes, SparseMatrix A_constr, bool do_shrinking)
 {
-    static int once;
+    static atomic_flag once;
 
     (void)dim;
     (void)A;
     (void)x;
-    // Match the full implementation when sfdp delegates adjustment to
-    // another method (e.g. overlap=scale) or disables it altogether.
-    if (!label_sizes) return;
+    (void)label_sizes;
     (void)ntry;
     (void)initial_scaling;
     (void)edge_labeling_scheme;
@@ -601,8 +603,7 @@ void remove_overlap(int dim, SparseMatrix A, double *x, double *label_sizes, int
     (void)A_constr;
     (void)do_shrinking;
 
-    if (once == 0) {
-	once = 1;
+    if (!atomic_flag_test_and_set(&once)) {
 	agerrorf("remove_overlap: Graphviz not built with triangulation library\n");
     }
 }

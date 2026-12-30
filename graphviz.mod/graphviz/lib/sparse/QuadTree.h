@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -51,16 +51,14 @@ QuadTree QuadTree_new(int dim, double *center, double width, int max_level);
 
 void QuadTree_delete(QuadTree q);
 
-QuadTree QuadTree_add(QuadTree q, double *coord, double weight, int id);/* coord is copied in */
+QuadTree QuadTree_add(QuadTree q, const double *coord, double weight, int id);/* coord is copied in */
 
 void QuadTree_print(FILE *fp, QuadTree q);
 
-QuadTree QuadTree_new_from_point_list(int dim, int n, int max_level, double *coord);
-
-double point_distance(double *p1, double *p2, int dim);
+QuadTree QuadTree_new_from_point_list(int dim, int n, int max_level, const double *coord);
 
 void QuadTree_get_supernodes(QuadTree qt, double bh, double *pt, int nodeid, int *nsuper, 
-			     int *nsupermax, double **center, double **supernode_wgts, double **distances, double *counts);
+			     double **center, double **supernode_wgts, double **distances, double *counts);
 
 void QuadTree_get_repulsive_force(QuadTree qt, double *force, double *x, double bh, double p, double KP, double *counts);
 

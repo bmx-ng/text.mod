@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -55,15 +55,19 @@
 
 */
 
+#include "config.h"
+
 #define STANDALONE
-#include <cgraph/list.h>
+#include <assert.h>
 #include <limits.h>
 #include <sparse/general.h>
 #include <sparse/SparseMatrix.h>
 #include <sparse/mq.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <string.h>
 #include <util/alloc.h>
+#include <util/list.h>
 
 static double get_mq(SparseMatrix A, int *assignment, int *ncluster0, double *mq_in0, double *mq_out0, double **dout0){
   /* given a symmetric matrix representation of a graph and an assignment of nodes into clusters, calculate the modularity quality.
@@ -74,9 +78,9 @@ static double get_mq(SparseMatrix A, int *assignment, int *ncluster0, double *mq
    mq = 2*(mq_in/k - mq_out/(k*(k-1)));
   */
   int ncluster = 0;
-  int n = A->m;
+  const size_t n = A->m;
   bool test_pattern_symmetry_only = false;
-  int *counts, *ia = A->ia, *ja = A->ja, k, i, j, jj;
+  int *counts, *ia = A->ia, *ja = A->ja, k, j, jj;
   double mq_in = 0, mq_out = 0, *a = NULL, Vi, Vj;
   int c;
   double *dout;
@@ -84,27 +88,27 @@ static double get_mq(SparseMatrix A, int *assignment, int *ncluster0, double *mq
 
   assert(SparseMatrix_is_symmetric(A, test_pattern_symmetry_only));
   (void)test_pattern_symmetry_only;
-  assert(A->n == n);
+  assert((size_t)A->n == n);
   if (A->type == MATRIX_TYPE_REAL) a = A->a;
 
   counts = gv_calloc(n, sizeof(int));
 
-  for (i = 0; i < n; i++){
-    assert(assignment[i] >= 0 && assignment[i] < n);
+  for (size_t i = 0; i < n; i++){
+    assert(assignment[i] >= 0 && (size_t)assignment[i] < n);
     if (counts[assignment[i]] == 0) ncluster++;
     counts[assignment[i]]++;
   }
   k = ncluster;
-  assert(ncluster <= n);
+  assert(ncluster <= (int)n);
 
-  for (i = 0; i < n; i++){
+  for (size_t i = 0; i < n; i++){
     assert(assignment[i] < ncluster);
     c = assignment[i];
     Vi = counts[c];
     for (j = ia[i] ; j < ia[i+1]; j++){
       /* ASSUME UNDIRECTED */
       jj = ja[j];
-      if (jj >= i) continue;
+      if (jj >= (int)i) continue;
       assert(assignment[jj] < ncluster);
       Vj = counts[assignment[jj]];
       if (assignment[jj] == c){
@@ -126,10 +130,10 @@ static double get_mq(SparseMatrix A, int *assignment, int *ncluster0, double *mq
 
   /* calculate scaled out degree */
   dout = gv_calloc(n, sizeof(double));
-  for (i = 0; i < n; i++){
+  for (size_t i = 0; i < n; i++){
     for (j = ia[i]; j < ia[i+1]; j++){
       jj = ja[j];
-      if (jj == i) continue;
+      if (jj == (int)i) continue;
       if (a){
 	dout[i] += a[j]/(double) counts[assignment[jj]];
       } else {
@@ -159,8 +163,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_init(SparseMatrix A, in
   assert(A->type == MATRIX_TYPE_REAL);
   assert(SparseMatrix_is_symmetric(A, false));
 
-  if (!A) return NULL;
-  assert(A->m == n);
+  assert(A->m == (size_t)n);
   grid = gv_alloc(sizeof(struct Multilevel_MQ_Clustering_struct));
   grid->level = level;
   grid->n = n;
@@ -222,8 +225,6 @@ static void Multilevel_MQ_Clustering_delete(Multilevel_MQ_Clustering grid){
   free(grid);
 }
 
-DEFINE_LIST(ints, int)
-
 static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ_Clustering grid, int maxcluster){
   int *matching = grid->matching;
   SparseMatrix A = grid->A;
@@ -237,7 +238,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
   double maxgain = 0;
   double total_gain = 0;
 
-  ints_t *neighbors = gv_calloc(n, sizeof(ints_t));
+  LIST(int) *neighbors = gv_calloc(n, sizeof(neighbors[0]));
 
   mq = grid->mq;
   mq_in = grid->mq_in;
@@ -372,8 +373,8 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
       jc = matching[jmax];
       if (jc == UNMATCHED){
 	fprintf(stderr, "maxgain=%f, merge %d, %d\n",maxgain, i, jmax);
-	ints_append(&neighbors[nc], jmax);
-	ints_append(&neighbors[nc], i);
+	LIST_APPEND(&neighbors[nc], jmax);
+	LIST_APPEND(&neighbors[nc], i);
 	dout_new[nc] = dout_i + dout_max;
 	matching[i] = matching[jmax] = nc;
 	wgt_new[nc] = wgt[i] + wgt[jmax];
@@ -381,7 +382,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
 	nc++;
       } else {	
 	fprintf(stderr,"maxgain=%f, merge with existing cluster %d, %d\n",maxgain, i, jc);
-	ints_append(&neighbors[jc], i);
+	LIST_APPEND(&neighbors[jc], i);
 	dout_new[jc] = dout_i + dout_max;
 	wgt_new[jc] += wgt[i];
 	matching[i] = jc;
@@ -394,7 +395,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
     } else {
       fprintf(stderr,"gain: %f -- no gain, skip merging node %d\n", maxgain, i);
       assert(maxgain <= 0);
-      ints_append(&neighbors[nc], i);
+      LIST_APPEND(&neighbors[nc], i);
       matching[i] = nc;
       deg_intra_new[nc] = deg_intra[i];
       wgt_new[nc] = wgt[i];
@@ -404,16 +405,17 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
 
     /* update scaled outdegree of neighbors of i and its merged node/cluster jmax */
     jc = matching[i];
-    for (size_t l = ints_size(&neighbors[jc]) - 1; l != SIZE_MAX; --l) {
-      mask[ints_get(&neighbors[jc], l)] = n + i;
+    for (size_t l = LIST_SIZE(&neighbors[jc]) - 1; l != SIZE_MAX; --l) {
+      mask[LIST_GET(&neighbors[jc], l)] = n + i;
     }
 
-    for (size_t l = ints_size(&neighbors[jc]) - 1; l != SIZE_MAX; --l) {
-      k = ints_get(&neighbors[jc], l);
+    for (size_t l = LIST_SIZE(&neighbors[jc]) - 1; l != SIZE_MAX; --l) {
+      k = LIST_GET(&neighbors[jc], l);
       for (j = ia[k]; j < ia[k+1]; j++){
 	jj = ja[j]; 
 	if (mask[jj] == n+i) continue;/* link to within cluster */
-	if ((jc = matching[jj]) == UNMATCHED){
+	const int match = matching[jj];
+	if (match == UNMATCHED){
 	  if (k == i){
 	    dout[jj] += -a[j]/wgt_i + a[j]/(wgt_i + wgt_jmax);
 	  } else {
@@ -421,9 +423,9 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
 	  }
 	} else {
 	  if (k == i){
-	    dout_new[jc] += -a[j]/wgt_i + a[j]/(wgt_i + wgt_jmax);
+	    dout_new[match] += -a[j] / wgt_i + a[j] / (wgt_i + wgt_jmax);
 	  } else {
-	    dout_new[jc] += -a[j]/wgt_jmax + a[j]/(wgt_i + wgt_jmax);
+	    dout_new[match] += -a[j] / wgt_jmax + a[j] / (wgt_i + wgt_jmax);
 	  }
 	}
       }
@@ -450,7 +452,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
     double one = 1.;
     Multilevel_MQ_Clustering cgrid;
 
-    R0 = SparseMatrix_new(nc, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
+    R0 = SparseMatrix_new((size_t)nc, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
     for (i = 0; i < n; i++){
       jj = matching[i];
       SparseMatrix_coordinate_form_add_entry(R0, jj, i, &one);
@@ -499,7 +501,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_establish(Multilevel_MQ
   }
 
  RETURN:
-  for (i = 0; i < n; i++) ints_free(&neighbors[i]);
+  for (i = 0; i < n; i++) LIST_FREE(&neighbors[i]);
   free(neighbors);
 
   free(deg_inter);
@@ -513,7 +515,7 @@ static Multilevel_MQ_Clustering Multilevel_MQ_Clustering_new(SparseMatrix A0, in
   Multilevel_MQ_Clustering grid;
   SparseMatrix A = A0;
 
-  if (maxcluster <= 0) maxcluster = A->m;
+  if (maxcluster <= 0) maxcluster = (int)A->m;
   if (!SparseMatrix_is_symmetric(A, false) || A->type != MATRIX_TYPE_REAL){
     A = SparseMatrix_get_real_adjacency_matrix_symmetrized(A);
   }
@@ -539,7 +541,7 @@ static void hierachical_mq_clustering(SparseMatrix A, int maxcluster,
   Multilevel_MQ_Clustering grid, cgrid;
   int *matching, i;
   SparseMatrix P;
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
 
   *mq = 0.;
 
@@ -591,7 +593,7 @@ void mq_clustering(SparseMatrix A, int maxcluster,
    */
   SparseMatrix B;
 
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
 
   B = SparseMatrix_symmetrize(A, false);
 
@@ -601,7 +603,7 @@ void mq_clustering(SparseMatrix A, int maxcluster,
 
   B = SparseMatrix_remove_diagonal(B);
 
-  if (B->type != MATRIX_TYPE_REAL) B = SparseMatrix_set_entries_to_real_one(B);
+  assert(B->type == MATRIX_TYPE_REAL);
 
   hierachical_mq_clustering(B, maxcluster, nclusters, assignment, mq);
 

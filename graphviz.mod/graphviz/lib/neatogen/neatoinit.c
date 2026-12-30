@@ -8,9 +8,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -19,9 +19,6 @@
 #include "config.h"
 
 #include <time.h>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
 #include <neatogen/neato.h>
 #include <pack/pack.h>
 #include <neatogen/stress.h>
@@ -34,13 +31,17 @@
 #include <common/utils.h>
 #include <neatogen/sgd.h>
 #include <cgraph/cgraph.h>
-#include <cgraph/gv_ctype.h>
 #include <float.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
 #include <util/bitarray.h>
+#include <util/gv_ctype.h>
+#include <util/gv_math.h>
+#include <util/itos.h>
 #include <util/prisize_t.h>
 #include <util/startswith.h>
 #include <util/strcasecmp.h>
@@ -87,7 +88,7 @@ bool user_pos(attrsym_t *posptr, attrsym_t *pinptr, node_t *np, int nG) {
 	    if (PSinputscale > 0.0) {
 		int i;
 		for (i = 0; i < Ndim; i++)
-		    pvec[i] = pvec[i] / PSinputscale;
+		    pvec[i] /= PSinputscale;
 	    }
 	    if (Ndim > 3)
 		jitter_d(np, nG, 3);
@@ -166,8 +167,8 @@ void neato_cleanup(graph_t * g)
     neato_cleanup_graph(g);
 }
 
-static int numFields(const char *pos) {
-    int cnt = 0;
+static size_t numFields(const char *pos) {
+    size_t cnt = 0;
     char c;
 
     do {
@@ -198,12 +199,11 @@ static cluster_data cluster_map(graph_t *mastergraph, graph_t *g) {
     graph_t *subg;
     node_t *n;
      /* array of arrays of node indices in each cluster */
-    int **cs,*cn;
-    int i,j,nclusters=0;
-    bitarray_t assigned = bitarray_new(agnnodes(g));
+    bitarray_t assigned = bitarray_new(agnnodes_z(g));
     cluster_data cdata = {0};
 
-    cdata.ntoplevel = agnnodes(g);
+    size_t nclusters = 0;
+    cdata.ntoplevel = agnnodes_z(g);
     for (subg = agfstsubg(mastergraph); subg; subg = agnxtsubg(subg)) {
         if (is_a_cluster(subg)) {
             nclusters++;
@@ -211,19 +211,17 @@ static cluster_data cluster_map(graph_t *mastergraph, graph_t *g) {
     }
     cdata.nvars=0;
     cdata.nclusters = nclusters;
-    cs = cdata.clusters = gv_calloc(nclusters, sizeof(int*));
-    cn = cdata.clustersizes = gv_calloc(nclusters, sizeof(int));
+    size_t **cs = cdata.clusters = gv_calloc(nclusters, sizeof(size_t *));
+    size_t *cn = cdata.clustersizes = gv_calloc(nclusters, sizeof(size_t));
     for (subg = agfstsubg(mastergraph); subg; subg = agnxtsubg(subg)) {
         /* clusters are processed by separate calls to ordered_edges */
         if (is_a_cluster(subg)) {
-            int *c;
-
-            *cn = agnnodes(subg);
+            *cn = agnnodes_z(subg);
             cdata.nvars += *cn;
-            c = *cs++ = gv_calloc(*cn++, sizeof(int));
+            size_t *c = *cs++ = gv_calloc(*cn++, sizeof(size_t));
             for (n = agfstnode(subg); n; n = agnxtnode(subg, n)) {
                 node_t *gn;
-                int ind = 0;
+                size_t ind = 0;
                 for (gn = agfstnode(g); gn; gn = agnxtnode(g, gn)) {
                     if(AGSEQ(gn)==AGSEQ(n)) break;
                     ind++;
@@ -235,13 +233,14 @@ static cluster_data cluster_map(graph_t *mastergraph, graph_t *g) {
         }
     }
     cdata.bb = gv_calloc(cdata.nclusters, sizeof(boxf));
-    cdata.toplevel = gv_calloc(cdata.ntoplevel, sizeof(int));
-    for(i=j=0;i<agnnodes(g);i++) {
+    cdata.toplevel = gv_calloc(cdata.ntoplevel, sizeof(size_t));
+    size_t j;
+    for (size_t i = j = 0; i < agnnodes_z(g); i++) {
         if(!bitarray_get(assigned, i)) {
             cdata.toplevel[j++] = i;
         }
     }
-    assert(cdata.ntoplevel == agnnodes(g) - cdata.nvars);
+    assert(cdata.ntoplevel == agnnodes_z(g) - cdata.nvars);
     bitarray_reset(&assigned);
     return cdata;
 }
@@ -257,65 +256,54 @@ static void freeClusterData(cluster_data c) {
 }
 #endif
 
-/* user_spline:
- * Attempt to use already existing pos info for spline
+/* Attempt to use already existing pos info for spline
  * Return 1 if successful, 0 otherwise.
  * Assume E_pos != NULL and ED_spl(e) == NULL.
  */
 static int user_spline(attrsym_t * E_pos, edge_t * e)
 {
-    char *pos;
-    int i, n, npts, nc;
+    int nc;
     pointf *pp;
     double x, y;
-    int sflag = 0, eflag = 0;
+    bool sflag = false, eflag = false;
     pointf sp = { 0, 0 }, ep = { 0, 0};
     bezier *newspl;
-    int more = 1;
-    static bool warned;
+    static atomic_flag warned;
 
-    pos = agxget(e, E_pos);
+    const char *pos = agxget(e, E_pos);
     if (*pos == '\0')
 	return 0;
 
     uint32_t stype, etype;
     arrow_flags(e, &stype, &etype);
-    do {
+    for (bool more = true; more; ) {
 	/* check for s head */
-	i = sscanf(pos, "s,%lf,%lf%n", &x, &y, &nc);
-	if (i == 2) {
-	    sflag = 1;
-	    pos = pos + nc;
-	    sp.x = x;
-	    sp.y = y;
+	if (sscanf(pos, "s,%lf,%lf%n", &x, &y, &nc) == 2) {
+	    sflag = true;
+	    pos += nc;
+	    sp = (pointf){.x = x, .y = y};
 	}
 
 	/* check for e head */
-	i = sscanf(pos, " e,%lf,%lf%n", &x, &y, &nc);
-	if (i == 2) {
-	    eflag = 1;
-	    pos = pos + nc;
-	    ep.x = x;
-	    ep.y = y;
+	if (sscanf(pos, " e,%lf,%lf%n", &x, &y, &nc) == 2) {
+	    eflag = true;
+	    pos += nc;
+	    ep = (pointf){.x = x, .y = y};
 	}
 
-	npts = numFields(pos); // count potential points
-	n = npts;
-	if (n < 4 || n % 3 != 1) {
+	const size_t npts = numFields(pos); // count potential points
+	if (npts < 4 || npts % 3 != 1) {
 	    gv_free_splines(e);
-	    if (!warned) {
-		warned = true;
+	    if (!atomic_flag_test_and_set(&warned)) {
 		agwarningf("pos attribute for edge (%s,%s) doesn't have 3n+1 points\n", agnameof(agtail(e)), agnameof(aghead(e)));
 	    }
 	    return 0;
 	}
-	pointf *ps = gv_calloc(n, sizeof(pointf));
+	pointf *ps = gv_calloc(npts, sizeof(pointf));
 	pp = ps;
-	while (n) {
-	    i = sscanf(pos, "%lf,%lf%n", &x, &y, &nc);
-	    if (i < 2) {
-		if (!warned) {
-		    warned = true;
+	for (size_t n = npts; n > 0; --n) {
+	    if (sscanf(pos, "%lf,%lf%n", &x, &y, &nc) < 2) {
+		if (!atomic_flag_test_and_set(&warned)) {
 		    agwarningf("syntax error in pos attribute for edge (%s,%s)\n", agnameof(agtail(e)), agnameof(aghead(e)));
 		}
 		free(ps);
@@ -323,20 +311,17 @@ static int user_spline(attrsym_t * E_pos, edge_t * e)
 		return 0;
 	    }
 	    pos += nc;
-	    pp->x = x;
-	    pp->y = y;
+	    *pp = (pointf){.x = x, .y = y};
 	    pp++;
-	    n--;
 	}
  	while (gv_isspace(*pos)) pos++;
 	if (*pos == '\0')
-	    more = 0;
+	    more = false;
 	else
 	    pos++;
 
 	/* parsed successfully; create spline */
-	assert(npts >= 0);
-	newspl = new_spline(e, (size_t)npts);
+	newspl = new_spline(e, npts);
 	if (sflag) {
 	    newspl->sflag = stype;
 	    newspl->sp = sp;
@@ -345,11 +330,11 @@ static int user_spline(attrsym_t * E_pos, edge_t * e)
 	    newspl->eflag = etype;
 	    newspl->ep = ep;
 	}
-	for (i = 0; i < npts; i++) {
+	for (size_t i = 0; i < npts; i++) {
 	    newspl->list[i] = ps[i];
 	}
 	free(ps);
-    } while (more);
+    }
 
     if (ED_label(e))
 	set_label(e, ED_label(e), "lp");
@@ -373,8 +358,7 @@ static int user_spline(attrsym_t * E_pos, edge_t * e)
  /* Indicates the amount of edges with position information */
 typedef enum { NoEdges, SomeEdges, AllEdges } pos_edge;
 
-/* nop_init_edges:
- * Check edges for position info.
+/* Check edges for position info.
  * If position info exists, check for edge label positions.
  * Return number of edges with position info.
  */
@@ -383,12 +367,11 @@ static pos_edge nop_init_edges(Agraph_t * g)
     node_t *n;
     edge_t *e;
     int nedges = 0;
-    attrsym_t *E_pos;
 
     if (agnedges(g) == 0)
 	return AllEdges;
 
-    E_pos = agfindedgeattr(g, "pos");
+    attrsym_t *const E_pos = agfindedgeattr(g, "pos");
     if (!E_pos || Nop < 2)
 	return NoEdges;
 
@@ -402,14 +385,11 @@ static pos_edge nop_init_edges(Agraph_t * g)
     if (nedges) {
 	if (nedges == agnedges(g))
 	    return AllEdges;
-	else
-	    return SomeEdges;
-    } else
-	return NoEdges;
+	return SomeEdges;
+    }
+    return NoEdges;
 }
 
-/* freeEdgeInfo:
- */
 static void freeEdgeInfo (Agraph_t * g)
 {
     node_t *n;
@@ -430,28 +410,25 @@ static void freeEdgeInfo (Agraph_t * g)
  * Scans for a correct bb attribute. If available, sets it
  * in the graph and returns 1.
  */
-#define BS "%lf,%lf,%lf,%lf"
-
 static int chkBB(Agraph_t * g, attrsym_t * G_bb, boxf* bbp)
 {
     char *s;
     boxf bb;
 
     s = agxget(g, G_bb);
-    if (sscanf(s, BS, &bb.LL.x, &bb.LL.y, &bb.UR.x, &bb.UR.y) == 4) {
+    if (sscanf(s, "%lf,%lf,%lf,%lf", &bb.LL.x, &bb.LL.y, &bb.UR.x,
+               &bb.UR.y) == 4) {
 	if (bb.LL.y > bb.UR.y) {
 	/* If the LL.y coordinate is bigger than the UR.y coordinate,
          * we assume the input was produced using -y, so we normalize
 	 * the bb.
 	 */
-	    double tmp = bb.LL.y;
-	    bb.LL.y = bb.UR.y;
-	    bb.UR.y = tmp;
+	    SWAP(&bb.LL.y, &bb.UR.y);
 	}
 	*bbp = bb;
 	return 1;
-    } else
-	return 0;
+    }
+    return 0;
 }
 
 static void add_cluster(Agraph_t * g, Agraph_t * subg)
@@ -467,8 +444,7 @@ static void add_cluster(Agraph_t * g, Agraph_t * subg)
 
 static void nop_init_graphs(Agraph_t *, attrsym_t *, attrsym_t *);
 
-/* dfs:
- * Process subgraph subg of parent graph g
+/* Process subgraph subg of parent graph g
  * If subg is a cluster, add its bounding box, if any; attach to
  * cluster array of parent, and recursively initialize subg.
  * If not a cluster, recursively call this function on the subgraphs
@@ -492,8 +468,7 @@ dfs(Agraph_t * subg, Agraph_t * parentg, attrsym_t * G_lp, attrsym_t * G_bb)
     }
 }
 
-/* nop_init_graphs:
- * Read in clusters and graph label info.
+/* Read in clusters and graph label info.
  * A subgraph is a cluster if its name starts with "cluster" and
  * it has a valid bb.
  */
@@ -519,8 +494,7 @@ nop_init_graphs(Agraph_t * g, attrsym_t * G_lp, attrsym_t * G_bb)
     }
 }
 
-/* init_nop:
- * This assumes all nodes have been positioned.
+/* This assumes all nodes have been positioned.
  * It also assumes none of the relevant fields in A*info_t have been set.
  * The input may provide additional position information for
  * clusters, edges and labels. If certain position information
@@ -542,12 +516,12 @@ int init_nop(Agraph_t * g, int adjust)
     attrsym_t *G_lp = agfindgraphattr(g, "lp");
     attrsym_t *G_bb = agfindgraphattr(g, "bb");
     int didAdjust = 0;  /* Have nodes been moved? */
-    int haveBackground;
+    bool haveBackground;
     bool translate = !mapbool(agget(g, "notranslate"));
 
     /* If G_bb not defined, define it */
     if (!G_bb)
-	G_bb = agattr(g, AGRAPH, "bb", "");
+	G_bb = agattr_text(g, AGRAPH, "bb", "");
 
     scan_graph(g);		/* mainly to set up GD_neato_nlist */
     for (i = 0; (np = GD_neato_nlist(g)[i]); i++) {
@@ -563,11 +537,11 @@ int init_nop(Agraph_t * g, int adjust)
     posEdges = nop_init_edges(g);
 
     if (GD_drawing(g)->xdots) {
-	haveBackground = 1;
+	haveBackground = true;
 	GD_drawing(g)->ratio_kind = R_NONE; /* Turn off any aspect change if background present */
     }
     else
-	haveBackground = 0;
+	haveBackground = false;
 
     if (adjust && Nop == 1 && !haveBackground)
 	didAdjust = adjustNodes(g);
@@ -606,7 +580,7 @@ int init_nop(Agraph_t * g, int adjust)
 	    freeEdgeInfo (g);
 	    posEdges = NoEdges;
 	}
-	if (posEdges != AllEdges)
+	if (posEdges != AllEdges || Nop == 3)
 	    spline_edges0(g, false);   /* add edges */
 	else
 	    State = GVSPLINES;
@@ -631,7 +605,7 @@ static int neatoModel(graph_t * g)
 {
     char *p = agget(g, "model");
 
-    if (!p || streq(p, ""))    /* if p is NULL or "" */
+    if (!p || streq(p, ""))
 	return MODEL_SHORTPATH;
     if (streq(p, "circuit"))
 	return MODEL_CIRCUIT;
@@ -640,7 +614,7 @@ static int neatoModel(graph_t * g)
     if (streq(p, "shortpath"))
 	return MODEL_SHORTPATH;
     if (streq(p, "mds")) {
-	if (agattr(g, AGEDGE, "len", 0))
+	if (agattr_text(g, AGEDGE, "len", 0))
 	    return MODEL_MDS;
 	else {
 	    agwarningf(
@@ -655,8 +629,6 @@ static int neatoModel(graph_t * g)
     return MODEL_SHORTPATH;
 }
 
-/* neatoMode:
- */
 static int neatoMode(graph_t * g)
 {
     char *str;
@@ -694,12 +666,9 @@ static int checkEdge(PointMap * pm, edge_t * ep, int idx)
 {
     int i = ND_id(agtail(ep));
     int j = ND_id(aghead(ep));
-    int tmp;
 
     if (i > j) {
-	tmp = i;
-	i = j;
-	j = tmp;
+	SWAP(&i, &j);
     }
     return insertPM(pm, i, j, idx);
 }
@@ -716,13 +685,13 @@ dfsCycle (vtx_data* graph, int i,int mode, node_t* nodes[])
     /* if mode is IPSEP make it an in-edge
      * at both ends, so that an edge constraint won't be generated!
      */
-    double x = mode==MODE_IPSEP?-1.0:1.0;
+    const int8_t x = mode == MODE_IPSEP ? -1 : 1;
 
     np = nodes[i];
     ND_mark(np) = true;
     ND_onstack(np) = true;
     for (size_t e = 1; e < graph[i].nedges; e++) {
-	if (graph[i].edists[e] == 1.0) continue;  /* in edge */
+	if (graph[i].edists[e] == 1) continue; // in edge
 	j = graph[i].edges[e];
 	hp = nodes[j];
 	if (ND_onstack(hp)) {  /* back edge: reverse it */
@@ -730,7 +699,7 @@ dfsCycle (vtx_data* graph, int i,int mode, node_t* nodes[])
             size_t f;
             for (f = 1; f < graph[j].nedges && graph[j].edges[f] != i; f++) ;
             assert (f < graph[j].nedges);
-            graph[j].edists[f] = -1.0;
+            graph[j].edists[f] = -1;
         }
 	else if (!ND_mark(hp)) dfsCycle(graph, j, mode, nodes);
 
@@ -738,9 +707,7 @@ dfsCycle (vtx_data* graph, int i,int mode, node_t* nodes[])
     ND_onstack(np) = false;
 }
 
-/* acyclic:
- * Do a dfs of the vtx_data, looking for cycles, reversing edges.
- */
+/// do a dfs of the vtx_data, looking for cycles, reversing edges
 static void
 acyclic (vtx_data* graph, int nv, int mode, node_t* nodes[])
 {
@@ -760,8 +727,7 @@ acyclic (vtx_data* graph, int nv, int mode, node_t* nodes[])
 }
 #endif
 
-/* makeGraphData:
- * Create sparse graph representation via arrays.
+/* Create sparse graph representation via arrays.
  * Each node is represented by a vtx_data.
  * The index of each neighbor is stored in the edges array;
  * the corresponding edge lengths and weights go on ewgts and eweights.
@@ -786,7 +752,7 @@ static vtx_data *makeGraphData(graph_t * g, int nv, int *nedges, int mode, int m
     edge_t *ep;
     float *eweights = NULL;
 #ifdef DIGCOLA
-    float *edists = NULL;
+    int8_t *edists = NULL;
 #endif
     PointMap *ps = newPM();
     int i, idx;
@@ -795,7 +761,7 @@ static vtx_data *makeGraphData(graph_t * g, int nv, int *nedges, int mode, int m
     bool haveLen = false;
     bool haveWt = false;
     if (model != MODEL_SUBSET) {
-	haveLen = agattr(g, AGEDGE, "len", 0) != NULL;
+	haveLen = agattr_text(g, AGEDGE, "len", 0) != NULL;
 	haveWt = E_weight != 0;
     }
     bool haveDir = mode == MODE_HIER || mode == MODE_IPSEP;
@@ -810,7 +776,7 @@ static vtx_data *makeGraphData(graph_t * g, int nv, int *nedges, int mode, int m
 	eweights = gv_calloc(edges_size, sizeof(float));
 #ifdef DIGCOLA
     if (haveDir)
-	edists = gv_calloc(edges_size, sizeof(float));
+	edists = gv_calloc(edges_size, sizeof(int8_t));
 #endif
 
     i = 0;
@@ -866,7 +832,7 @@ static vtx_data *makeGraphData(graph_t * g, int nv, int *nedges, int mode, int m
                     if(s && startswith(s, "none")) {
                         *edists++ = 0;
                     } else {
-                        *edists++ = np == aghead(ep) ? 1.0 : -1.0;
+                        *edists++ = np == aghead(ep) ? 1 : -1;
                     }
                 }
 #endif
@@ -941,8 +907,7 @@ static void initRegular(graph_t * G, int nG)
 #define REGULAR "regular"
 #define RANDOM  "random"
 
-/* setSeed:
- * Analyze "start" attribute. If unset, return dflt.
+/* Analyze "start" attribute. If unset, return dflt.
  * If it begins with self, regular, or random, return set init to same,
  * else set init to dflt.
  * If init is random, look for value integer suffix to use a seed; if not
@@ -978,23 +943,15 @@ setSeed (graph_t * G, int dflt, long* seedp)
 	long seed;
 	/* Check for seed value */
 	if (!gv_isdigit(*p) || sscanf(p, "%ld", &seed) < 1) {
-#if defined(_WIN32)
 	    seed = (unsigned) time(NULL);
-#else
-	    seed = (unsigned) getpid() ^ (unsigned) time(NULL);
-#endif
-	    agxbuf buf = {0};
-	    agxbprint(&buf, "%ld", seed);
-	    agset(G, "start", agxbuse(&buf));
-	    agxbfree(&buf);
+	    agset(G, "start", ITOS(seed));
 	}
 	*seedp = seed;
     }
     return init;
 }
 
-/* checkExp:
- * Allow various weights for the scale factor in used to calculate stress.
+/* Allow various weights for the scale factor in used to calculate stress.
  * At present, only 1 or 2 are allowed, with 2 the default.
  */
 #define exp_name "stresswt"
@@ -1009,8 +966,7 @@ static int checkExp (graph_t * G)
     return exp;
 }
 
-/* checkStart:
- * Analyzes start attribute, setting seed.
+/* Analyzes start attribute, setting seed.
  * If set,
  *   If start is regular, places nodes and returns INIT_REGULAR.
  *   If start is self, returns INIT_SELF.
@@ -1068,7 +1024,7 @@ void dumpData(graph_t * g, vtx_data * gp, int nv, int ne)
 	if (gp[i].edists) {
 	    fputs("  edists", stderr);
 	    for (size_t j = 0; j < n; j++) {
-		fprintf(stderr, "  %3f", gp[i].edists[j]);
+		fprintf(stderr, "  %" PRId8, gp[i].edists[j]);
 	    }
 	    fputs("\n", stderr);
 	}
@@ -1078,25 +1034,24 @@ void dumpData(graph_t * g, vtx_data * gp, int nv, int ne)
 }
 void dumpClusterData (cluster_data* dp)
 {
-  int i, j, sz;
-
-  fprintf (stderr, "nvars %d nclusters %d ntoplevel %d\n", dp->nvars, dp->nclusters, dp->ntoplevel);
+  fprintf(stderr, "nvars %" PRISIZE_T " nclusters %" PRISIZE_T " ntoplevel %"
+          PRISIZE_T "\n", dp->nvars, dp->nclusters, dp->ntoplevel);
   fprintf (stderr, "Clusters:\n");
-  for (i = 0; i < dp->nclusters; i++) {
-    sz = dp->clustersizes[i];
-    fprintf (stderr, "  [%d] %d vars\n", i, sz);
-    for (j = 0; j < sz; j++)
-      fprintf (stderr, "  %d", dp->clusters[i][j]);
+  for (size_t i = 0; i < dp->nclusters; i++) {
+    const size_t sz = dp->clustersizes[i];
+    fprintf (stderr, "  [%" PRISIZE_T "] %" PRISIZE_T " vars\n", i, sz);
+    for (size_t j = 0; j < sz; j++)
+      fprintf (stderr, "  %" PRISIZE_T, dp->clusters[i][j]);
     fprintf (stderr, "\n");
   }
 
 
   fprintf (stderr, "Toplevel:\n");
-  for (i = 0; i < dp->ntoplevel; i++)
-    fprintf (stderr, "  %d\n", dp->toplevel[i]);
+  for (size_t i = 0; i < dp->ntoplevel; i++)
+    fprintf (stderr, "  %" PRISIZE_T "\n", dp->toplevel[i]);
 
   fprintf (stderr, "Boxes:\n");
-  for (i = 0; i < dp->nclusters; i++) {
+  for (size_t i = 0; i < dp->nclusters; i++) {
     boxf bb = dp->bb[i];
     fprintf (stderr, "  (%f,%f) (%f,%f)\n", bb.LL.x, bb.LL.y, bb.UR.x, bb.UR.y);
   }
@@ -1113,8 +1068,7 @@ void dumpOpts (ipsep_options* opp, int nv)
 }
 #endif
 
-/* majorization:
- * Solve stress using majorization.
+/* Solve stress using majorization.
  * Old neato attributes to incorporate:
  *  weight
  * mode will be MODE_MAJOR, MODE_HIER or MODE_IPSEP
@@ -1122,16 +1076,16 @@ void dumpOpts (ipsep_options* opp, int nv)
 static void
 majorization(graph_t *mg, graph_t * g, int nv, int mode, int model, int dim, adjust_data* am)
 {
+#if !defined(DIGCOLA) || !defined(IPSEPCOLA)
+    (void)mg;
+    (void)am;
+#endif
+
     int ne;
     int rv = 0;
     node_t *v;
     vtx_data *gp;
     node_t** nodes;
-#ifdef DIGCOLA
-#ifdef IPSEPCOLA
-    expand_t margin;
-#endif
-#endif
     int init = checkStart(g, nv, mode == MODE_HIER ? INIT_SELF : INIT_RANDOM);
     int opts = checkExp (g);
 
@@ -1193,7 +1147,7 @@ majorization(graph_t *mg, graph_t * g, int nv, int mode, int model, int dim, adj
                     fprintf(stderr,"Removing overlaps as postprocess...\n");
             }
             else opt.noverlap = 0;
-	    margin = sepFactor (g);
+	    const expand_t margin = sepFactor (g);
  	    /* Multiply by 2 since opt.gap is the gap size, not the margin */
 	    if (margin.doAdd) {
 		opt.gap.x = 2.0*PS2INCH(margin.x);
@@ -1263,8 +1217,7 @@ static void subset_model(Agraph_t * G, int nG)
     freeGraphData(gp);
 }
 
-/* mds_model:
- * Assume the matrix already contains shortest path values.
+/* Assume the matrix already contains shortest path values.
  * Use the actual lengths provided the input for edges.
  */
 static void mds_model(graph_t * g)
@@ -1284,9 +1237,7 @@ static void mds_model(graph_t * g)
     }
 }
 
-/* kkNeato:
- * Solve using gradient descent a la Kamada-Kawai.
- */
+/// solve using gradient descent a la Kamada-Kawai
 static void kkNeato(Agraph_t * g, int nG, int model)
 {
     if (model == MODEL_SUBSET) {
@@ -1318,9 +1269,7 @@ static void kkNeato(Agraph_t * g, int nG, int model)
     solve_model(g, nG);
 }
 
-/* neatoLayout:
- * Use stress optimization to layout a single component
- */
+/// use stress optimization to layout a single component
 static void
 neatoLayout(Agraph_t * mg, Agraph_t * g, int layoutMode, int layoutModel,
   adjust_data* am)
@@ -1348,21 +1297,21 @@ neatoLayout(Agraph_t * mg, Agraph_t * g, int layoutMode, int layoutModel,
 	majorization(mg, g, nG, layoutMode, layoutModel, Ndim, am);
 }
 
-/* addZ;
- * If dimension == 3 and z attribute is declared,
+/* If dimension == 3 and z attribute is declared,
  * attach z value to nodes if not defined.
  */
 static void addZ (Agraph_t* g)
 {
     node_t* n;
-    char    buf[BUFSIZ];
+    agxbuf buf = {0};
 
     if (Ndim >= 3 && N_z) {
 	for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
-	    snprintf(buf, sizeof(buf), "%lf", POINTS_PER_INCH * ND_pos(n)[2]);
-	    agxset(n, N_z, buf);
+	    agxbprint(&buf, "%lf", POINTS_PER_INCH * ND_pos(n)[2]);
+	    agxset(n, N_z, agxbuse(&buf));
 	}
     }
+    agxbfree(&buf);
 }
 
 #ifdef IPSEPCOLA
@@ -1380,8 +1329,7 @@ addCluster (graph_t* g)
 }
 #endif
 
-/* doEdges:
- * Simple wrapper to compute graph's bb, then route edges after
+/* Simple wrapper to compute graph's bb, then route edges after
  * a possible aspect ratio adjustment.
  */
 static void doEdges(Agraph_t* g)
@@ -1390,8 +1338,6 @@ static void doEdges(Agraph_t* g)
     spline_edges0(g, true);
 }
 
-/* neato_layout:
- */
 void neato_layout(Agraph_t * g)
 {
     int layoutMode;
@@ -1402,11 +1348,10 @@ void neato_layout(Agraph_t * g)
     double save_scale = PSinputscale;
 
     if (Nop) {
-	int ret;
 	PSinputscale = POINTS_PER_INCH;
 	neato_init_graph(g);
 	addZ (g);
-	ret = init_nop(g, 1);
+	const int ret = init_nop(g, 1);
 	if (ret < 0) {
 	    agerr(AGPREV, "as required by the -n flag\n");
 	    return;

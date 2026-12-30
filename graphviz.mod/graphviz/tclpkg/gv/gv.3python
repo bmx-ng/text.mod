@@ -1,4 +1,4 @@
-.TH gv 3python "06 December 2024"
+.TH gv 3python "06 December 2026"
 
 .SH NAME
 
@@ -7,8 +7,6 @@ gv_python - graph manipulation in python
 .SH SYNOPSIS
 
 #!/usr/bin/python
-.br
-import sys
 .br
 import gv
 

@@ -1,26 +1,31 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <sfdpgen/Multilevel.h>
 #include <assert.h>
 #include <common/arith.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <util/alloc.h>
+#include <util/prisize_t.h>
+#include <util/random.h>
 
 static const int minsize = 4;
 static const double min_coarsen_factor = 0.75;
 
 static Multilevel Multilevel_init(SparseMatrix A) {
   if (!A) return NULL;
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
   Multilevel grid = gv_alloc(sizeof(struct Multilevel_struct));
   grid->level = 0;
   grid->n = A->n;
@@ -51,26 +56,24 @@ void Multilevel_delete(Multilevel grid){
 }
 
 static void maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(SparseMatrix A, int **cluster, int **clusterp, int *ncluster){
-  int i, ii, j, *ia, *ja, m, n, *p = NULL;
-  (void)n;
+  int j, *ia, *ja;
   double *a, amax = 0;
   int jamax = 0;
-  int *matched, nz, nz0;
-  enum {MATCHED = -1};
+  int nz, nz0;
+  enum {MATCHED = SIZE_MAX};
   int  nsuper, *super = NULL, *superp = NULL;
 
   assert(A);
   assert(A->is_pattern_symmetric);
   ia = A->ia;
   ja = A->ja;
-  m = A->m;
-  n = A->n;
-  assert(n == m);
+  const size_t m = A->m;
+  assert((size_t)A->n == m);
   *cluster = gv_calloc(m, sizeof(int));
   *clusterp = gv_calloc(m + 1, sizeof(int));
-  matched = gv_calloc(m, sizeof(int));
+  size_t *const matched = gv_calloc(m, sizeof(size_t));
 
-  for (i = 0; i < m; i++) matched[i] = i;
+  for (size_t i = 0; i < m; i++) matched[i] = i;
 
   assert(SparseMatrix_is_symmetric(A, false));
   assert(A->type == MATRIX_TYPE_REAL);
@@ -82,7 +85,7 @@ static void maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(S
   nz = 0;
   a = A->a;
 
-  for (i = 0; i < nsuper; i++){
+  for (int i = 0; i < nsuper; i++){
     if (superp[i+1] - superp[i] <= 1) continue;
     nz0 = (*clusterp)[*ncluster];
     for (j = superp[i]; j < superp[i+1]; j++){
@@ -96,13 +99,13 @@ static void maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(S
     if (nz > nz0) (*clusterp)[++(*ncluster)] = nz;
   }
 
-  p = random_permutation(m);
-  for (ii = 0; ii < m; ii++){
-    i = p[ii];
+  size_t *const p = gv_permutation(m);
+  for (size_t ii = 0; ii < m; ii++){
+    const size_t i = p[ii];
     bool first = true;
     if (matched[i] == MATCHED) continue;
     for (j = ia[i]; j < ia[i+1]; j++){
-      if (i == ja[j]) continue;
+      if ((int)i == ja[j]) continue;
       if (matched[ja[j]] != MATCHED && matched[i] != MATCHED){
         if (first) {
           amax = a[j];
@@ -119,15 +122,15 @@ static void maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(S
     if (!first){
         matched[jamax] = MATCHED;
         matched[i] = MATCHED;
-        (*cluster)[nz++] = i;
+        (*cluster)[nz++] = (int)i;
         (*cluster)[nz++] = jamax;
         (*clusterp)[++(*ncluster)] = nz;
     }
   }
 
-  for (i = 0; i < m; i++){
-    if (matched[i] == i){
-      (*cluster)[nz++] = i;
+  for (size_t i = 0; i < m; i++){
+    if (matched[i] == i) {
+      (*cluster)[nz++] = (int)i;
       (*clusterp)[++(*ncluster)] = nz;
     }
   }
@@ -142,32 +145,32 @@ static void maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(S
 
 static void Multilevel_coarsen_internal(SparseMatrix A, SparseMatrix *cA,
                                         SparseMatrix *P, SparseMatrix *R) {
-  int nc, nzc, n, i;
+  int nc, i;
   int *irn = NULL, *jcn = NULL;
   double *val = NULL;
   int j;
   int *cluster=NULL, *clusterp=NULL, ncluster;
 
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
   *cA = NULL;
   *P = NULL;
   *R = NULL;
-  n = A->m;
+  const size_t n = A->m;
 
   maximal_independent_edge_set_heavest_edge_pernode_supernodes_first(A, &cluster, &clusterp, &ncluster);
-  assert(ncluster <= n);
+  assert(ncluster <= (int)n);
   nc = ncluster;
-  if (nc == n || nc < minsize) {
+  if (nc == (int)n || nc < minsize) {
 #ifdef DEBUG_PRINT
     if (Verbose)
-      fprintf(stderr, "nc = %d, nf = %d, minsz = %d, coarsen_factor = %f coarsening stops\n",nc, n, minsize, min_coarsen_factor);
+      fprintf(stderr, "nc = %d, nf = %" PRISIZE_T ", minsz = %d, coarsen_factor = %f coarsening stops\n",nc, n, minsize, min_coarsen_factor);
 #endif
     goto RETURN;
   }
   irn = gv_calloc(n, sizeof(int));
   jcn = gv_calloc(n, sizeof(int));
   val = gv_calloc(n, sizeof(double));
-  nzc = 0; 
+  size_t nzc = 0; 
   for (i = 0; i < ncluster; i++){
     for (j = clusterp[i]; j < clusterp[i+1]; j++){
       assert(clusterp[i+1] > clusterp[i]);
@@ -201,11 +204,11 @@ static void Multilevel_coarsen_internal(SparseMatrix A, SparseMatrix *cA,
 static void Multilevel_coarsen(SparseMatrix A, SparseMatrix *cA,
                                SparseMatrix *P, SparseMatrix *R) {
   SparseMatrix cA0 = A, P0 = NULL, R0 = NULL, M;
-  int nc = 0, n;
+  int nc = 0;
   
   *P = NULL; *R = NULL; *cA = NULL;
 
-  n = A->n;
+  const int n = A->n;
 
   do {/* this loop force a sufficient reduction */
     Multilevel_coarsen_internal(A, &cA0, &P0, &R0);
@@ -242,8 +245,8 @@ void print_padding(int n){
   for (i = 0; i < n; i++) fputs (" ", stderr);
 }
 
-static Multilevel Multilevel_establish(Multilevel grid,
-                                       const Multilevel_control ctrl) {
+static void Multilevel_establish(Multilevel grid,
+                                 const Multilevel_control ctrl) {
   Multilevel cgrid;
   SparseMatrix P, R, A, cA;
 
@@ -261,21 +264,19 @@ static Multilevel Multilevel_establish(Multilevel grid,
     fprintf(stderr, " maxlevel reached, coarsening stops\n");
   }
 #endif
-    return grid;
+    return;
   }
   Multilevel_coarsen(A, &cA, &P, &R);
-  if (!cA) return grid;
+  if (!cA) return;
 
   cgrid = Multilevel_init(cA);
   grid->next = cgrid;
   cgrid->level = grid->level + 1;
-  cgrid->n = cA->m;
+  cgrid->n = (int)cA->m;
   cgrid->P = P;
   grid->R = R;
   cgrid->prev = grid;
-  cgrid = Multilevel_establish(cgrid, ctrl);
-  return grid;
-  
+  Multilevel_establish(cgrid, ctrl);
 }
 
 Multilevel Multilevel_new(SparseMatrix A0,
@@ -288,7 +289,7 @@ Multilevel Multilevel_new(SparseMatrix A0,
     A = SparseMatrix_get_real_adjacency_matrix_symmetrized(A);
   }
   grid = Multilevel_init(A);
-  grid = Multilevel_establish(grid, ctrl);
+  Multilevel_establish(grid, ctrl);
   if (A != A0) grid->delete_top_level_A = true; // be sure to clean up later
   return grid;
 }

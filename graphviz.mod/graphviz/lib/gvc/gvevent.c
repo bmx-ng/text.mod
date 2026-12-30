@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -431,12 +431,10 @@ static int toggle_fit_cb(GVJ_t * job)
     job->fit_mode = !job->fit_mode;
     if (job->fit_mode) {
 	/* FIXME - this code looks wrong */
-	int dflt_width, dflt_height;
-	dflt_width = job->width;
-	dflt_height = job->height;
-	job->zoom =
-	    MIN((double) job->width / (double) dflt_width,
-		(double) job->height / (double) dflt_height);
+	const unsigned dflt_width = job->width;
+	const unsigned dflt_height = job->height;
+	job->zoom = fmin((double)job->width / dflt_width,
+	                 (double)job->height / dflt_height);
 	job->focus.x = 0.0;
 	job->focus.y = 0.0;
 	job->needs_refresh = true;

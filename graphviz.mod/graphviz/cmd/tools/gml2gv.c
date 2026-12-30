@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include "gml2gv.h"
 #include <stdbool.h>
@@ -17,6 +19,7 @@
 #include <getopt.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/debug.h>
 #include <util/exit.h>
 #include <util/unreachable.h>
 
@@ -128,7 +131,6 @@ static char *nameOf(agxbuf *buf, char *name, int cnt) {
 
 int main(int argc, char **argv) {
   Agraph_t *G;
-  Agraph_t *prev = 0;
   FILE *inFile;
   int gcnt, cnt, rv;
   agxbuf buf = {0};
@@ -141,13 +143,9 @@ int main(int argc, char **argv) {
     while ((G = gml_to_gv(nameOf(&buf, gname, gcnt), inFile, cnt, &rv))) {
       cnt++;
       gcnt++;
-      if (prev)
-        agclose(prev);
-      prev = G;
-      if (Verbose)
-        fprintf(stderr, "%s: %d nodes %d edges\n", agnameof(G), agnnodes(G),
-                agnedges(G));
+      GV_INFO("%s: %d nodes %d edges", agnameof(G), agnnodes(G), agnedges(G));
       agwrite(G, outFile);
+      agclose(G);
       fflush(outFile);
     }
   }

@@ -1,17 +1,18 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <common/render.h>
 #include <stdbool.h>
 
-#include <neatogen/mem.h>
 #include <neatogen/hedges.h>
 #include <neatogen/heap.h>
 #include <util/alloc.h>
@@ -23,18 +24,27 @@ struct pq {
   int min;        ///< index of minimum element
 };
 
-static int PQbucket(pq_t *pq, Halfedge *he) {
-    int bucket;
-    double b;
+/// convert a `double` to an `int`, between bounds
+///
+/// @param lower Lower bound to limit to
+/// @param v Value to convert
+/// @param upper Upper bound to limit to
+/// @return A converted value in the range [lower, upper]
+static int clamp(int lower, double v, int upper) {
+  assert(upper >= lower);
+  if (v < lower) {
+    return lower;
+  }
+  if (v > upper) {
+    return upper;
+  }
+  return (int)v;
+}
 
+static int PQbucket(pq_t *pq, Halfedge *he) {
     const double deltay = ymax - ymin;
-    b = (he->ystar - ymin) / deltay * pq->hashsize;
-    if (b < 0)
-	bucket = 0;
-    else if (b >= pq->hashsize)
-	bucket = pq->hashsize - 1;
-    else
-	bucket = b;
+    const int bucket =
+      clamp(0, (he->ystar - ymin) / deltay * pq->hashsize, pq->hashsize - 1);
     if (bucket < pq->min)
 	pq->min = bucket;
     return bucket;
@@ -55,7 +65,6 @@ void PQinsert(pq_t *pq, Halfedge *he, Site *v, double offset) {
     Halfedge *last, *next;
 
     he->vertex = v;
-    ref(v);
     he->ystar = v->coord.y + offset;
     last = &pq->hash[PQbucket(pq, he)];
     while ((next = last->PQnext) != NULL &&
@@ -76,7 +85,6 @@ void PQdelete(pq_t *pq, Halfedge *he) {
 	    last = last->PQnext;
 	last->PQnext = he->PQnext;
 	--pq->count;
-	deref(he->vertex);
 	he->vertex = NULL;
     }
 }

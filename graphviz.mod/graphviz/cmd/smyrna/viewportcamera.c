@@ -1,15 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include "viewportcamera.h"
-#include "gui.h"
+#include "gui/gui.h"
 #include <math.h>
 #include <glcomp/glcompbutton.h>
 #include <glcomp/glcomplabel.h>
@@ -37,10 +39,6 @@ void menu_click_add_camera(void)
     c = add_camera_to_viewport(view);
     c->targetx = view->panx;
     c->targety = view->pany;
-    c->targetz = view->panz;
-    c->x = view->panx;
-    c->y = view->pany;
-    c->z = view->zoom;
 
     c->r = view->zoom * -1;
 }

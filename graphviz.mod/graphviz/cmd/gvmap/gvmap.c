@@ -6,9 +6,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -41,7 +41,6 @@ typedef struct {
     char* cmd;
     char **infiles; 
     FILE* outfile;
-    int dim;
     double shore_depth_tol;
     int nrandom; 
     double bbox_margin;
@@ -51,7 +50,7 @@ typedef struct {
     int color_scheme;
     double line_width;
     char *color_scheme_str;
-    const char *opacity;
+    char opacity[3];
     int improve_contiguity_n;
     int nart;
     bool color_optimize;
@@ -84,15 +83,12 @@ static const char usestr[] =
     -d s - seed used to calculate Fiedler vector for optimal coloring\n\
     -D   - use top-level cluster subgraphs to specify clustering\n\
     -e   - show edges\n\
-    -g c - bounding box color. If not specified, a bounding box is not drawn.\n\
     -h k - number of artificial points added to maintain bridge between endpoints (0)\n\
     -highlight=k - only draw cluster k\n\
     -k   - increase randomness of boundary\n\
-    -l s - specify label\n\
     -m v - bounding box margin. If 0, auto-assigned (0)\n\
     -o <file> - put output in <file> (stdout)\n\
     -O   - do NOT do color assignment optimization that maximizes color difference between neighboring countries\n\
-    -p k - ignored\n\
     -r k - number of random points k used to define sea and lake boundaries. If 0, auto assigned. (0)\n\
     -s v - depth of the sea and lake shores in points. If < 0, auto assigned. (0)\n\
     -t n - improve contiguity up to n times. (0)\n\
@@ -138,13 +134,11 @@ init(int argc, char **argv, params_t* pm)
   int c;
   double s;
   int v, r;
-  char stmp[3];  /* two character string plus '\0' */
 
   pm->outfile = NULL;
-  pm->opacity = NULL;
+  pm->opacity[0] = '\0';
   pm->color_scheme_str = NULL;
   pm->nrandom = -1;
-  pm->dim = 2;
   pm->shore_depth_tol = 0;
   pm->highlight_cluster = 0;
   pm->useClusters = 0;
@@ -167,7 +161,7 @@ init(int argc, char **argv, params_t* pm)
   pm->bbox_margin = 0;
 
   opterr = 0;
-  while ((c = getopt(argc, argv, ":evODQko:m:s:r:p:c:C:l:b:g:t:a:h:z:d:?")) != -1) {
+  while ((c = getopt(argc, argv, ":evODQko:m:s:r:c:C:b:t:a:h:z:d:?")) != -1) {
     switch (c) {
     case 'm':
       if (sscanf(optarg, "%lf", &s) > 0 && s != 0) {
@@ -206,8 +200,6 @@ init(int argc, char **argv, params_t* pm)
         pm->improve_contiguity_n = r;
       }
       break;
-    case 'p': // ignored
-      break;
     case 'k':
       pm->include_OK_points = true;
       break;
@@ -233,9 +225,10 @@ init(int argc, char **argv, params_t* pm)
 	    usage(cmd,1);
       }
       break;
-    case 'c':
+    case 'c': {
+      char stmp[3]; // two character string plus '\0'
       if (sscanf(optarg,"_opacity=%2s", stmp) > 0 && strlen(stmp) == 2){
-        pm->opacity = stmp;
+        memcpy(pm->opacity, stmp, sizeof(pm->opacity));
       } else if (sscanf(optarg, "%d", &r) > 0 && r >= COLOR_SCHEME_NONE &&
                  r <= COLOR_SCHEME_GREY) {
         pm->color_scheme = r;
@@ -247,6 +240,7 @@ init(int argc, char **argv, params_t* pm)
         usage(cmd, 1);
       }
       break;
+    }
     case 'd':
       if (sscanf(optarg,"%d",&v) <= 0){
         usage(cmd,1);
@@ -261,9 +255,6 @@ init(int argc, char **argv, params_t* pm)
       else
         pm->maxcluster = v;
       break;
-    case 'g':
-      // ignored
-      break;
     case 'z': {
       pm->line_color = optarg;
       break;
@@ -274,9 +265,6 @@ init(int argc, char **argv, params_t* pm)
       } else {
         fprintf (stderr, "%s: unexpected argument \"%s\" for -b flag\n", cmd, optarg);
       }
-      break;
-    case 'l':
-      // ignored
       break;
     case ':':
       fprintf(stderr, "gvpack: option -%c missing argument - ignored\n", optopt);
@@ -315,14 +303,14 @@ validateCluster (int n, int* grouping, int clust_num)
 
 /// @return 0 on success
 static int makeMap(SparseMatrix graph, int n, double *x, double *width,
-                   int *grouping, char **labels, float *fsz, float *rgb_r,
+                   int *grouping, float *rgb_r,
                    float *rgb_g, float *rgb_b, params_t *pm, Agraph_t *g) {
-  int dim = pm->dim;
+  const int dim = 2;
   int i;
   SparseMatrix poly_lines, polys, poly_point_map;
   int nverts, *polys_groups;
   double *x_poly;
-  SparseMatrix country_graph;
+  SparseMatrix country_graph = NULL;
   int improve_contiguity_n = pm->improve_contiguity_n;
 #ifdef TIME
   clock_t  cpu;
@@ -337,7 +325,7 @@ static int makeMap(SparseMatrix graph, int n, double *x, double *width,
   if (pm->highlight_cluster) {
     pm->highlight_cluster = validateCluster (n, grouping, pm->highlight_cluster);
   }
-  if (make_map_from_rectangle_groups(pm->include_OK_points, n, dim, x, width,
+  if (make_map_from_rectangle_groups(pm->include_OK_points, n, x, width,
                                      grouping, graph, pm->bbox_margin, nrandom,
                                      &nart, pm->nedgep, pm->shore_depth_tol,
                                      &nverts, &x_poly, &poly_lines, &polys,
@@ -365,10 +353,10 @@ static int makeMap(SparseMatrix graph, int n, double *x, double *width,
      contiguous so we move point positions to improve contiguity */
   if (graph && improve_contiguity_n) {
     for (i = 0; i < improve_contiguity_n; i++){
-      improve_contiguity(n, dim, grouping, poly_point_map, x, graph);
+      improve_contiguity(n, grouping, poly_point_map, x, graph);
       nart = nart0;
       (void)make_map_from_rectangle_groups(pm->include_OK_points,
-				     n, dim, x, width, grouping, graph, pm->bbox_margin, nrandom, &nart, pm->nedgep, 
+				     n, x, width, grouping, graph, pm->bbox_margin, nrandom, &nart, pm->nedgep, 
 				     pm->shore_depth_tol, &nverts, &x_poly, &poly_lines, 
 				     &polys, &polys_groups, &poly_point_map, &country_graph, pm->highlight_cluster);
     }
@@ -380,7 +368,7 @@ static int makeMap(SparseMatrix graph, int n, double *x, double *width,
       
       nart = nart0;
       (void)make_map_from_rectangle_groups(pm->include_OK_points,
-				     n, dim, x, width, grouping, graph, pm->bbox_margin, nrandom, &nart, pm->nedgep, 
+				     n, x, width, grouping, graph, pm->bbox_margin, nrandom, &nart, pm->nedgep, 
 				     pm->shore_depth_tol, &nverts, &x_poly, &poly_lines, 
 				     &polys, &polys_groups, &poly_point_map, &country_graph, pm->highlight_cluster);
     }
@@ -388,11 +376,12 @@ static int makeMap(SparseMatrix graph, int n, double *x, double *width,
   }
 
     Dot_SetClusterColor(g, rgb_r,  rgb_g,  rgb_b, grouping);
-    plot_dot_map(g, n, dim, x, polys, poly_lines, pm->line_width, pm->line_color, x_poly, polys_groups, labels, fsz, rgb_r, rgb_g, rgb_b, pm->opacity,
+    plot_dot_map(g, polys, poly_lines, pm->line_width, pm->line_color, x_poly, polys_groups, rgb_r, rgb_g, rgb_b, pm->opacity,
            (pm->plotedges?graph:NULL), pm->outfile);
   SparseMatrix_delete(polys);
   SparseMatrix_delete(poly_lines);
   SparseMatrix_delete(poly_point_map);
+  SparseMatrix_delete(country_graph);
   free(x_poly);
   free(polys_groups);
   return 0;
@@ -403,22 +392,29 @@ static int mapFromGraph(Agraph_t *g, params_t *pm) {
     SparseMatrix graph;
   int n;
   double* width = NULL;
-  double* x;
-  char** labels = NULL;
-  int* grouping;
+  double *x = NULL;
+  int *grouping = NULL;
   float* rgb_r = NULL;
   float* rgb_g = NULL;
   float* rgb_b = NULL;
-  float* fsz;
 
   initDotIO(g);
-  graph = Import_coord_clusters_from_dot(g, pm->maxcluster, pm->dim, &n, &width, &x, &grouping, 
-					   &rgb_r,  &rgb_g,  &rgb_b,  &fsz, &labels, pm->color_scheme, pm->clusterMethod, pm->useClusters);
-  const int rc = makeMap(graph, n, x, width, grouping, labels, fsz, rgb_r,
-                         rgb_g, rgb_b, pm, g);
+  graph = Import_coord_clusters_from_dot(g, pm->maxcluster, &n, &width, &x, &grouping, 
+					   &rgb_r,  &rgb_g,  &rgb_b, pm->color_scheme, pm->clusterMethod, pm->useClusters);
+  int rc;
+  if (x != NULL) {
+    rc = makeMap(graph, n, x, width, grouping, rgb_r, rgb_g, rgb_b,
+                 pm, g);
+  } else { // the graph was missing position information
+    rc = -1;
+  }
+  SparseMatrix_delete(graph);
   free(rgb_r);
   free(rgb_g);
   free(rgb_b);
+  free(grouping);
+  free(x);
+  free(width);
   return rc;
 }
 

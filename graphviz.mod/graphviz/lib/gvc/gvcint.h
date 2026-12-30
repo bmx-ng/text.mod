@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -19,6 +19,7 @@ extern "C" {
 #include "cdt.h"
 #include "gvcommon.h"
 #include "gvcjob.h"
+#include "gvplugin.h"
 #include "color.h"
 #include <stdbool.h>
 
@@ -156,12 +157,6 @@ extern "C" {
 
 GVCINT_API GVC_t* gvCloneGVC (GVC_t *);
 GVCINT_API void gvFreeCloneGVC (GVC_t *);
-
-#ifdef _WIN32
-#define DIRSEP "\\"
-#else
-#define DIRSEP "/"
-#endif
 
 #undef GVCINT_API
 

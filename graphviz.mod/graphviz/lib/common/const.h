@@ -3,9 +3,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -119,9 +119,6 @@
 #define		TOP		(1<<TOP_IX)
 #define		LEFT		(1<<LEFT_IX)
 
-#define CCW  -1			/* counter clock-wise */
-#define CW    1			/* clock-wise */
-
 /* Obj types  for renderers */
 #define		NONE    0
 #define		NODE    1
@@ -131,18 +128,11 @@
 /* output languages */
 #define		PCL		3	/* Printer Control Language */
 #define		MIF		4	/* Adobe FrameMaker */
-#define		PIC_format	5	/* symbol PIC is used by compilers for 
-					   Position Independent Code */
-#define		TK		15	/* TK canvas */
 
 #define		VTX		21	/* visual thought */
 #define		METAPOST	22
 
 #define		QPDF		30	/* Quartz paged PDF */
-#define		QEPDF		31	/* Quartz embedded PDF */
-
-#define		QBM_FIRST 100	/* first Quartz bitmap format, inclusive */
-#define		QBM_LAST 200	/* last Quartz bitmap format, exclusive */
 
 #define		GVRENDER_PLUGIN	300	/* a plugin supported language */
 #define		NO_SUPPORT	999	/* no support */
@@ -234,11 +224,6 @@ enum {
 #define RGRADIENT 	3
 #define NO_POLY   	4    /* bit flag: if set, do fill only */
 
-/* label types */
-#define LT_NONE 	(0 << 1)
-#define LT_HTML 	(1 << 1)
-#define LT_RECD 	(2 << 1)
-
 /* Flags stored in GD_flags 
  * Bit(s):  0     unused
  *          1-3   EDGETYPE_
@@ -264,8 +249,3 @@ enum {
 #define P_PIN    3		/* position fixed */
 
 #define GAP 4			/* whitespace in POINTS around labels and between peripheries */
-
-/* fontsize at which text is omitted entirely */
-#define FONTSIZE_MUCH_TOO_SMALL 0.15
-/* fontsize at which text is rendered by a simple line */
-#define FONTSIZE_TOO_SMALL 1.5

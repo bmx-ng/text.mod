@@ -1,14 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
+
+#include <util/api.h>
+#include <util/arena.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,26 +23,29 @@ extern "C" {
     typedef struct Halfedge {
 	struct Halfedge *ELleft, *ELright;
 	Edge *ELedge;
-	int ELrefcnt;
 	char ELpm;
 	Site *vertex;
 	double ystar;
 	struct Halfedge *PQnext;
     } Halfedge;
 
-    extern Halfedge *ELleftend, *ELrightend;
+typedef struct {
+  arena_t allocated; ///< outstanding dynamic allocations
+  int hashsize;
+  Halfedge **hash;
+  Halfedge *leftend;
+  Halfedge *rightend;
+} el_state_t;
 
-    extern void ELinitialize(void);
-    extern void ELcleanup(void);
-    extern int right_of(Halfedge *, Point *);
-    extern Site *hintersect(Halfedge *, Halfedge *);
-    extern Halfedge *HEcreate(Edge *, char);
-    extern void ELinsert(Halfedge *, Halfedge *);
-    extern Halfedge *ELleftbnd(Point *);
-    extern void ELdelete(Halfedge *);
-    extern Halfedge *ELleft(Halfedge *), *ELright(Halfedge *);
-    extern Halfedge *ELleftbnd(Point *);
-    extern Site *leftreg(Halfedge *), *rightreg(Halfedge *);
+PRIVATE void ELinitialize(el_state_t *);
+PRIVATE void ELcleanup(el_state_t *);
+PRIVATE Site *hintersect(Halfedge *, Halfedge *, arena_t *);
+PRIVATE Halfedge *HEcreate(el_state_t *, Edge *, char);
+PRIVATE void ELinsert(Halfedge *, Halfedge *);
+PRIVATE Halfedge *ELleftbnd(el_state_t *, Point *);
+PRIVATE void ELdelete(Halfedge *);
+PRIVATE Halfedge *ELleft(Halfedge *), *ELright(Halfedge *);
+PRIVATE Site *leftreg(Halfedge *), *rightreg(Halfedge *);
 
 #ifdef __cplusplus
 }

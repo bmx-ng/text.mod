@@ -17,7 +17,6 @@ Import "graphviz/lib/gvc/*.h"
 Import "graphviz/lib/sfio/*.h"
 Import "graphviz/lib/pathplan/*.h"
 Import "graphviz/lib/agutil/*.h"
-Import "graphviz/lib/vmalloc/*.h"
 Import "graphviz/lib/circogen/*.h"
 Import "graphviz/lib/neatogen/*.h"
 Import "graphviz/lib/xdot/*.h"
@@ -32,7 +31,6 @@ Import "graphviz/lib/cdt/dtdisc.c"
 Import "graphviz/lib/cdt/dtextract.c"
 Import "graphviz/lib/cdt/dtflatten.c"
 Import "graphviz/lib/cdt/dthash.c"
-Import "graphviz/lib/cdt/dtlist.c"
 Import "graphviz/lib/cdt/dtmethod.c"
 Import "graphviz/lib/cdt/dtopen.c"
 Import "graphviz/lib/cdt/dtrenew.c"
@@ -56,7 +54,6 @@ Import "graphviz/lib/cgraph/id.c"
 Import "graphviz/lib/cgraph/imap.c"
 Import "graphviz/lib/cgraph/ingraphs.c"
 Import "graphviz/lib/cgraph/io.c"
-Import "graphviz/lib/cgraph/mem.c"
 Import "graphviz/lib/cgraph/node_induce.c"
 Import "graphviz/lib/cgraph/node.c"
 Import "graphviz/lib/cgraph/obj.c"
@@ -81,7 +78,13 @@ Import "graphviz/lib/pathplan/util.c"
 Import "graphviz/lib/pathplan/visibility.c"
 
 ' util
+Import "graphviz/lib/util/arena.c"
+Import "graphviz/lib/util/base64.c"
+Import "graphviz/lib/util/gv_find_me.c"
 Import "graphviz/lib/util/gv_fopen.c"
+Import "graphviz/lib/util/list.c"
+Import "graphviz/lib/util/random.c"
+Import "graphviz/lib/util/xml.c"
 
 ' gvc
 Import "graphviz/lib/gvc/gvrender.c"
@@ -97,7 +100,6 @@ Import "graphviz/lib/gvc/gvtextlayout.c"
 Import "graphviz/lib/gvc/gvusershape.c"
 Import "graphviz/lib/gvc/gvc.c"
 
-'Import "graphviz/lib/gvc/dot_builtins.c" ' BUILT INS !!!
 
 ' common
 Import "graphviz/lib/common/args.c"
@@ -125,7 +127,6 @@ Import "graphviz/lib/common/textspan_lut.c"
 Import "graphviz/lib/common/textspan.c"
 Import "graphviz/lib/common/timing.c"
 Import "graphviz/lib/common/common_utils.c" ' renamed from utils.c
-Import "graphviz/lib/common/xml.c"
 
 ' plugin
 Import "graphviz/plugin/core/gvloadimage_core.c"
@@ -210,7 +211,6 @@ Import "graphviz/lib/neatogen/legal.c"
 Import "graphviz/lib/neatogen/lu.c"
 Import "graphviz/lib/neatogen/matinv.c"
 Import "graphviz/lib/neatogen/matrix_ops.c"
-Import "graphviz/lib/neatogen/memory.c"
 Import "graphviz/lib/neatogen/multispline.c"
 Import "graphviz/lib/neatogen/neatoinit.c"
 Import "graphviz/lib/neatogen/neatosplines.c"
@@ -244,12 +244,6 @@ Import "graphviz/lib/sfio/sfvscanf.c"
 Import "graphviz/lib/twopigen/twopiinit.c"
 Import "graphviz/lib/twopigen/circle.c"
 
-' vmalloc
-Import "graphviz/lib/vmalloc/vmalloc.c"
-Import "graphviz/lib/vmalloc/vmclear.c"
-Import "graphviz/lib/vmalloc/vmclose.c"
-Import "graphviz/lib/vmalloc/vmopen.c"
-Import "graphviz/lib/vmalloc/vmstrdup.c"
 
 ' xdot
 Import "graphviz/lib/xdot/xdot.c"

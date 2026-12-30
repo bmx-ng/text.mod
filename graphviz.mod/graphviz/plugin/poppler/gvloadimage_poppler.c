@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -21,22 +21,19 @@
 #include <poppler.h>
 #include <cairo.h>
 
-typedef enum {
+enum {
     FORMAT_PDF_CAIRO,
-} format_type;
-
+};
 
 static void gvloadimage_poppler_free(usershape_t *us)
 {
     g_object_unref(us->data);
 }
 
-static PopplerDocument* gvloadimage_poppler_load(GVJ_t * job, usershape_t *us)
-{
+static PopplerDocument *gvloadimage_poppler_load(usershape_t *us) {
     PopplerDocument *document = NULL;
     int num_pages;
 
-    assert(job);
     assert(us);
     assert(us->name);
 
@@ -113,7 +110,7 @@ static void gvloadimage_poppler_cairo(GVJ_t * job, usershape_t *us, boxf b, bool
 {
     (void)filled;
 
-    PopplerDocument* document = gvloadimage_poppler_load(job, us);
+    PopplerDocument *document = gvloadimage_poppler_load(us);
     PopplerPage* page;
 
     cairo_t *cr = job->context; /* target context */

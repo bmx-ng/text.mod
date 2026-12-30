@@ -1,12 +1,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <limits.h>
@@ -15,10 +17,12 @@
 #include <pack/pack.h>
 #include <dotgen/aspect.h>
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
-#include <util/agxbuf.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <util/alloc.h>
+#include <util/debug.h>
+#include <util/itos.h>
 #include <util/streq.h>
 
 static void
@@ -154,6 +158,8 @@ dot_cleanup_graph(graph_t * g)
 	dot_cleanup_graph(subg);
     }
     if (! agbindrec(g, "Agraphinfo_t", 0, true)) return;
+    free(GD_drawing(g));
+    GD_drawing(g) = NULL;
     free (GD_clust(g));
     free (GD_rankleader(g));
 
@@ -186,43 +192,6 @@ void dot_cleanup(graph_t * g)
     }
     dot_cleanup_graph(g);
 }
-
-#ifdef DEBUG
-int
-fastn (graph_t * g)
-{
-    node_t* u;
-    int cnt = 0;
-    for (u = GD_nlist(g); u; u = ND_next(u)) cnt++;
-    return cnt;
-}
-
-#if DEBUG > 1
-static void
-dumpRanks (graph_t * g)
-{
-    int i, j;
-    node_t* u;
-    rank_t *rank = GD_rank(g);
-    int rcnt = 0;
-    for (i = GD_minrank(g); i <= GD_maxrank(g); i++) {
-	fprintf (stderr, "[%d] :", i);
-	for (j = 0; j < rank[i].n; j++) {
-	    u = rank[i].v[j];
-            rcnt++;
-	    if (streq(agnameof(u),"virtual"))
-	        fprintf (stderr, " %x", u);
-	    else
-	        fprintf (stderr, " %s", agnameof(u));
-      
-        }
-	fprintf (stderr, "\n");
-    }
-    fprintf (stderr, "count %d rank count = %d\n", fastn(g), rcnt);
-}
-#endif
-#endif
-
 
 static void
 remove_from_rank (Agraph_t * g, Agnode_t* n)
@@ -267,7 +236,7 @@ removeFill (Agraph_t * g)
 
 }
 
-#define agnodeattr(g,n,v) agattr(g,AGNODE,n,v)
+#define agnodeattr(g,n,v) agattr_text(g,AGNODE,n,v)
 
 static void
 attach_phase_attrs (Agraph_t * g, int maxphase)
@@ -275,23 +244,19 @@ attach_phase_attrs (Agraph_t * g, int maxphase)
     Agsym_t* rk = agnodeattr(g,"rank","");
     Agsym_t* order = agnodeattr(g,"order","");
     Agnode_t* n;
-    agxbuf buf = {0};
 
     for (n = agfstnode(g); n; n = agnxtnode(g,n)) {
 	if (maxphase >= 1) {
-	    agxbprint(&buf, "%d", ND_rank(n));
-	    agxset(n, rk, agxbuse(&buf));
+	    agxset(n, rk, ITOS(ND_rank(n)));
 	}
 	if (maxphase >= 2) {
-	    agxbprint(&buf, "%d", ND_order(n));
-	    agxset(n, order, agxbuse(&buf));
+	    agxset(n, order, ITOS(ND_order(n)));
 	}
     }
-    agxbfree(&buf);
 }
 
-static void dotLayout(Agraph_t * g)
-{
+/// @return 0 on success
+static int dotLayout(Agraph_t *g) {
     int maxphase = late_int(g, agfindgraphattr(g,"phase"), -1, 1);
 
     setEdgeType (g, EDGETYPE_SPLINE);
@@ -300,27 +265,42 @@ static void dotLayout(Agraph_t * g)
     dot_init_subg(g,g);
     dot_init_node_edge(g);
 
+    GV_INFO("Starting phase 1 [dot_rank]");
     dot_rank(g);
     if (maxphase == 1) {
         attach_phase_attrs (g, 1);
-        return;
+        return 0;
     }
-    dot_mincross(g);
+    GV_INFO("Starting phase 2 [dot_mincross]");
+    const int rc = dot_mincross(g);
+    if (rc != 0) {
+        return rc;
+    }
     if (maxphase == 2) {
         attach_phase_attrs (g, 2);
-        return;
+        return 0;
     }
-    dot_position(g);
+    GV_INFO("Starting phase 3 [dot_position]");
+    {
+        const int r = dot_position(g);
+        if (r != 0) {
+            return r;
+        }
+    }
     if (maxphase == 3) {
         attach_phase_attrs (g, 2);  /* positions will be attached on output */
-        return;
+        return 0;
     }
     if (GD_flags(g) & NEW_RANK)
 	removeFill (g);
     dot_sameports(g);
-    dot_splines(g);
+    const int r = dot_splines(g);
+    if (r != 0) {
+	return r;
+    }
     if (mapbool(agget(g, "compound")))
 	dot_compoundEdges(g);
+    return 0;
 }
 
 static void
@@ -338,42 +318,33 @@ initSubg (Agraph_t* sg, Agraph_t* g)
     GD_fontnames(sg) = GD_fontnames(g);
 }
 
-/* attachPos:
- * the packing library assumes all units are in inches stored in ND_pos, so we
+/* the packing library assumes all units are in inches stored in ND_pos, so we
  * have to copy the position info there.
  */
 static void
 attachPos (Agraph_t* g)
 {
     node_t* np;
-    double* ps = gv_calloc(2 * agnnodes(g), sizeof(double));
 
     for (np = agfstnode(g); np; np = agnxtnode(g, np)) {
-	ND_pos(np) = ps;
-	ps[0] = PS2INCH(ND_coord(np).x);
-	ps[1] = PS2INCH(ND_coord(np).y);
-	ps += 2;
+	ND_pos(np) = gv_calloc(2, sizeof(double));
+	ND_pos(np)[0] = PS2INCH(ND_coord(np).x);
+	ND_pos(np)[1] = PS2INCH(ND_coord(np).y);
     }
 }
 
-/* resetCoord:
- * Store new position info from pack library call, stored in ND_pos in inches,
+/* Store new position info from pack library call, stored in ND_pos in inches,
  * back to ND_coord in points.
  */
 static void
 resetCoord (Agraph_t* g)
 {
-    node_t* np = agfstnode(g);
-    double* sp = ND_pos(np);
-    double* ps = sp;
-
-    for (np = agfstnode(g); np; np = agnxtnode(g, np)) {
-	ND_pos(np) = 0;
-	ND_coord(np).x = INCH2PS(ps[0]);
-	ND_coord(np).y = INCH2PS(ps[1]);
-	ps += 2;
+    for (node_t *np = agfstnode(g); np; np = agnxtnode(g, np)) {
+	ND_coord(np).x = INCH2PS(ND_pos(np)[0]);
+	ND_coord(np).y = INCH2PS(ND_pos(np)[1]);
+	free(ND_pos(np));
+	ND_pos(np) = NULL;
     }
-    free (sp);
 }
 
 static void
@@ -398,8 +369,7 @@ copyCluster (Agraph_t* scl, Agraph_t* cl)
     GD_label(scl) = NULL;
 }
 
-/* copyClusterInfo:
- * Copy cluster tree and info from components to main graph.
+/* Copy cluster tree and info from components to main graph.
  * Note that the original clusters have no Agraphinfo_t at this time.
  */
 static void copyClusterInfo(size_t ncc, Agraph_t **ccs, Agraph_t *root) {
@@ -423,11 +393,11 @@ static void copyClusterInfo(size_t ncc, Agraph_t **ccs, Agraph_t *root) {
     } 
 }
 
-/* doDot:
- * Assume g has nodes.
+/* Assume g has nodes.
+ *
+ * @return 0 on success
  */
-static void doDot (Agraph_t* g)
-{
+static int doDot(Agraph_t *g) {
     Agraph_t **ccs;
     Agraph_t *sg;
     pack_info pinfo;
@@ -439,7 +409,10 @@ static void doDot (Agraph_t* g)
 	/* No pack information; use old dot with components
          * handled during layout
          */
-	dotLayout(g);
+	const int rc = dotLayout(g);
+	if (rc != 0) {
+	    return rc;
+	}
     } else {
 	/* fill in default values */
 	if (mode == l_undef) 
@@ -454,14 +427,22 @@ static void doDot (Agraph_t* g)
 	size_t ncc;
 	ccs = cccomps(g, &ncc, 0);
 	if (ncc == 1) {
-	    dotLayout(g);
+	    const int rc = dotLayout(g);
+	    if (rc != 0) {
+		free(ccs);
+		return rc;
+	    }
 	} else if (GD_drawing(g)->ratio_kind == R_NONE) {
 	    pinfo.doSplines = true;
 
 	    for (size_t i = 0; i < ncc; i++) {
 		sg = ccs[i];
 		initSubg (sg, g);
-		dotLayout (sg);
+		const int rc = dotLayout (sg);
+		if (rc != 0) {
+		    free(ccs);
+		    return rc;
+		}
 	    }
 	    attachPos (g);
 	    packSubgraphs(ncc, ccs, g, &pinfo);
@@ -473,21 +454,29 @@ static void doDot (Agraph_t* g)
              * One possibility is to layout nodes, pack, then apply the ratio
              * adjustment. We would then have to re-adjust all positions.
              */
-	    dotLayout(g);
+	    const int rc = dotLayout(g);
+	    if (rc != 0) {
+		free(ccs);
+		return rc;
+	    }
 	}
 
 	for (size_t i = 0; i < ncc; i++) {
-	    free (GD_drawing(ccs[i]));
 	    dot_cleanup_graph(ccs[i]);
 	    agdelete(g, ccs[i]);
 	}
 	free(ccs);
     }
+    return 0;
 }
 
 void dot_layout(Agraph_t * g)
 {
-    if (agnnodes(g)) doDot (g);
+    if (agnnodes(g)) {
+	if (doDot(g) != 0) { // error?
+	    return;
+	}
+    }
     dotneato_postprocess(g);
 }
 

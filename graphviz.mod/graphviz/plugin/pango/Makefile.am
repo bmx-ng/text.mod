@@ -8,7 +8,7 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/lib/gvc \
 	-I$(top_srcdir)/lib/cgraph \
 	-I$(top_srcdir)/lib/cdt \
-	$(PANGOCAIRO_CFLAGS) $(FREETYPE2_CFLAGS) $(LIBGVC_CFLAGS)
+	$(PANGOCAIRO_CFLAGS) $(PANGOFT2_CFLAGS) $(FREETYPE2_CFLAGS)
 
 noinst_HEADERS = gvplugin_pango.h gvgetfontlist.h
 
@@ -33,6 +33,7 @@ libgvplugin_pango_la_SOURCES = $(libgvplugin_pango_C_la_SOURCES)
 libgvplugin_pango_la_LIBADD = \
 	$(top_builddir)/lib/gvc/libgvc.la \
 	$(top_builddir)/lib/cgraph/libcgraph.la \
+	$(top_builddir)/lib/util/libutil_C.la \
 	$(PANGOCAIRO_LIBS) $(PANGOFT2_LIBS) $(MATH_LIBS)
 
 if WITH_WIN32

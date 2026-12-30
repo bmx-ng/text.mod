@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
+#include <util/gv_math.h>
 
 #include <gvc/gvplugin_loadimage.h>
 #include "gvplugin_gdiplus.h"
@@ -44,10 +45,7 @@ static std::vector<wchar_t> utf8_to_utf16(const char *s) {
   return utf16;
 }
 
-static Image* gdiplus_loadimage(GVJ_t * job, usershape_t *us)
-{
-    assert(job);
-    (void)job;
+static Image *gdiplus_loadimage(usershape_t *us) {
     assert(us);
     assert(us->name);
 
@@ -77,9 +75,11 @@ static Image* gdiplus_loadimage(GVJ_t * job, usershape_t *us)
 static void gdiplus_loadimage_gdiplus(GVJ_t * job, usershape_t *us, boxf b, bool)
 {
 	/* get the image from usershape details, then blit it to the context */
-	if (Image *image = gdiplus_loadimage(job, us)) {
+	if (Image *image = gdiplus_loadimage(us)) {
+		assert(job != nullptr);
 		auto g = reinterpret_cast<Graphics*>(job->context);
-		g->DrawImage(image, RectF(b.LL.x, b.LL.y, b.UR.x - b.LL.x, b.UR.y - b.LL.y));
+		g->DrawImage(image, RectF(d2f(b.LL.x), d2f(b.LL.y), d2f(b.UR.x - b.LL.x),
+		                          d2f(b.UR.y - b.LL.y)));
 	}
 }
 

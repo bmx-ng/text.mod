@@ -1,17 +1,16 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
 #pragma once
 
-#include <cgraph/list.h>
-#include <stdlib.h>
+#include <util/list.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,12 +26,7 @@ extern "C" {
 	char *action;
     } case_info;
 
-static inline void free_case_info(case_info c) {
-  free(c.guard);
-  free(c.action);
-}
-
-DEFINE_LIST_WITH_DTOR(case_infos, case_info, free_case_info)
+typedef LIST(case_info) case_infos_t;
 
     typedef struct {
 	int l_beging;
@@ -41,7 +35,7 @@ DEFINE_LIST_WITH_DTOR(case_infos, case_info, free_case_info)
 	case_infos_t edge_stmts;
     } parse_block; 
 
-DEFINE_LIST(parse_blocks, parse_block)
+typedef LIST(parse_block) parse_blocks_t;
 
     typedef struct {
 	char *source;

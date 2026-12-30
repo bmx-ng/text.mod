@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -15,45 +15,29 @@
 #include <windows.h>
 #include <windowsx.h>
 #endif
-#include "frmobjectui.h"
+#include "glexpose.h"
 #include "gltemplate.h"
-#include "gui.h"
+#include "glutrender.h"
+#include "gui/frmobjectui.h"
+#include "gui/gui.h"
+#include "gui/menucallbacks.h"
 #include "gvprpipe.h"
-#include "menucallbacks.h"
-#include "support.h"
 #include "viewport.h"
+#include <assert.h>
 #include <glade/glade.h>
 #include <gtk/gtk.h>
 #include <gtk/gtkgl.h>
-#ifdef ENABLE_NLS
-#include "libintl.h"
-#endif
-#include "glexpose.h"
-#include "glutrender.h"
-#include <assert.h>
 
 #include <getopt.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <util/agxbuf.h>
 #include <util/alloc.h>
 #include <util/exit.h>
+#include <util/gv_find_me.h>
+#include <util/path.h>
 
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-
-#ifdef __FreeBSD__
-#include <sys/sysctl.h>
-#include <sys/types.h>
-#endif
-
-#if !defined(_WIN32)
-#include <unistd.h>
-#endif
-
-static char *smyrnaDir; /* path to directory containin smyrna data files */
+static char *smyrnaDir; ///< path to directory containing smyrna data files
 static char *smyrnaGlade;
 
 /* smyrnaPath:
@@ -63,24 +47,14 @@ static char *smyrnaGlade;
  * and constructs a complete pathname.
  * The returned string is malloced, so the application should free
  * it later.
- * Returns NULL on error.
  */
 char *smyrnaPath(char *suffix) {
-  static size_t baselen;
-#ifdef _WIN32
-  char *pathSep = "\\";
-#else
-  char *pathSep = "/";
-#endif
+  const char pathSep = PATH_SEPARATOR;
   assert(smyrnaDir);
 
-  if (baselen == 0) {
-    baselen = strlen(smyrnaDir) + 2;
-  }
-  size_t len = baselen + strlen(suffix);
-  char *buf = gv_calloc(len, sizeof(char));
-  snprintf(buf, len, "%s%s%s", smyrnaDir, pathSep, suffix);
-  return buf;
+  agxbuf buf = {0};
+  agxbprint(&buf, "%s%c%s", smyrnaDir, pathSep, suffix);
+  return agxbdisown(&buf);
 }
 
 static char *useString = "Usage: smyrna [-v?] <file>\n\
@@ -178,149 +152,15 @@ static void windowedMode(int argc, char *argv[]) {
     gtk_main();
 }
 
-#if !defined(__APPLE__) && !defined(_WIN32)
-/// `readlink`-alike but dynamically allocates
-static char *readln(const char *path) {
-
-  char *resolved = NULL;
-  size_t size = 0;
-
-  while (true) {
-
-    // expand target buffer
-    resolved = gv_realloc(resolved, size, size == 0 ? 1024 : (size * 2));
-    size = size == 0 ? 1024 : (size * 2);
-
-    // attempt to resolve
-    {
-      ssize_t written = readlink(path, resolved, size);
-      if (written < 0) {
-        break;
-      }
-      if ((size_t)written < size) {
-        // success
-        resolved[written] = '\0';
-        return resolved;
-      }
-    }
-  }
-
-  // failed
-  free(resolved);
-  return NULL;
-}
-#endif
-
-/// find an absolute path to the current executable
-static char *find_me(void) {
-
-  // macOS
-#ifdef __APPLE__
-  {
-    // determine how many bytes we will need to allocate
-    uint32_t buf_size = 0;
-    int rc = _NSGetExecutablePath(NULL, &buf_size);
-    assert(rc != 0);
-    assert(buf_size > 0);
-
-    char *path = gv_alloc(buf_size);
-
-    // retrieve the actual path
-    if (_NSGetExecutablePath(path, &buf_size) < 0) {
-      fprintf(stderr, "failed to get path for executable.\n");
-      graphviz_exit(EXIT_FAILURE);
-    }
-
-    // try to resolve any levels of symlinks if possible
-    while (true) {
-      char *buf = readln(path);
-      if (buf == NULL)
-        return path;
-
-      free(path);
-      path = buf;
-    }
-  }
-#elif defined(_WIN32)
-  {
-    char *path = NULL;
-    size_t path_size = 0;
-    int rc = 0;
-
-    do {
-      size_t size = path_size == 0 ? 1024 : (path_size * 2);
-      path = gv_realloc(path, path_size, size);
-      path_size = size;
-
-      rc = GetModuleFileName(NULL, path, path_size);
-      if (rc == 0) {
-        fprintf(stderr, "failed to get path for executable.\n");
-        graphviz_exit(EXIT_FAILURE);
-      }
-
-    } while (rc == path_size);
-
-    return path;
-  }
-#else
-
-  // Linux
-  char *path = readln("/proc/self/exe");
-  if (path != NULL)
-    return path;
-
-  // DragonFly BSD, FreeBSD
-  path = readln("/proc/curproc/file");
-  if (path != NULL)
-    return path;
-
-  // NetBSD
-  path = readln("/proc/curproc/exe");
-  if (path != NULL)
-    return path;
-
-// /proc-less FreeBSD
-#ifdef __FreeBSD__
-  {
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
-    static const size_t MIB_LENGTH = sizeof(mib) / sizeof(mib[0]);
-
-    do {
-      // determine how long the path is
-      size_t buf_size = 0;
-      if (sysctl(mib, MIB_LENGTH, NULL, &buf_size, NULL, 0) < 0) {
-        break;
-      }
-      assert(buf_size > 0);
-
-      // make enough space for the target path
-      char *buf = gv_alloc(buf_size);
-
-      // resolve it
-      if (sysctl(mib, MIB_LENGTH, buf, &buf_size, NULL, 0) == 0) {
-        return buf;
-      }
-      free(buf);
-    } while (0);
-  }
-#endif
-#endif
-
-  fprintf(stderr, "failed to get path for executable.\n");
-  graphviz_exit(EXIT_FAILURE);
-}
-
 /// find an absolute path to where Smyrna auxiliary files are stored
 static char *find_share(void) {
 
-#ifdef _WIN32
-  const char PATH_SEPARATOR = '\\';
-#else
-  const char PATH_SEPARATOR = '/';
-#endif
-
   // find the path to the `smyrna` binary
-  char *smyrna_exe = find_me();
+  char *smyrna_exe = gv_find_me();
+  if (smyrna_exe == NULL) {
+    fputs("failed to find path to self\n", stderr);
+    graphviz_exit(EXIT_FAILURE);
+  }
 
   // assume it is of the form …/bin/smyrna[.exe] and construct
   // …/share/graphviz/smyrna
@@ -369,11 +209,6 @@ int main(int argc, char *argv[]) {
 #else
   package_locale_dir = g_build_filename(smyrnaDir, "locale", NULL);
 #endif /* # */
-#ifdef ENABLE_NLS
-  bindtextdomain(GETTEXT_PACKAGE, package_locale_dir);
-  bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
-  textdomain(GETTEXT_PACKAGE);
-#endif
   view = gv_alloc(sizeof(ViewInfo));
   init_viewport(view);
   view->initFileName = parseArgs(argc, argv, view);

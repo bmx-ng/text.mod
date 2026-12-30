@@ -1,40 +1,32 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
+#include <assert.h>
 #include <neatogen/neato.h>
-#include <neatogen/mem.h>
 #include <neatogen/info.h>
 #include <neatogen/edges.h>
 #include <math.h>
-
+#include <stddef.h>
+#include <util/arena.h>
 
 double pxmin, pxmax, pymin, pymax;	/* clipping window */
 
-static Freelist efl;
-
-void edgeinit(void)
-{
-    freeinit(&efl, sizeof(Edge));
-}
-
-Edge *gvbisect(Site * s1, Site * s2)
-{
+Edge *gvbisect(Site *s1, Site *s2, arena_t *allocator) {
+    assert(allocator != NULL);
     double dx, dy, adx, ady;
-    Edge *newedge;
-
-    newedge = getfree(&efl);
+    Edge *newedge = ARENA_NEW(allocator, Edge);
 
     newedge->reg[0] = s1;
     newedge->reg[1] = s2;
-    ref(s1);
-    ref(s2);
     newedge->ep[0] = NULL;
     newedge->ep[1] = NULL;
 
@@ -52,9 +44,9 @@ Edge *gvbisect(Site * s1, Site * s2)
 	newedge->b = 1.0;
 	newedge->a = dx / dy;
 	newedge->c /= dy;
-    };
+    }
 
-    return (newedge);
+    return newedge;
 }
 
 
@@ -115,19 +107,19 @@ void clip_line(Edge * e)
 	if (x1 > pxmax) {
 	    x1 = pxmax;
 	    y1 = (e->c - x1) / e->b;
-	};
+	}
 	if (x1 < pxmin) {
 	    x1 = pxmin;
 	    y1 = (e->c - x1) / e->b;
-	};
+	}
 	if (x2 > pxmax) {
 	    x2 = pxmax;
 	    y2 = (e->c - x2) / e->b;
-	};
+	}
 	if (x2 < pxmin) {
 	    x2 = pxmin;
 	    y2 = (e->c - x2) / e->b;
-	};
+	}
     } else {
 	if (s1 != NULL) {
 	    x1 = s1->coord.x;
@@ -164,32 +156,29 @@ void clip_line(Edge * e)
 	if (y1 > pymax) {
 	    y1 = pymax;
 	    x1 = (e->c - y1) / e->a;
-	};
+	}
 	if (y1 < pymin) {
 	    y1 = pymin;
 	    x1 = (e->c - y1) / e->a;
-	};
+	}
 	if (y2 > pymax) {
 	    y2 = pymax;
 	    x2 = (e->c - y2) / e->a;
-	};
+	}
 	if (y2 < pymin) {
 	    y2 = pymin;
 	    x2 = (e->c - y2) / e->a;
-	};
+	}
     }
 
     doSeg(e, x1, y1, x2, y2);
 }
 
-void endpoint(Edge * e, int lr, Site * s, int clip)
-{
+void endpoint(Edge *e, int lr, Site *s, arena_t *allocator, bool clip) {
+    assert(allocator != NULL);
     e->ep[lr] = s;
-    ref(s);
     if (e->ep[re - lr] == NULL)
 	return;
     if (clip) clip_line(e);
-    deref(e->reg[le]);
-    deref(e->reg[re]);
-    makefree(e, &efl);
+    gv_arena_free(allocator, e, sizeof(*e));
 }

@@ -1,17 +1,16 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 
 """
-(brewer_lib, svgcolor_lib, color_names) → colortbl.h generator
+(brewer_colors, svgcolor_names, color_names) → colortbl.h generator
 """
 
 import argparse
 import locale
 import re
 import sys
-from typing import List, Tuple
 
 
-def rgb_to_hsv(r: int, g: int, b: int) -> Tuple[int, int, int]:
+def rgb_to_hsv(r: int, g: int, b: int) -> tuple[int, int, int]:
     """transform an RGB color into HSV format"""
 
     r /= 255.0
@@ -48,7 +47,7 @@ def rgb_to_hsv(r: int, g: int, b: int) -> Tuple[int, int, int]:
     return int(h / 360.0 * 255.0), int(s * 255.0), int(v * 255.0)
 
 
-def main(args: List[str]) -> int:
+def main(args: list[str]) -> int:
     """entry point"""
 
     # avoid sorting issues due to locale differences
@@ -57,12 +56,12 @@ def main(args: List[str]) -> int:
     # parse command line arguments
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "brewer_lib",
+        "brewer_colors",
         type=argparse.FileType("rt"),
         help="input Brewer color table entries",
     )
     parser.add_argument(
-        "svgcolor_lib",
+        "svgcolor_names",
         type=argparse.FileType("rt"),
         help="input SVG color table entries",
     )
@@ -80,8 +79,8 @@ def main(args: List[str]) -> int:
 
     # collect all color entries
     entries = (
-        options.brewer_lib.readlines()
-        + options.svgcolor_lib.readlines()
+        options.brewer_colors.readlines()
+        + options.svgcolor_names.readlines()
         + options.color_names.readlines()
     )
 
@@ -91,6 +90,9 @@ def main(args: List[str]) -> int:
     for entry in entries:
         # ignore blank lines
         if entry.strip() == "":
+            continue
+        # ignore commented lines
+        if re.match(r"\s*#", entry) is not None:
             continue
 
         # extract fields of the entry

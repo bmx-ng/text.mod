@@ -12,22 +12,25 @@
 /*
  * Copyright (c) 2011 AT&T Intellectual Property
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Authors: Stephen North, Emden Gansner
  * Contributors: Details at https://graphviz.org
  */
 
+#include "config.h"
+
 #include <cgraph/cghdr.h>
-#include <cgraph/list.h>
+#include <cgraph/node_set.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <util/alloc.h>
+#include <util/list.h>
 
 typedef struct {
   bool on_stack : 1;
@@ -44,7 +47,7 @@ static unsigned char uchar_min(unsigned char a, unsigned char b) {
   return b;
 }
 
-DEFINE_LIST(edge_stack, Agedge_t *)
+typedef LIST(Agedge_t *) edge_stack_t;
 
 static void push(edge_stack_t *sp, Agedge_t *ep, nodeinfo_t *ninfo) {
 
@@ -52,17 +55,17 @@ static void push(edge_stack_t *sp, Agedge_t *ep, nodeinfo_t *ninfo) {
   ON_STACK(ninfo, aghead(ep)) = true;
 
   // insert the new edge
-  edge_stack_push_back(sp, ep);
+  LIST_PUSH_BACK(sp, ep);
 }
 
 static Agedge_t *pop(edge_stack_t *sp, nodeinfo_t *ninfo) {
 
-  if (edge_stack_is_empty(sp)) {
+  if (LIST_IS_EMPTY(sp)) {
     return NULL;
   }
 
   // remove the top
-  Agedge_t *e = edge_stack_pop_back(sp);
+  Agedge_t *e = LIST_POP_BACK(sp);
 
   // mark it as no longer on the stack
   ON_STACK(ninfo, aghead(e)) = false;
@@ -72,11 +75,11 @@ static Agedge_t *pop(edge_stack_t *sp, nodeinfo_t *ninfo) {
 
 static Agedge_t *top(edge_stack_t *sp) {
 
-  if (edge_stack_is_empty(sp)) {
+  if (LIST_IS_EMPTY(sp)) {
     return NULL;
   }
 
-  return *edge_stack_back(sp);
+  return *LIST_BACK(sp);
 }
 
 /* Main function for transitive reduction.
@@ -173,7 +176,7 @@ static int dfs(Agnode_t *n, nodeinfo_t *ninfo, int warn,
       agdelete(g, e);
     }
   }
-  edge_stack_free(&estk);
+  LIST_FREE(&estk);
   return warn;
 }
 
@@ -181,25 +184,21 @@ static int dfs(Agnode_t *n, nodeinfo_t *ninfo, int warn,
  * complexity is O(|V||E|).
  */
 void graphviz_tred(Agraph_t *g, const graphviz_tred_options_t *opts) {
-  Agnode_t *n;
   int cnt = 0;
   int warn = 0;
-  time_t secs;
   time_t total_secs = 0;
-  nodeinfo_t *ninfo;
-  size_t infosize;
 
-  infosize = (agnnodes(g) + 1) * sizeof(nodeinfo_t);
-  ninfo = gv_alloc(infosize);
+  const size_t infosize = (node_set_size(g->n_id) + 1) * sizeof(nodeinfo_t);
+  nodeinfo_t *const ninfo = gv_alloc(infosize);
 
   if (opts->Verbose && opts->err != NULL)
     fprintf(stderr, "Processing graph %s\n", agnameof(g));
-  for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
+  for (Agnode_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
     memset(ninfo, 0, infosize);
     const time_t start = time(NULL);
     warn = dfs(n, ninfo, warn, opts);
     if (opts->Verbose) {
-      secs = time(NULL) - start;
+      const time_t secs = time(NULL) - start;
       total_secs += secs;
       cnt++;
       if (cnt % 1000 == 0 && opts->err != NULL) {

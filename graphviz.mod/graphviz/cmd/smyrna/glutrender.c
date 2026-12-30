@@ -1,19 +1,21 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include "glutrender.h"
 #include "viewport.h"
 #include "arcball.h"
-#include "appmouse.h"
+#include "gui/appmouse.h"
 #include "glexpose.h"
-#include "glcompui.h"
+#include "gui/glcompui.h"
 #include <util/exit.h>
 
     /*call backs */
@@ -42,19 +44,16 @@ static glMouseButtonType getGlCompMouseType(int n)
 
 static void cb_reshape(int width, int height)
 {
-    int vPort[4];
     float aspect;
     view->w = width;
     view->h = height;
     if (view->widgets)
 	glcompsetUpdateBorder(view->widgets, view->w, view->h);
     glViewport(0, 0, view->w, view->h);
-    /* get current viewport */
-    glGetIntegerv(GL_VIEWPORT, vPort);
     /* setup various opengl things that we need */
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    init_arcBall(view->arcball, view->w, view->h);
+    *view->arcball = init_arcBall(view->w, view->h);
     if (view->w > view->h) {
 	aspect = (float) view->w / (float) view->h;
 	glOrtho(-aspect * GL_VIEWPORT_FACTOR, aspect * GL_VIEWPORT_FACTOR,

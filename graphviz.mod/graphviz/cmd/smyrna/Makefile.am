@@ -8,7 +8,6 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/lib/gvpr \
 	-I$(top_srcdir)/lib/common \
 	-I$(top_srcdir)/lib/pathplan \
-	-I$(top_srcdir)/cmd/smyrna/gui \
 	$(GTK_CFLAGS:-I%=-isystem%) \
 	$(GLUT_CFLAGS) $(GTKGLEXT_CFLAGS) $(GLADE_CFLAGS) $(FREETYPE2_CFLAGS) $(GTS_CFLAGS) $(XRENDER_CFLAGS)
 
@@ -30,7 +29,7 @@ noinst_HEADERS = arcball.h draw.h glexpose.h \
 	hotkeymap.h polytess.h selectionfuncs.h \
 	smyrna_utils.h smyrnadefs.h topfisheyeview.h \
 	topviewfuncs.h tvnodes.h \
-	viewport.h viewportcamera.h support.h \
+	viewport.h viewportcamera.h \
 	gui/datalistcallbacks.h gui/frmobjectui.h \
 	gui/glcompui.h gui/gui.h gui/menucallbacks.h \
 	gui/toolboxcallbacks.h gui/topviewsettings.h gvprpipe.h hier.h glutrender.h

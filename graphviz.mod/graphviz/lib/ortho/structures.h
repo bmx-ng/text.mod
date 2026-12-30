@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -12,10 +12,11 @@
 
 #include "types.h"
 #include "cgraph.h"
-#include <cgraph/list.h>
 #include <ortho/rawgraph.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <util/list.h>
+#include <util/optional.h>
 
 typedef struct {
     double p1, p2;
@@ -39,8 +40,8 @@ typedef struct segment {
   double comm_coord;  /* the common coordinate */
   paird p;      /* end points */
   bend l1, l2; 
-  size_t ind_no; ///< index number of this segment in its channel
-  int track_no;    /* track number assigned in the channel */
+  OPTIONAL(size_t) ind_no; ///< index number of this segment in its channel
+  OPTIONAL(int) track_no;  ///< track number assigned in the channel
   struct segment* prev;
   struct segment* next;
 } segment;
@@ -50,7 +51,7 @@ typedef struct {
   segment* segs;
 } route;
 
-DEFINE_LIST(seg_list, segment *)
+typedef LIST(segment *) seg_list_t;
 
 typedef struct {
   Dtlink_t link;

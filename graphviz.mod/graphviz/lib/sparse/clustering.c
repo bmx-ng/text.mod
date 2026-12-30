@@ -1,14 +1,17 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #define STANDALONE
+#include <assert.h>
 #include <math.h>
 #include <sparse/general.h>
 #include <sparse/SparseMatrix.h>
@@ -22,8 +25,7 @@ static Multilevel_Modularity_Clustering Multilevel_Modularity_Clustering_init(Sp
   assert(A->type == MATRIX_TYPE_REAL);
   assert(SparseMatrix_is_symmetric(A, false));
 
-  if (!A) return NULL;
-  assert(A->m == n);
+  assert(A->m == (size_t)n);
   Multilevel_Modularity_Clustering grid = gv_alloc(sizeof(struct Multilevel_Modularity_Clustering_struct));
   grid->level = level;
   grid->n = n;
@@ -204,7 +206,7 @@ static Multilevel_Modularity_Clustering Multilevel_Modularity_Clustering_establi
     double one = 1.;
     Multilevel_Modularity_Clustering cgrid;
 
-    R0 = SparseMatrix_new(nc, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
+    R0 = SparseMatrix_new((size_t)nc, n, 1, MATRIX_TYPE_REAL, FORMAT_COORD);
     for (i = 0; i < n; i++){
       jj = matching[i];
       SparseMatrix_coordinate_form_add_entry(R0, jj, i, &one);
@@ -297,7 +299,7 @@ static void hierachical_modularity_clustering(SparseMatrix A, int ncluster_targe
   Multilevel_Modularity_Clustering grid, cgrid;
   int *matching, i;
   SparseMatrix P;
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
 
   *modularity = 0.;
 
@@ -355,7 +357,7 @@ void modularity_clustering(SparseMatrix A, bool inplace, int ncluster_target,
    */
   SparseMatrix B;
 
-  assert(A->m == A->n);
+  assert(A->m == (size_t)A->n);
 
   B = SparseMatrix_symmetrize(A, false);
 
@@ -365,7 +367,7 @@ void modularity_clustering(SparseMatrix A, bool inplace, int ncluster_target,
 
   B = SparseMatrix_remove_diagonal(B);
 
-  if (B->type != MATRIX_TYPE_REAL) B = SparseMatrix_set_entries_to_real_one(B);
+  assert(B->type == MATRIX_TYPE_REAL);
 
   hierachical_modularity_clustering(B, ncluster_target, nclusters, assignment, modularity);
 

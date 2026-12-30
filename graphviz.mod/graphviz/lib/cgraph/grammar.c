@@ -1,8 +1,8 @@
-/* A Bison parser, made by GNU Bison 3.5.1.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
 /* Bison implementation for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2020 Free Software Foundation,
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
    Inc.
 
    This program is free software: you can redistribute it and/or modify
@@ -16,7 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -34,6 +34,10 @@
 /* C LALR(1) parser skeleton written by Richard Stallman, by
    simplifying the original so-called "semantic" parser.  */
 
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
+
 /* All symbols defined below should begin with yy or YY, to avoid
    infringing on user name space.  This should be done even for local
    variables, as they might otherwise be expanded by user macros.
@@ -41,20 +45,17 @@
    define necessary library symbols; they are noted "INFRINGES ON
    USER NAME SPACE" below.  */
 
-/* Undocumented macros, especially those whose name start with YY_,
-   are private implementation details.  Do not rely on them.  */
+/* Identify Bison output, and Bison version.  */
+#define YYBISON 30802
 
-/* Identify Bison output.  */
-#define YYBISON 1
-
-/* Bison version.  */
-#define YYBISON_VERSION "3.5.1"
+/* Bison version string.  */
+#define YYBISON_VERSION "3.8.2"
 
 /* Skeleton name.  */
 #define YYSKELETON_NAME "yacc.c"
 
 /* Pure parsers.  */
-#define YYPURE 0
+#define YYPURE 2
 
 /* Push parsers.  */
 #define YYPUSH 0
@@ -70,25 +71,21 @@
 #define yyerror         aagerror
 #define yydebug         aagdebug
 #define yynerrs         aagnerrs
-#define yylval          aaglval
-#define yychar          aagchar
 
 /* First part of user prologue.  */
-#line 37 "../../lib/cgraph/grammar.y"
+#line 61 "../../lib/cgraph/grammar.y"
 
 
 #include <stdbool.h>
 #include <stdio.h>
 #include <cghdr.h>
-#include <stddef.h>
+#include <stdlib.h>
 #include <util/alloc.h>
+#include <util/gv_math.h>
 #include <util/streq.h>
 #include <util/unreachable.h>
 
-extern void aagerror(const char*);
-
 static const char Key[] = "key";
-static int SubgraphDepth = 0;
 
 typedef union s {					/* possible items in generic list */
 		Agnode_t		*n;
@@ -119,32 +116,28 @@ typedef struct gstack_s {
 } gstack_t;
 
 /* functions */
-static void appendnode(char *name, char *port, char *sport);
-static void attrstmt(int tkind, char *macroname);
-static void startgraph(char *name, bool directed, bool strict);
-static void getedgeitems(void);
-static void newedge(Agnode_t *t, char *tport, Agnode_t *h, char *hport, char *key);
-static void edgerhs(Agnode_t *n, char *tport, item *hlist, char *key);
-static void appendattr(char *name, char *value);
-static void bindattrs(int kind);
-static void applyattrs(void *obj);
-static void endgraph(void);
-static void endnode(void);
-static void endedge(void);
-static void freestack(void);
-static char* concat(char*, char*);
-static char* concatPort(char*, char*);
+static void appendnode(aagscan_t scanner, char *name, char *port, char *sport);
+static void attrstmt(aagscan_t scanner, int tkind, char *macroname);
+static void startgraph(aagscan_t scanner, char *name, bool directed, bool strict);
+static void getedgeitems(aagscan_t scanner);
+static void newedge(aagscan_t scanner, Agnode_t *t, char *tport, Agnode_t *h, char *hport, char *key);
+static void edgerhs(aagscan_t scanner, Agnode_t *n, char *tport, item *hlist, char *key);
+static void appendattr(aagscan_t scanner, char *name, char *value);
+static void bindattrs(aagextra_t *ctx, int kind);
+static void applyattrs(aagextra_t *ctx, void *obj);
+static void endgraph(aagscan_t scanner);
+static void endnode(aagscan_t scanner);
+static void endedge(aagscan_t scanner);
+static void freestack(aagscan_t scanner);
+static char* concat(aagscan_t scanner, char*, char*);
+static char* concatPort(Agraph_t *G, char*, char*);
 
-static void opensubg(char *name);
-static void closesubg(void);
-
-/* global */
-static Agraph_t *G;				/* top level graph */
-static	Agdisc_t	*Disc;		/* discipline passed to agread or agconcat */
-static gstack_t *S;
+static void opensubg(aagscan_t scanner, char *name);
+static void closesubg(aagscan_t scanner);
+static void graph_error(aagscan_t scanner);
 
 
-#line 148 "grammar.c"
+#line 141 "grammar.c"
 
 # ifndef YY_CAST
 #  ifdef __cplusplus
@@ -167,106 +160,70 @@ static gstack_t *S;
 #  endif
 # endif
 
-/* Enabling verbose error messages.  */
-#ifdef YYERROR_VERBOSE
-# undef YYERROR_VERBOSE
-# define YYERROR_VERBOSE 1
-#else
-# define YYERROR_VERBOSE 0
-#endif
-
-/* Use api.header.include to #include this header
-   instead of duplicating it here.  */
-#ifndef YY_AAG_GRAMMAR_H_INCLUDED
-# define YY_AAG_GRAMMAR_H_INCLUDED
-/* Debug traces.  */
-#ifndef AAGDEBUG
-# if defined YYDEBUG
-#if YYDEBUG
-#   define AAGDEBUG 1
-#  else
-#   define AAGDEBUG 0
-#  endif
-# else /* ! defined YYDEBUG */
-#  define AAGDEBUG 0
-# endif /* ! defined YYDEBUG */
-#endif  /* ! defined AAGDEBUG */
-#if AAGDEBUG
-extern int aagdebug;
-#endif
-/* "%code requires" blocks.  */
-#line 22 "../../lib/cgraph/grammar.y"
-
-#include <cghdr.h>
-#include <util/agxbuf.h>
-
-struct gstack_s;
-
-struct aagextra_s {
-	int dummy; /* struct must not be empty */
-	/* Common */
-	/* Parser */
-	/* Lexer */
-};
-
-
-#line 214 "grammar.c"
-
-/* Token type.  */
-#ifndef AAGTOKENTYPE
-# define AAGTOKENTYPE
-  enum aagtokentype
-  {
-    T_graph = 258,
-    T_node = 259,
-    T_edge = 260,
-    T_digraph = 261,
-    T_subgraph = 262,
-    T_strict = 263,
-    T_edgeop = 264,
-    T_list = 265,
-    T_attr = 266,
-    T_atom = 267,
-    T_qatom = 268
-  };
-#endif
-/* Tokens.  */
-#define T_graph 258
-#define T_node 259
-#define T_edge 260
-#define T_digraph 261
-#define T_subgraph 262
-#define T_strict 263
-#define T_edgeop 264
-#define T_list 265
-#define T_attr 266
-#define T_atom 267
-#define T_qatom 268
-
-/* Value type.  */
-#if ! defined AAGSTYPE && ! defined AAGSTYPE_IS_DECLARED
-union AAGSTYPE
+#include "grammar.h"
+/* Symbol kind.  */
+enum yysymbol_kind_t
 {
-#line 107 "../../lib/cgraph/grammar.y"
-
-			int				i;
-			char			*str;
-			struct Agnode_s	*n;
-
-#line 257 "grammar.c"
-
+  YYSYMBOL_YYEMPTY = -2,
+  YYSYMBOL_YYEOF = 0,                      /* "end of file"  */
+  YYSYMBOL_YYerror = 1,                    /* error  */
+  YYSYMBOL_YYUNDEF = 2,                    /* "invalid token"  */
+  YYSYMBOL_T_graph = 3,                    /* T_graph  */
+  YYSYMBOL_T_node = 4,                     /* T_node  */
+  YYSYMBOL_T_edge = 5,                     /* T_edge  */
+  YYSYMBOL_T_digraph = 6,                  /* T_digraph  */
+  YYSYMBOL_T_subgraph = 7,                 /* T_subgraph  */
+  YYSYMBOL_T_strict = 8,                   /* T_strict  */
+  YYSYMBOL_T_edgeop = 9,                   /* T_edgeop  */
+  YYSYMBOL_T_list = 10,                    /* T_list  */
+  YYSYMBOL_T_attr = 11,                    /* T_attr  */
+  YYSYMBOL_T_atom = 12,                    /* T_atom  */
+  YYSYMBOL_T_qatom = 13,                   /* T_qatom  */
+  YYSYMBOL_14_ = 14,                       /* '{'  */
+  YYSYMBOL_15_ = 15,                       /* '}'  */
+  YYSYMBOL_16_ = 16,                       /* ';'  */
+  YYSYMBOL_17_ = 17,                       /* ','  */
+  YYSYMBOL_18_ = 18,                       /* ':'  */
+  YYSYMBOL_19_ = 19,                       /* '='  */
+  YYSYMBOL_20_ = 20,                       /* '['  */
+  YYSYMBOL_21_ = 21,                       /* ']'  */
+  YYSYMBOL_22_ = 22,                       /* '+'  */
+  YYSYMBOL_YYACCEPT = 23,                  /* $accept  */
+  YYSYMBOL_graph = 24,                     /* graph  */
+  YYSYMBOL_body = 25,                      /* body  */
+  YYSYMBOL_hdr = 26,                       /* hdr  */
+  YYSYMBOL_optgraphname = 27,              /* optgraphname  */
+  YYSYMBOL_optstrict = 28,                 /* optstrict  */
+  YYSYMBOL_graphtype = 29,                 /* graphtype  */
+  YYSYMBOL_optstmtlist = 30,               /* optstmtlist  */
+  YYSYMBOL_stmtlist = 31,                  /* stmtlist  */
+  YYSYMBOL_optsemi = 32,                   /* optsemi  */
+  YYSYMBOL_stmt = 33,                      /* stmt  */
+  YYSYMBOL_compound = 34,                  /* compound  */
+  YYSYMBOL_simple = 35,                    /* simple  */
+  YYSYMBOL_rcompound = 36,                 /* rcompound  */
+  YYSYMBOL_37_1 = 37,                      /* $@1  */
+  YYSYMBOL_38_2 = 38,                      /* $@2  */
+  YYSYMBOL_nodelist = 39,                  /* nodelist  */
+  YYSYMBOL_node = 40,                      /* node  */
+  YYSYMBOL_attrstmt = 41,                  /* attrstmt  */
+  YYSYMBOL_attrtype = 42,                  /* attrtype  */
+  YYSYMBOL_optmacroname = 43,              /* optmacroname  */
+  YYSYMBOL_optattr = 44,                   /* optattr  */
+  YYSYMBOL_attrlist = 45,                  /* attrlist  */
+  YYSYMBOL_optattrdefs = 46,               /* optattrdefs  */
+  YYSYMBOL_attrdefs = 47,                  /* attrdefs  */
+  YYSYMBOL_attrassignment = 48,            /* attrassignment  */
+  YYSYMBOL_graphattrdefs = 49,             /* graphattrdefs  */
+  YYSYMBOL_subgraph = 50,                  /* subgraph  */
+  YYSYMBOL_51_3 = 51,                      /* $@3  */
+  YYSYMBOL_optsubghdr = 52,                /* optsubghdr  */
+  YYSYMBOL_optseparator = 53,              /* optseparator  */
+  YYSYMBOL_atom = 54,                      /* atom  */
+  YYSYMBOL_qatom = 55                      /* qatom  */
 };
-typedef union AAGSTYPE AAGSTYPE;
-# define AAGSTYPE_IS_TRIVIAL 1
-# define AAGSTYPE_IS_DECLARED 1
-#endif
+typedef enum yysymbol_kind_t yysymbol_kind_t;
 
-
-extern AAGSTYPE aaglval;
-
-int aagparse (void);
-
-#endif /* !YY_AAG_GRAMMAR_H_INCLUDED  */
 
 
 
@@ -305,6 +262,18 @@ typedef __INT_LEAST16_TYPE__ yytype_int16;
 typedef int_least16_t yytype_int16;
 #else
 typedef short yytype_int16;
+#endif
+
+/* Work around bug in HP-UX 11.23, which defines these macros
+   incorrectly for preprocessor constants.  This workaround can likely
+   be removed in 2023, as HPE has promised support for HP-UX 11.23
+   (aka HP-UX 11i v2) only through the end of 2022; see Table 2 of
+   <https://h20195.www2.hpe.com/V2/getpdf.aspx/4AA4-7673ENW.pdf>.  */
+#ifdef __hpux
+# undef UINT_LEAST8_MAX
+# undef UINT_LEAST16_MAX
+# define UINT_LEAST8_MAX 255
+# define UINT_LEAST16_MAX 65535
 #endif
 
 #if defined __UINT_LEAST8_MAX__ && __UINT_LEAST8_MAX__ <= __INT_MAX__
@@ -366,6 +335,7 @@ typedef int yytype_uint16;
 
 #define YYSIZEOF(X) YY_CAST (YYPTRDIFF_T, sizeof (X))
 
+
 /* Stored state numbers (used for stacks). */
 typedef yytype_int8 yy_state_t;
 
@@ -383,6 +353,7 @@ typedef int yy_state_fast_t;
 #  define YY_(Msgid) Msgid
 # endif
 #endif
+
 
 #ifndef YY_ATTRIBUTE_PURE
 # if defined __GNUC__ && 2 < __GNUC__ + (96 <= __GNUC_MINOR__)
@@ -402,17 +373,23 @@ typedef int yy_state_fast_t;
 
 /* Suppress unused-variable warnings by "using" E.  */
 #if ! defined lint || defined __GNUC__
-# define YYUSE(E) ((void) (E))
+# define YY_USE(E) ((void) (E))
 #else
-# define YYUSE(E) /* empty */
+# define YY_USE(E) /* empty */
 #endif
 
-#if defined __GNUC__ && ! defined __ICC && 407 <= __GNUC__ * 100 + __GNUC_MINOR__
 /* Suppress an incorrect diagnostic about yylval being uninitialized.  */
-# define YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN                            \
+#if defined __GNUC__ && ! defined __ICC && 406 <= __GNUC__ * 100 + __GNUC_MINOR__
+# if __GNUC__ * 100 + __GNUC_MINOR__ < 407
+#  define YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN                           \
+    _Pragma ("GCC diagnostic push")                                     \
+    _Pragma ("GCC diagnostic ignored \"-Wuninitialized\"")
+# else
+#  define YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN                           \
     _Pragma ("GCC diagnostic push")                                     \
     _Pragma ("GCC diagnostic ignored \"-Wuninitialized\"")              \
     _Pragma ("GCC diagnostic ignored \"-Wmaybe-uninitialized\"")
+# endif
 # define YY_IGNORE_MAYBE_UNINITIALIZED_END      \
     _Pragma ("GCC diagnostic pop")
 #else
@@ -441,7 +418,7 @@ typedef int yy_state_fast_t;
 
 #define YY_ASSERT(E) ((void) (0 && (E)))
 
-#if ! defined yyoverflow || YYERROR_VERBOSE
+#if !defined yyoverflow
 
 /* The parser invokes alloca or malloc; define the necessary symbols.  */
 
@@ -506,8 +483,7 @@ void free (void *); /* INFRINGES ON USER NAME SPACE */
 #   endif
 #  endif
 # endif
-#endif /* ! defined yyoverflow || YYERROR_VERBOSE */
-
+#endif /* !defined yyoverflow */
 
 #if (! defined yyoverflow \
      && (! defined __cplusplus \
@@ -583,14 +559,16 @@ union yyalloc
 /* YYNSTATES -- Number of states.  */
 #define YYNSTATES  76
 
-#define YYUNDEFTOK  2
+/* YYMAXUTOK -- Last valid token kind.  */
 #define YYMAXUTOK   268
 
 
 /* YYTRANSLATE(TOKEN-NUM) -- Symbol number corresponding to TOKEN-NUM
    as returned by yylex, with out-of-bounds checking.  */
-#define YYTRANSLATE(YYX)                                                \
-  (0 <= (YYX) && (YYX) <= YYMAXUTOK ? yytranslate[YYX] : YYUNDEFTOK)
+#define YYTRANSLATE(YYX)                                \
+  (0 <= (YYX) && (YYX) <= YYMAXUTOK                     \
+   ? YY_CAST (yysymbol_kind_t, yytranslate[YYX])        \
+   : YYSYMBOL_YYUNDEF)
 
 /* YYTRANSLATE[TOKEN-NUM] -- Symbol number corresponding to TOKEN-NUM
    as returned by yylex.  */
@@ -626,45 +604,47 @@ static const yytype_int8 yytranslate[] =
 };
 
 #if AAGDEBUG
-  /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
+/* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_uint8 yyrline[] =
 {
-       0,   124,   124,   125,   126,   129,   131,   134,   134,   136,
-     136,   138,   138,   140,   140,   142,   142,   144,   144,   146,
-     147,   150,   154,   154,   156,   156,   156,   157,   161,   161,
-     163,   164,   165,   168,   169,   172,   173,   174,   177,   178,
-     181,   181,   183,   185,   186,   188,   191,   194,   197,   197,
-     200,   201,   202,   205,   205,   205,   207,   208,   211,   212
+       0,   142,   142,   143,   144,   147,   149,   152,   152,   154,
+     154,   156,   156,   158,   158,   160,   160,   162,   162,   164,
+     165,   168,   172,   172,   174,   174,   174,   175,   179,   179,
+     181,   182,   183,   186,   187,   190,   191,   192,   195,   196,
+     199,   199,   201,   203,   204,   206,   209,   212,   215,   215,
+     218,   219,   220,   223,   223,   223,   225,   226,   229,   230
 };
 #endif
 
-#if AAGDEBUG || YYERROR_VERBOSE || 0
+/** Accessing symbol of state STATE.  */
+#define YY_ACCESSING_SYMBOL(State) YY_CAST (yysymbol_kind_t, yystos[State])
+
+#if AAGDEBUG || 0
+/* The user-facing name of the symbol whose (internal) number is
+   YYSYMBOL.  No bounds checking.  */
+static const char *yysymbol_name (yysymbol_kind_t yysymbol) YY_ATTRIBUTE_UNUSED;
+
 /* YYTNAME[SYMBOL-NUM] -- String name of the symbol SYMBOL-NUM.
    First, the terminals, then, starting at YYNTOKENS, nonterminals.  */
 static const char *const yytname[] =
 {
-  "$end", "error", "$undefined", "T_graph", "T_node", "T_edge",
-  "T_digraph", "T_subgraph", "T_strict", "T_edgeop", "T_list", "T_attr",
-  "T_atom", "T_qatom", "'{'", "'}'", "';'", "','", "':'", "'='", "'['",
-  "']'", "'+'", "$accept", "graph", "body", "hdr", "optgraphname",
+  "\"end of file\"", "error", "\"invalid token\"", "T_graph", "T_node",
+  "T_edge", "T_digraph", "T_subgraph", "T_strict", "T_edgeop", "T_list",
+  "T_attr", "T_atom", "T_qatom", "'{'", "'}'", "';'", "','", "':'", "'='",
+  "'['", "']'", "'+'", "$accept", "graph", "body", "hdr", "optgraphname",
   "optstrict", "graphtype", "optstmtlist", "stmtlist", "optsemi", "stmt",
   "compound", "simple", "rcompound", "$@1", "$@2", "nodelist", "node",
   "attrstmt", "attrtype", "optmacroname", "optattr", "attrlist",
   "optattrdefs", "attrdefs", "attrassignment", "graphattrdefs", "subgraph",
   "$@3", "optsubghdr", "optseparator", "atom", "qatom", YY_NULLPTR
 };
-#endif
 
-# ifdef YYPRINT
-/* YYTOKNUM[NUM] -- (External) token number corresponding to the
-   (internal) symbol number NUM (which must be that of a token).  */
-static const yytype_int16 yytoknum[] =
+static const char *
+yysymbol_name (yysymbol_kind_t yysymbol)
 {
-       0,   256,   257,   258,   259,   260,   261,   262,   263,   264,
-     265,   266,   267,   268,   123,   125,    59,    44,    58,    61,
-      91,    93,    43
-};
-# endif
+  return yytname[yysymbol];
+}
+#endif
 
 #define YYPACT_NINF (-18)
 
@@ -676,8 +656,8 @@ static const yytype_int16 yytoknum[] =
 #define yytable_value_is_error(Yyn) \
   0
 
-  /* YYPACT[STATE-NUM] -- Index in YYTABLE of the portion describing
-     STATE-NUM.  */
+/* YYPACT[STATE-NUM] -- Index in YYTABLE of the portion describing
+   STATE-NUM.  */
 static const yytype_int8 yypact[] =
 {
       17,   -18,   -18,    19,     8,     3,   -18,    -2,   -18,   -18,
@@ -690,9 +670,9 @@ static const yytype_int8 yypact[] =
      -18,    16,    30,   -18,   -18,   -18
 };
 
-  /* YYDEFACT[STATE-NUM] -- Default reduction number in state STATE-NUM.
-     Performed when YYTABLE does not specify something else to do.  Zero
-     means the default is an error.  */
+/* YYDEFACT[STATE-NUM] -- Default reduction number in state STATE-NUM.
+   Performed when YYTABLE does not specify something else to do.  Zero
+   means the default is an error.  */
 static const yytype_int8 yydefact[] =
 {
        0,     3,     9,     0,     0,     0,     1,    14,     2,    11,
@@ -705,7 +685,7 @@ static const yytype_int8 yydefact[] =
       43,    55,     0,    53,    54,    45
 };
 
-  /* YYPGOTO[NTERM-NUM].  */
+/* YYPGOTO[NTERM-NUM].  */
 static const yytype_int8 yypgoto[] =
 {
      -18,   -18,    -4,   -18,   -18,   -18,   -18,   -18,   -18,    31,
@@ -714,18 +694,18 @@ static const yytype_int8 yypgoto[] =
      -18,   -11,   -18
 };
 
-  /* YYDEFGOTO[NTERM-NUM].  */
+/* YYDEFGOTO[NTERM-NUM].  */
 static const yytype_int8 yydefgoto[] =
 {
-      -1,     3,     8,     4,    33,     5,    11,    18,    19,    39,
+       0,     3,     8,     4,    33,     5,    11,    18,    19,    39,
       20,    21,    22,    41,    50,    65,    23,    24,    25,    26,
       44,    51,    52,    66,    70,    27,    28,    29,    46,    30,
       75,    31,    32
 };
 
-  /* YYTABLE[YYPACT[STATE-NUM]] -- What to do in state STATE-NUM.  If
-     positive, shift that token.  If negative, reduce the rule whose
-     number is the opposite.  If YYTABLE_NINF, syntax error.  */
+/* YYTABLE[YYPACT[STATE-NUM]] -- What to do in state STATE-NUM.  If
+   positive, shift that token.  If negative, reduce the rule whose
+   number is the opposite.  If YYTABLE_NINF, syntax error.  */
 static const yytype_int8 yytable[] =
 {
       34,    12,    13,    14,    35,    15,     9,    16,    17,    10,
@@ -746,8 +726,8 @@ static const yytype_int8 yycheck[] =
       44,    19,    66,    64,    42,    66,    25,    -1,    -1,    44
 };
 
-  /* YYSTOS[STATE-NUM] -- The (internal number of the) accessing
-     symbol of state STATE-NUM.  */
+/* YYSTOS[STATE-NUM] -- The symbol kind of the accessing symbol of
+   state STATE-NUM.  */
 static const yytype_int8 yystos[] =
 {
        0,     1,     8,    24,    26,    28,     0,    14,    25,     3,
@@ -760,7 +740,7 @@ static const yytype_int8 yystos[] =
       47,    48,    54,    16,    17,    53
 };
 
-  /* YYR1[YYN] -- Symbol number of symbol that rule YYN derives.  */
+/* YYR1[RULE-NUM] -- Symbol kind of the left-hand side of rule RULE-NUM.  */
 static const yytype_int8 yyr1[] =
 {
        0,    23,    24,    24,    24,    25,    26,    27,    27,    28,
@@ -771,7 +751,7 @@ static const yytype_int8 yyr1[] =
       52,    52,    52,    53,    53,    53,    54,    54,    55,    55
 };
 
-  /* YYR2[YYN] -- Number of symbols on the right hand side of rule YYN.  */
+/* YYR2[RULE-NUM] -- Number of symbols on the right-hand side of rule RULE-NUM.  */
 static const yytype_int8 yyr2[] =
 {
        0,     2,     2,     1,     0,     3,     3,     1,     0,     1,
@@ -783,21 +763,22 @@ static const yytype_int8 yyr2[] =
 };
 
 
+enum { YYENOMEM = -2 };
+
 #define yyerrok         (yyerrstatus = 0)
-#define yyclearin       (yychar = YYEMPTY)
-#define YYEMPTY         (-2)
-#define YYEOF           0
+#define yyclearin       (yychar = AAGEMPTY)
 
 #define YYACCEPT        goto yyacceptlab
 #define YYABORT         goto yyabortlab
 #define YYERROR         goto yyerrorlab
+#define YYNOMEM         goto yyexhaustedlab
 
 
 #define YYRECOVERING()  (!!yyerrstatus)
 
 #define YYBACKUP(Token, Value)                                    \
   do                                                              \
-    if (yychar == YYEMPTY)                                        \
+    if (yychar == AAGEMPTY)                                        \
       {                                                           \
         yychar = (Token);                                         \
         yylval = (Value);                                         \
@@ -807,15 +788,14 @@ static const yytype_int8 yyr2[] =
       }                                                           \
     else                                                          \
       {                                                           \
-        yyerror (YY_("syntax error: cannot back up")); \
+        yyerror (scanner, YY_("syntax error: cannot back up")); \
         YYERROR;                                                  \
       }                                                           \
   while (0)
 
-/* Error token number */
-#define YYTERROR        1
-#define YYERRCODE       256
-
+/* Backward compatibility with an undocumented macro.
+   Use AAGerror or AAGUNDEF. */
+#define YYERRCODE AAGUNDEF
 
 
 /* Enable debugging if requested.  */
@@ -832,19 +812,16 @@ do {                                            \
     YYFPRINTF Args;                             \
 } while (0)
 
-/* This macro is provided for backward compatibility. */
-#ifndef YY_LOCATION_PRINT
-# define YY_LOCATION_PRINT(File, Loc) ((void) 0)
-#endif
 
 
-# define YY_SYMBOL_PRINT(Title, Type, Value, Location)                    \
+
+# define YY_SYMBOL_PRINT(Title, Kind, Value, Location)                    \
 do {                                                                      \
   if (yydebug)                                                            \
     {                                                                     \
       YYFPRINTF (stderr, "%s ", Title);                                   \
       yy_symbol_print (stderr,                                            \
-                  Type, Value); \
+                  Kind, Value, scanner); \
       YYFPRINTF (stderr, "\n");                                           \
     }                                                                     \
 } while (0)
@@ -855,18 +832,16 @@ do {                                                                      \
 `-----------------------------------*/
 
 static void
-yy_symbol_value_print (FILE *yyo, int yytype, YYSTYPE const * const yyvaluep)
+yy_symbol_value_print (FILE *yyo,
+                       yysymbol_kind_t yykind, YYSTYPE const * const yyvaluep, aagscan_t scanner)
 {
   FILE *yyoutput = yyo;
-  YYUSE (yyoutput);
+  YY_USE (yyoutput);
+  YY_USE (scanner);
   if (!yyvaluep)
     return;
-# ifdef YYPRINT
-  if (yytype < YYNTOKENS)
-    YYPRINT (yyo, yytoknum[yytype], *yyvaluep);
-# endif
   YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN
-  YYUSE (yytype);
+  YY_USE (yykind);
   YY_IGNORE_MAYBE_UNINITIALIZED_END
 }
 
@@ -876,12 +851,13 @@ yy_symbol_value_print (FILE *yyo, int yytype, YYSTYPE const * const yyvaluep)
 `---------------------------*/
 
 static void
-yy_symbol_print (FILE *yyo, int yytype, YYSTYPE const * const yyvaluep)
+yy_symbol_print (FILE *yyo,
+                 yysymbol_kind_t yykind, YYSTYPE const * const yyvaluep, aagscan_t scanner)
 {
   YYFPRINTF (yyo, "%s %s (",
-             yytype < YYNTOKENS ? "token" : "nterm", yytname[yytype]);
+             yykind < YYNTOKENS ? "token" : "nterm", yysymbol_name (yykind));
 
-  yy_symbol_value_print (yyo, yytype, yyvaluep);
+  yy_symbol_value_print (yyo, yykind, yyvaluep, scanner);
   YYFPRINTF (yyo, ")");
 }
 
@@ -914,7 +890,8 @@ do {                                                            \
 `------------------------------------------------*/
 
 static void
-yy_reduce_print (yy_state_t *yyssp, YYSTYPE *yyvsp, int yyrule)
+yy_reduce_print (yy_state_t *yyssp, YYSTYPE *yyvsp,
+                 int yyrule, aagscan_t scanner)
 {
   int yylno = yyrline[yyrule];
   int yynrhs = yyr2[yyrule];
@@ -926,9 +903,8 @@ yy_reduce_print (yy_state_t *yyssp, YYSTYPE *yyvsp, int yyrule)
     {
       YYFPRINTF (stderr, "   $%d = ", yyi + 1);
       yy_symbol_print (stderr,
-                       yystos[+yyssp[yyi + 1 - yynrhs]],
-                       &yyvsp[(yyi + 1) - (yynrhs)]
-                                              );
+                       YY_ACCESSING_SYMBOL (+yyssp[yyi + 1 - yynrhs]),
+                       &yyvsp[(yyi + 1) - (yynrhs)], scanner);
       YYFPRINTF (stderr, "\n");
     }
 }
@@ -936,15 +912,15 @@ yy_reduce_print (yy_state_t *yyssp, YYSTYPE *yyvsp, int yyrule)
 # define YY_REDUCE_PRINT(Rule)          \
 do {                                    \
   if (yydebug)                          \
-    yy_reduce_print (yyssp, yyvsp, Rule); \
+    yy_reduce_print (yyssp, yyvsp, Rule, scanner); \
 } while (0)
 
 /* Nonzero means print parse trace.  It is left uninitialized so that
    multiple parsers can coexist.  */
 int yydebug;
 #else /* !AAGDEBUG */
-# define YYDPRINTF(Args)
-# define YY_SYMBOL_PRINT(Title, Type, Value, Location)
+# define YYDPRINTF(Args) ((void) 0)
+# define YY_SYMBOL_PRINT(Title, Kind, Value, Location)
 # define YY_STACK_PRINT(Bottom, Top)
 # define YY_REDUCE_PRINT(Rule)
 #endif /* !AAGDEBUG */
@@ -967,265 +943,32 @@ int yydebug;
 #endif
 
 
-#if YYERROR_VERBOSE
 
-# ifndef yystrlen
-#  if defined __GLIBC__ && defined _STRING_H
-#   define yystrlen(S) (YY_CAST (YYPTRDIFF_T, strlen (S)))
-#  else
-/* Return the length of YYSTR.  */
-static YYPTRDIFF_T
-yystrlen (const char *yystr)
-{
-  YYPTRDIFF_T yylen;
-  for (yylen = 0; yystr[yylen]; yylen++)
-    continue;
-  return yylen;
-}
-#  endif
-# endif
 
-# ifndef yystpcpy
-#  if defined __GLIBC__ && defined _STRING_H && defined _GNU_SOURCE
-#   define yystpcpy stpcpy
-#  else
-/* Copy YYSRC to YYDEST, returning the address of the terminating '\0' in
-   YYDEST.  */
-static char *
-yystpcpy (char *yydest, const char *yysrc)
-{
-  char *yyd = yydest;
-  const char *yys = yysrc;
 
-  while ((*yyd++ = *yys++) != '\0')
-    continue;
-
-  return yyd - 1;
-}
-#  endif
-# endif
-
-# ifndef yytnamerr
-/* Copy to YYRES the contents of YYSTR after stripping away unnecessary
-   quotes and backslashes, so that it's suitable for yyerror.  The
-   heuristic is that double-quoting is unnecessary unless the string
-   contains an apostrophe, a comma, or backslash (other than
-   backslash-backslash).  YYSTR is taken from yytname.  If YYRES is
-   null, do not copy; instead, return the length of what the result
-   would have been.  */
-static YYPTRDIFF_T
-yytnamerr (char *yyres, const char *yystr)
-{
-  if (*yystr == '"')
-    {
-      YYPTRDIFF_T yyn = 0;
-      char const *yyp = yystr;
-
-      for (;;)
-        switch (*++yyp)
-          {
-          case '\'':
-          case ',':
-            goto do_not_strip_quotes;
-
-          case '\\':
-            if (*++yyp != '\\')
-              goto do_not_strip_quotes;
-            else
-              goto append;
-
-          append:
-          default:
-            if (yyres)
-              yyres[yyn] = *yyp;
-            yyn++;
-            break;
-
-          case '"':
-            if (yyres)
-              yyres[yyn] = '\0';
-            return yyn;
-          }
-    do_not_strip_quotes: ;
-    }
-
-  if (yyres)
-    return yystpcpy (yyres, yystr) - yyres;
-  else
-    return yystrlen (yystr);
-}
-# endif
-
-/* Copy into *YYMSG, which is of size *YYMSG_ALLOC, an error message
-   about the unexpected token YYTOKEN for the state stack whose top is
-   YYSSP.
-
-   Return 0 if *YYMSG was successfully written.  Return 1 if *YYMSG is
-   not large enough to hold the message.  In that case, also set
-   *YYMSG_ALLOC to the required number of bytes.  Return 2 if the
-   required number of bytes is too large to store.  */
-static int
-yysyntax_error (YYPTRDIFF_T *yymsg_alloc, char **yymsg,
-                yy_state_t *yyssp, int yytoken)
-{
-  enum { YYERROR_VERBOSE_ARGS_MAXIMUM = 5 };
-  /* Internationalized format string. */
-  const char *yyformat = YY_NULLPTR;
-  /* Arguments of yyformat: reported tokens (one for the "unexpected",
-     one per "expected"). */
-  char const *yyarg[YYERROR_VERBOSE_ARGS_MAXIMUM];
-  /* Actual size of YYARG. */
-  int yycount = 0;
-  /* Cumulated lengths of YYARG.  */
-  YYPTRDIFF_T yysize = 0;
-
-  /* There are many possibilities here to consider:
-     - If this state is a consistent state with a default action, then
-       the only way this function was invoked is if the default action
-       is an error action.  In that case, don't check for expected
-       tokens because there are none.
-     - The only way there can be no lookahead present (in yychar) is if
-       this state is a consistent state with a default action.  Thus,
-       detecting the absence of a lookahead is sufficient to determine
-       that there is no unexpected or expected token to report.  In that
-       case, just report a simple "syntax error".
-     - Don't assume there isn't a lookahead just because this state is a
-       consistent state with a default action.  There might have been a
-       previous inconsistent state, consistent state with a non-default
-       action, or user semantic action that manipulated yychar.
-     - Of course, the expected token list depends on states to have
-       correct lookahead information, and it depends on the parser not
-       to perform extra reductions after fetching a lookahead from the
-       scanner and before detecting a syntax error.  Thus, state merging
-       (from LALR or IELR) and default reductions corrupt the expected
-       token list.  However, the list is correct for canonical LR with
-       one exception: it will still contain any token that will not be
-       accepted due to an error action in a later state.
-  */
-  if (yytoken != YYEMPTY)
-    {
-      int yyn = yypact[+*yyssp];
-      YYPTRDIFF_T yysize0 = yytnamerr (YY_NULLPTR, yytname[yytoken]);
-      yysize = yysize0;
-      yyarg[yycount++] = yytname[yytoken];
-      if (!yypact_value_is_default (yyn))
-        {
-          /* Start YYX at -YYN if negative to avoid negative indexes in
-             YYCHECK.  In other words, skip the first -YYN actions for
-             this state because they are default actions.  */
-          int yyxbegin = yyn < 0 ? -yyn : 0;
-          /* Stay within bounds of both yycheck and yytname.  */
-          int yychecklim = YYLAST - yyn + 1;
-          int yyxend = yychecklim < YYNTOKENS ? yychecklim : YYNTOKENS;
-          int yyx;
-
-          for (yyx = yyxbegin; yyx < yyxend; ++yyx)
-            if (yycheck[yyx + yyn] == yyx && yyx != YYTERROR
-                && !yytable_value_is_error (yytable[yyx + yyn]))
-              {
-                if (yycount == YYERROR_VERBOSE_ARGS_MAXIMUM)
-                  {
-                    yycount = 1;
-                    yysize = yysize0;
-                    break;
-                  }
-                yyarg[yycount++] = yytname[yyx];
-                {
-                  YYPTRDIFF_T yysize1
-                    = yysize + yytnamerr (YY_NULLPTR, yytname[yyx]);
-                  if (yysize <= yysize1 && yysize1 <= YYSTACK_ALLOC_MAXIMUM)
-                    yysize = yysize1;
-                  else
-                    return 2;
-                }
-              }
-        }
-    }
-
-  switch (yycount)
-    {
-# define YYCASE_(N, S)                      \
-      case N:                               \
-        yyformat = S;                       \
-      break
-    default: /* Avoid compiler warnings. */
-      YYCASE_(0, YY_("syntax error"));
-      YYCASE_(1, YY_("syntax error, unexpected %s"));
-      YYCASE_(2, YY_("syntax error, unexpected %s, expecting %s"));
-      YYCASE_(3, YY_("syntax error, unexpected %s, expecting %s or %s"));
-      YYCASE_(4, YY_("syntax error, unexpected %s, expecting %s or %s or %s"));
-      YYCASE_(5, YY_("syntax error, unexpected %s, expecting %s or %s or %s or %s"));
-# undef YYCASE_
-    }
-
-  {
-    /* Don't count the "%s"s in the final size, but reserve room for
-       the terminator.  */
-    YYPTRDIFF_T yysize1 = yysize + (yystrlen (yyformat) - 2 * yycount) + 1;
-    if (yysize <= yysize1 && yysize1 <= YYSTACK_ALLOC_MAXIMUM)
-      yysize = yysize1;
-    else
-      return 2;
-  }
-
-  if (*yymsg_alloc < yysize)
-    {
-      *yymsg_alloc = 2 * yysize;
-      if (! (yysize <= *yymsg_alloc
-             && *yymsg_alloc <= YYSTACK_ALLOC_MAXIMUM))
-        *yymsg_alloc = YYSTACK_ALLOC_MAXIMUM;
-      return 1;
-    }
-
-  /* Avoid sprintf, as that infringes on the user's name space.
-     Don't have undefined behavior even if the translation
-     produced a string with the wrong number of "%s"s.  */
-  {
-    char *yyp = *yymsg;
-    int yyi = 0;
-    while ((*yyp = *yyformat) != '\0')
-      if (*yyp == '%' && yyformat[1] == 's' && yyi < yycount)
-        {
-          yyp += yytnamerr (yyp, yyarg[yyi++]);
-          yyformat += 2;
-        }
-      else
-        {
-          ++yyp;
-          ++yyformat;
-        }
-  }
-  return 0;
-}
-#endif /* YYERROR_VERBOSE */
 
 /*-----------------------------------------------.
 | Release the memory associated to this symbol.  |
 `-----------------------------------------------*/
 
 static void
-yydestruct (const char *yymsg, int yytype, YYSTYPE *yyvaluep)
+yydestruct (const char *yymsg,
+            yysymbol_kind_t yykind, YYSTYPE *yyvaluep, aagscan_t scanner)
 {
-  YYUSE (yyvaluep);
+  YY_USE (yyvaluep);
+  YY_USE (scanner);
   if (!yymsg)
     yymsg = "Deleting";
-  YY_SYMBOL_PRINT (yymsg, yytype, yyvaluep, yylocationp);
+  YY_SYMBOL_PRINT (yymsg, yykind, yyvaluep, yylocationp);
 
   YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN
-  YYUSE (yytype);
+  YY_USE (yykind);
   YY_IGNORE_MAYBE_UNINITIALIZED_END
 }
 
 
 
 
-/* The lookahead symbol.  */
-int yychar;
-
-/* The semantic value of the lookahead symbol.  */
-YYSTYPE yylval;
-/* Number of syntax errors so far.  */
-int yynerrs;
 
 
 /*----------.
@@ -1233,45 +976,51 @@ int yynerrs;
 `----------*/
 
 int
-yyparse (void)
+yyparse (aagscan_t scanner)
 {
-    yy_state_fast_t yystate;
+/* Lookahead token kind.  */
+int yychar;
+
+
+/* The semantic value of the lookahead symbol.  */
+/* Default value used for initialization, for pacifying older GCCs
+   or non-GCC compilers.  */
+YY_INITIAL_VALUE (static YYSTYPE yyval_default;)
+YYSTYPE yylval YY_INITIAL_VALUE (= yyval_default);
+
+    /* Number of syntax errors so far.  */
+    int yynerrs = 0;
+
+    yy_state_fast_t yystate = 0;
     /* Number of tokens to shift before error messages enabled.  */
-    int yyerrstatus;
+    int yyerrstatus = 0;
 
-    /* The stacks and their tools:
-       'yyss': related to states.
-       'yyvs': related to semantic values.
-
-       Refer to the stacks through separate pointers, to allow yyoverflow
+    /* Refer to the stacks through separate pointers, to allow yyoverflow
        to reallocate them elsewhere.  */
 
-    /* The state stack.  */
+    /* Their size.  */
+    YYPTRDIFF_T yystacksize = YYINITDEPTH;
+
+    /* The state stack: array, bottom, top.  */
     yy_state_t yyssa[YYINITDEPTH];
-    yy_state_t *yyss;
-    yy_state_t *yyssp;
+    yy_state_t *yyss = yyssa;
+    yy_state_t *yyssp = yyss;
 
-    /* The semantic value stack.  */
+    /* The semantic value stack: array, bottom, top.  */
     YYSTYPE yyvsa[YYINITDEPTH];
-    YYSTYPE *yyvs;
-    YYSTYPE *yyvsp;
-
-    YYPTRDIFF_T yystacksize;
+    YYSTYPE *yyvs = yyvsa;
+    YYSTYPE *yyvsp = yyvs;
 
   int yyn;
+  /* The return value of yyparse.  */
   int yyresult;
-  /* Lookahead token as an internal (translated) token number.  */
-  int yytoken = 0;
+  /* Lookahead symbol kind.  */
+  yysymbol_kind_t yytoken = YYSYMBOL_YYEMPTY;
   /* The variables used to return semantic value and location from the
      action routines.  */
   YYSTYPE yyval;
 
-#if YYERROR_VERBOSE
-  /* Buffer for error messages, and its allocated size.  */
-  char yymsgbuf[128];
-  char *yymsg = yymsgbuf;
-  YYPTRDIFF_T yymsg_alloc = sizeof yymsgbuf;
-#endif
+
 
 #define YYPOPSTACK(N)   (yyvsp -= (N), yyssp -= (N))
 
@@ -1279,16 +1028,10 @@ yyparse (void)
      Keep to zero when no symbol should be popped.  */
   int yylen = 0;
 
-  yyssp = yyss = yyssa;
-  yyvsp = yyvs = yyvsa;
-  yystacksize = YYINITDEPTH;
-
   YYDPRINTF ((stderr, "Starting parse\n"));
 
-  yystate = 0;
-  yyerrstatus = 0;
-  yynerrs = 0;
-  yychar = YYEMPTY; /* Cause a token to be read.  */
+  yychar = AAGEMPTY; /* Cause a token to be read.  */
+
   goto yysetstate;
 
 
@@ -1310,10 +1053,11 @@ yysetstate:
   YY_IGNORE_USELESS_CAST_BEGIN
   *yyssp = YY_CAST (yy_state_t, yystate);
   YY_IGNORE_USELESS_CAST_END
+  YY_STACK_PRINT (yyss, yyssp);
 
   if (yyss + yystacksize - 1 <= yyssp)
 #if !defined yyoverflow && !defined YYSTACK_RELOCATE
-    goto yyexhaustedlab;
+    YYNOMEM;
 #else
     {
       /* Get the current used size of the three stacks, in elements.  */
@@ -1341,7 +1085,7 @@ yysetstate:
 # else /* defined YYSTACK_RELOCATE */
       /* Extend the stack our own way.  */
       if (YYMAXDEPTH <= yystacksize)
-        goto yyexhaustedlab;
+        YYNOMEM;
       yystacksize *= 2;
       if (YYMAXDEPTH < yystacksize)
         yystacksize = YYMAXDEPTH;
@@ -1352,10 +1096,10 @@ yysetstate:
           YY_CAST (union yyalloc *,
                    YYSTACK_ALLOC (YY_CAST (YYSIZE_T, YYSTACK_BYTES (yystacksize))));
         if (! yyptr)
-          goto yyexhaustedlab;
+          YYNOMEM;
         YYSTACK_RELOCATE (yyss_alloc, yyss);
         YYSTACK_RELOCATE (yyvs_alloc, yyvs);
-# undef YYSTACK_RELOCATE
+#  undef YYSTACK_RELOCATE
         if (yyss1 != yyssa)
           YYSTACK_FREE (yyss1);
       }
@@ -1373,6 +1117,7 @@ yysetstate:
         YYABORT;
     }
 #endif /* !defined yyoverflow && !defined YYSTACK_RELOCATE */
+
 
   if (yystate == YYFINAL)
     YYACCEPT;
@@ -1394,17 +1139,28 @@ yybackup:
 
   /* Not known => get a lookahead token if don't already have one.  */
 
-  /* YYCHAR is either YYEMPTY or YYEOF or a valid lookahead symbol.  */
-  if (yychar == YYEMPTY)
+  /* YYCHAR is either empty, or end-of-input, or a valid lookahead.  */
+  if (yychar == AAGEMPTY)
     {
-      YYDPRINTF ((stderr, "Reading a token: "));
-      yychar = yylex ();
+      YYDPRINTF ((stderr, "Reading a token\n"));
+      yychar = yylex (&yylval, scanner);
     }
 
-  if (yychar <= YYEOF)
+  if (yychar <= AAGEOF)
     {
-      yychar = yytoken = YYEOF;
+      yychar = AAGEOF;
+      yytoken = YYSYMBOL_YYEOF;
       YYDPRINTF ((stderr, "Now at end of input.\n"));
+    }
+  else if (yychar == AAGerror)
+    {
+      /* The scanner already issued an error message, process directly
+         to error recovery.  But do not keep the error token as
+         lookahead, it is too special and may lead us to an endless
+         loop in error recovery. */
+      yychar = AAGUNDEF;
+      yytoken = YYSYMBOL_YYerror;
+      goto yyerrlab1;
     }
   else
     {
@@ -1439,7 +1195,7 @@ yybackup:
   YY_IGNORE_MAYBE_UNINITIALIZED_END
 
   /* Discard the shifted token.  */
-  yychar = YYEMPTY;
+  yychar = AAGEMPTY;
   goto yynewstate;
 
 
@@ -1474,212 +1230,212 @@ yyreduce:
   YY_REDUCE_PRINT (yyn);
   switch (yyn)
     {
-  case 2:
-#line 124 "../../lib/cgraph/grammar.y"
-                            {freestack(); endgraph();}
-#line 1481 "grammar.c"
+  case 2: /* graph: hdr body  */
+#line 142 "../../lib/cgraph/grammar.y"
+                            {freestack(scanner); endgraph(scanner);}
+#line 1237 "grammar.c"
     break;
 
-  case 3:
-#line 125 "../../lib/cgraph/grammar.y"
-                                        {if (G) {freestack(); endgraph(); agclose(G); G = Ag_G_global = NULL;}}
-#line 1487 "grammar.c"
+  case 3: /* graph: error  */
+#line 143 "../../lib/cgraph/grammar.y"
+                                        {graph_error(scanner);}
+#line 1243 "grammar.c"
     break;
 
-  case 6:
-#line 131 "../../lib/cgraph/grammar.y"
-                                                                 {startgraph((yyvsp[0].str),(yyvsp[-1].i) != 0,(yyvsp[-2].i) != 0);}
-#line 1493 "grammar.c"
+  case 6: /* hdr: optstrict graphtype optgraphname  */
+#line 149 "../../lib/cgraph/grammar.y"
+                                                                 {startgraph(scanner,(yyvsp[0].str),(yyvsp[-1].i) != 0,(yyvsp[-2].i) != 0);}
+#line 1249 "grammar.c"
     break;
 
-  case 7:
-#line 134 "../../lib/cgraph/grammar.y"
+  case 7: /* optgraphname: atom  */
+#line 152 "../../lib/cgraph/grammar.y"
                      {(yyval.str)=(yyvsp[0].str);}
-#line 1499 "grammar.c"
+#line 1255 "grammar.c"
     break;
 
-  case 8:
-#line 134 "../../lib/cgraph/grammar.y"
+  case 8: /* optgraphname: %empty  */
+#line 152 "../../lib/cgraph/grammar.y"
                                             {(yyval.str)=0;}
-#line 1505 "grammar.c"
+#line 1261 "grammar.c"
     break;
 
-  case 9:
-#line 136 "../../lib/cgraph/grammar.y"
+  case 9: /* optstrict: T_strict  */
+#line 154 "../../lib/cgraph/grammar.y"
                              {(yyval.i)=1;}
-#line 1511 "grammar.c"
+#line 1267 "grammar.c"
     break;
 
-  case 10:
-#line 136 "../../lib/cgraph/grammar.y"
+  case 10: /* optstrict: %empty  */
+#line 154 "../../lib/cgraph/grammar.y"
                                                     {(yyval.i)=0;}
-#line 1517 "grammar.c"
+#line 1273 "grammar.c"
     break;
 
-  case 11:
-#line 138 "../../lib/cgraph/grammar.y"
+  case 11: /* graphtype: T_graph  */
+#line 156 "../../lib/cgraph/grammar.y"
                                 {(yyval.i) = 0;}
-#line 1523 "grammar.c"
+#line 1279 "grammar.c"
     break;
 
-  case 12:
-#line 138 "../../lib/cgraph/grammar.y"
+  case 12: /* graphtype: T_digraph  */
+#line 156 "../../lib/cgraph/grammar.y"
                                                           {(yyval.i) = 1;}
-#line 1529 "grammar.c"
+#line 1285 "grammar.c"
     break;
 
-  case 21:
-#line 151 "../../lib/cgraph/grammar.y"
-                                        {if ((yyvsp[-1].i)) endedge(); else endnode();}
-#line 1535 "grammar.c"
-    break;
-
-  case 24:
-#line 156 "../../lib/cgraph/grammar.y"
-                                 {getedgeitems();}
-#line 1541 "grammar.c"
-    break;
-
-  case 25:
-#line 156 "../../lib/cgraph/grammar.y"
-                                                          {getedgeitems();}
-#line 1547 "grammar.c"
-    break;
-
-  case 26:
-#line 156 "../../lib/cgraph/grammar.y"
-                                                                                      {(yyval.i) = 1;}
-#line 1553 "grammar.c"
-    break;
-
-  case 27:
-#line 157 "../../lib/cgraph/grammar.y"
-                                            {(yyval.i) = 0;}
-#line 1559 "grammar.c"
-    break;
-
-  case 30:
-#line 163 "../../lib/cgraph/grammar.y"
-                       {appendnode((yyvsp[0].str),NULL,NULL);}
-#line 1565 "grammar.c"
-    break;
-
-  case 31:
-#line 164 "../../lib/cgraph/grammar.y"
-                            {appendnode((yyvsp[-2].str),(yyvsp[0].str),NULL);}
-#line 1571 "grammar.c"
-    break;
-
-  case 32:
-#line 165 "../../lib/cgraph/grammar.y"
-                                     {appendnode((yyvsp[-4].str),(yyvsp[-2].str),(yyvsp[0].str));}
-#line 1577 "grammar.c"
-    break;
-
-  case 33:
-#line 168 "../../lib/cgraph/grammar.y"
-                                                  {attrstmt((yyvsp[-2].i),(yyvsp[-1].str));}
-#line 1583 "grammar.c"
-    break;
-
-  case 34:
+  case 21: /* compound: simple rcompound optattr  */
 #line 169 "../../lib/cgraph/grammar.y"
-                                         {attrstmt(T_graph,NULL);}
-#line 1589 "grammar.c"
+                                        {if ((yyvsp[-1].i)) endedge(scanner); else endnode(scanner);}
+#line 1291 "grammar.c"
     break;
 
-  case 35:
-#line 172 "../../lib/cgraph/grammar.y"
-                        {(yyval.i) = T_graph;}
-#line 1595 "grammar.c"
-    break;
-
-  case 36:
-#line 173 "../../lib/cgraph/grammar.y"
-                                 {(yyval.i) = T_node;}
-#line 1601 "grammar.c"
-    break;
-
-  case 37:
+  case 24: /* $@1: %empty  */
 #line 174 "../../lib/cgraph/grammar.y"
-                                 {(yyval.i) = T_edge;}
-#line 1607 "grammar.c"
+                                 {getedgeitems(scanner);}
+#line 1297 "grammar.c"
     break;
 
-  case 38:
-#line 177 "../../lib/cgraph/grammar.y"
-                        {(yyval.str) = (yyvsp[-1].str);}
-#line 1613 "grammar.c"
+  case 25: /* $@2: %empty  */
+#line 174 "../../lib/cgraph/grammar.y"
+                                                                 {getedgeitems(scanner);}
+#line 1303 "grammar.c"
     break;
 
-  case 39:
-#line 178 "../../lib/cgraph/grammar.y"
-                                      {(yyval.str) = NULL; }
-#line 1619 "grammar.c"
+  case 26: /* rcompound: T_edgeop $@1 simple $@2 rcompound  */
+#line 174 "../../lib/cgraph/grammar.y"
+                                                                                                    {(yyval.i) = 1;}
+#line 1309 "grammar.c"
     break;
 
-  case 46:
+  case 27: /* rcompound: %empty  */
+#line 175 "../../lib/cgraph/grammar.y"
+                                            {(yyval.i) = 0;}
+#line 1315 "grammar.c"
+    break;
+
+  case 30: /* node: atom  */
+#line 181 "../../lib/cgraph/grammar.y"
+                       {appendnode(scanner,(yyvsp[0].str),NULL,NULL);}
+#line 1321 "grammar.c"
+    break;
+
+  case 31: /* node: atom ':' atom  */
+#line 182 "../../lib/cgraph/grammar.y"
+                            {appendnode(scanner,(yyvsp[-2].str),(yyvsp[0].str),NULL);}
+#line 1327 "grammar.c"
+    break;
+
+  case 32: /* node: atom ':' atom ':' atom  */
+#line 183 "../../lib/cgraph/grammar.y"
+                                     {appendnode(scanner,(yyvsp[-4].str),(yyvsp[-2].str),(yyvsp[0].str));}
+#line 1333 "grammar.c"
+    break;
+
+  case 33: /* attrstmt: attrtype optmacroname attrlist  */
+#line 186 "../../lib/cgraph/grammar.y"
+                                                  {attrstmt(scanner,(yyvsp[-2].i),(yyvsp[-1].str));}
+#line 1339 "grammar.c"
+    break;
+
+  case 34: /* attrstmt: graphattrdefs  */
+#line 187 "../../lib/cgraph/grammar.y"
+                                         {attrstmt(scanner,T_graph,NULL);}
+#line 1345 "grammar.c"
+    break;
+
+  case 35: /* attrtype: T_graph  */
+#line 190 "../../lib/cgraph/grammar.y"
+                        {(yyval.i) = T_graph;}
+#line 1351 "grammar.c"
+    break;
+
+  case 36: /* attrtype: T_node  */
 #line 191 "../../lib/cgraph/grammar.y"
-                                 {appendattr((yyvsp[-2].str),(yyvsp[0].str));}
-#line 1625 "grammar.c"
+                                 {(yyval.i) = T_node;}
+#line 1357 "grammar.c"
     break;
 
-  case 48:
-#line 197 "../../lib/cgraph/grammar.y"
-                              {opensubg((yyvsp[0].str));}
-#line 1631 "grammar.c"
+  case 37: /* attrtype: T_edge  */
+#line 192 "../../lib/cgraph/grammar.y"
+                                 {(yyval.i) = T_edge;}
+#line 1363 "grammar.c"
     break;
 
-  case 49:
-#line 197 "../../lib/cgraph/grammar.y"
-                                                   {closesubg();}
-#line 1637 "grammar.c"
+  case 38: /* optmacroname: atom '='  */
+#line 195 "../../lib/cgraph/grammar.y"
+                        {(yyval.str) = (yyvsp[-1].str);}
+#line 1369 "grammar.c"
     break;
 
-  case 50:
-#line 200 "../../lib/cgraph/grammar.y"
+  case 39: /* optmacroname: %empty  */
+#line 196 "../../lib/cgraph/grammar.y"
+                                      {(yyval.str) = NULL; }
+#line 1375 "grammar.c"
+    break;
+
+  case 46: /* attrassignment: atom '=' atom  */
+#line 209 "../../lib/cgraph/grammar.y"
+                                 {appendattr(scanner,(yyvsp[-2].str),(yyvsp[0].str));}
+#line 1381 "grammar.c"
+    break;
+
+  case 48: /* $@3: %empty  */
+#line 215 "../../lib/cgraph/grammar.y"
+                              {opensubg(scanner,(yyvsp[0].str));}
+#line 1387 "grammar.c"
+    break;
+
+  case 49: /* subgraph: optsubghdr $@3 body  */
+#line 215 "../../lib/cgraph/grammar.y"
+                                                           {closesubg(scanner);}
+#line 1393 "grammar.c"
+    break;
+
+  case 50: /* optsubghdr: T_subgraph atom  */
+#line 218 "../../lib/cgraph/grammar.y"
                                   {(yyval.str)=(yyvsp[0].str);}
-#line 1643 "grammar.c"
+#line 1399 "grammar.c"
     break;
 
-  case 51:
-#line 201 "../../lib/cgraph/grammar.y"
+  case 51: /* optsubghdr: T_subgraph  */
+#line 219 "../../lib/cgraph/grammar.y"
                                       {(yyval.str)=NULL;}
-#line 1649 "grammar.c"
+#line 1405 "grammar.c"
     break;
 
-  case 52:
-#line 202 "../../lib/cgraph/grammar.y"
+  case 52: /* optsubghdr: %empty  */
+#line 220 "../../lib/cgraph/grammar.y"
                                       {(yyval.str)=NULL;}
-#line 1655 "grammar.c"
+#line 1411 "grammar.c"
     break;
 
-  case 56:
-#line 207 "../../lib/cgraph/grammar.y"
+  case 56: /* atom: T_atom  */
+#line 225 "../../lib/cgraph/grammar.y"
                   {(yyval.str) = (yyvsp[0].str);}
-#line 1661 "grammar.c"
+#line 1417 "grammar.c"
     break;
 
-  case 57:
-#line 208 "../../lib/cgraph/grammar.y"
+  case 57: /* atom: qatom  */
+#line 226 "../../lib/cgraph/grammar.y"
                                  {(yyval.str) = (yyvsp[0].str);}
-#line 1667 "grammar.c"
+#line 1423 "grammar.c"
     break;
 
-  case 58:
-#line 211 "../../lib/cgraph/grammar.y"
+  case 58: /* qatom: T_qatom  */
+#line 229 "../../lib/cgraph/grammar.y"
                    {(yyval.str) = (yyvsp[0].str);}
-#line 1673 "grammar.c"
+#line 1429 "grammar.c"
     break;
 
-  case 59:
-#line 212 "../../lib/cgraph/grammar.y"
-                                             {(yyval.str) = concat((yyvsp[-2].str),(yyvsp[0].str));}
-#line 1679 "grammar.c"
+  case 59: /* qatom: qatom '+' T_qatom  */
+#line 230 "../../lib/cgraph/grammar.y"
+                                             {(yyval.str) = concat(scanner, (yyvsp[-2].str),(yyvsp[0].str));}
+#line 1435 "grammar.c"
     break;
 
 
-#line 1683 "grammar.c"
+#line 1439 "grammar.c"
 
       default: break;
     }
@@ -1694,11 +1450,10 @@ yyreduce:
      case of YYERROR or YYBACKUP, subsequent parser actions might lead
      to an incorrect destructor call or verbose syntax error message
      before the lookahead is translated.  */
-  YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
+  YY_SYMBOL_PRINT ("-> $$ =", YY_CAST (yysymbol_kind_t, yyr1[yyn]), &yyval, &yyloc);
 
   YYPOPSTACK (yylen);
   yylen = 0;
-  YY_STACK_PRINT (yyss, yyssp);
 
   *++yyvsp = yyval;
 
@@ -1722,66 +1477,30 @@ yyreduce:
 yyerrlab:
   /* Make sure we have latest lookahead translation.  See comments at
      user semantic actions for why this is necessary.  */
-  yytoken = yychar == YYEMPTY ? YYEMPTY : YYTRANSLATE (yychar);
-
+  yytoken = yychar == AAGEMPTY ? YYSYMBOL_YYEMPTY : YYTRANSLATE (yychar);
   /* If not already recovering from an error, report this error.  */
   if (!yyerrstatus)
     {
       ++yynerrs;
-#if ! YYERROR_VERBOSE
-      yyerror (YY_("syntax error"));
-#else
-# define YYSYNTAX_ERROR yysyntax_error (&yymsg_alloc, &yymsg, \
-                                        yyssp, yytoken)
-      {
-        char const *yymsgp = YY_("syntax error");
-        int yysyntax_error_status;
-        yysyntax_error_status = YYSYNTAX_ERROR;
-        if (yysyntax_error_status == 0)
-          yymsgp = yymsg;
-        else if (yysyntax_error_status == 1)
-          {
-            if (yymsg != yymsgbuf)
-              YYSTACK_FREE (yymsg);
-            yymsg = YY_CAST (char *, YYSTACK_ALLOC (YY_CAST (YYSIZE_T, yymsg_alloc)));
-            if (!yymsg)
-              {
-                yymsg = yymsgbuf;
-                yymsg_alloc = sizeof yymsgbuf;
-                yysyntax_error_status = 2;
-              }
-            else
-              {
-                yysyntax_error_status = YYSYNTAX_ERROR;
-                yymsgp = yymsg;
-              }
-          }
-        yyerror (yymsgp);
-        if (yysyntax_error_status == 2)
-          goto yyexhaustedlab;
-      }
-# undef YYSYNTAX_ERROR
-#endif
+      yyerror (scanner, YY_("syntax error"));
     }
-
-
 
   if (yyerrstatus == 3)
     {
       /* If just tried and failed to reuse lookahead token after an
          error, discard it.  */
 
-      if (yychar <= YYEOF)
+      if (yychar <= AAGEOF)
         {
           /* Return failure if at end of input.  */
-          if (yychar == YYEOF)
+          if (yychar == AAGEOF)
             YYABORT;
         }
       else
         {
           yydestruct ("Error: discarding",
-                      yytoken, &yylval);
-          yychar = YYEMPTY;
+                      yytoken, &yylval, scanner);
+          yychar = AAGEMPTY;
         }
     }
 
@@ -1798,6 +1517,7 @@ yyerrorlab:
      label yyerrorlab therefore never appears in user code.  */
   if (0)
     YYERROR;
+  ++yynerrs;
 
   /* Do not reclaim the symbols of the rule whose action triggered
      this YYERROR.  */
@@ -1814,13 +1534,14 @@ yyerrorlab:
 yyerrlab1:
   yyerrstatus = 3;      /* Each real token shifted decrements this.  */
 
+  /* Pop stack until we find a state that shifts the error token.  */
   for (;;)
     {
       yyn = yypact[yystate];
       if (!yypact_value_is_default (yyn))
         {
-          yyn += YYTERROR;
-          if (0 <= yyn && yyn <= YYLAST && yycheck[yyn] == YYTERROR)
+          yyn += YYSYMBOL_YYerror;
+          if (0 <= yyn && yyn <= YYLAST && yycheck[yyn] == YYSYMBOL_YYerror)
             {
               yyn = yytable[yyn];
               if (0 < yyn)
@@ -1834,7 +1555,7 @@ yyerrlab1:
 
 
       yydestruct ("Error: popping",
-                  yystos[yystate], yyvsp);
+                  YY_ACCESSING_SYMBOL (yystate), yyvsp, scanner);
       YYPOPSTACK (1);
       yystate = *yyssp;
       YY_STACK_PRINT (yyss, yyssp);
@@ -1846,7 +1567,7 @@ yyerrlab1:
 
 
   /* Shift the error token.  */
-  YY_SYMBOL_PRINT ("Shifting", yystos[yyn], yyvsp, yylsp);
+  YY_SYMBOL_PRINT ("Shifting", YY_ACCESSING_SYMBOL (yyn), yyvsp, yylsp);
 
   yystate = yyn;
   goto yynewstate;
@@ -1857,7 +1578,7 @@ yyerrlab1:
 `-------------------------------------*/
 yyacceptlab:
   yyresult = 0;
-  goto yyreturn;
+  goto yyreturnlab;
 
 
 /*-----------------------------------.
@@ -1865,31 +1586,29 @@ yyacceptlab:
 `-----------------------------------*/
 yyabortlab:
   yyresult = 1;
-  goto yyreturn;
+  goto yyreturnlab;
 
 
-#if !defined yyoverflow || YYERROR_VERBOSE
-/*-------------------------------------------------.
-| yyexhaustedlab -- memory exhaustion comes here.  |
-`-------------------------------------------------*/
+/*-----------------------------------------------------------.
+| yyexhaustedlab -- YYNOMEM (memory exhaustion) comes here.  |
+`-----------------------------------------------------------*/
 yyexhaustedlab:
-  yyerror (YY_("memory exhausted"));
+  yyerror (scanner, YY_("memory exhausted"));
   yyresult = 2;
-  /* Fall through.  */
-#endif
+  goto yyreturnlab;
 
 
-/*-----------------------------------------------------.
-| yyreturn -- parsing is finished, return the result.  |
-`-----------------------------------------------------*/
-yyreturn:
-  if (yychar != YYEMPTY)
+/*----------------------------------------------------------.
+| yyreturnlab -- parsing is finished, clean up and return.  |
+`----------------------------------------------------------*/
+yyreturnlab:
+  if (yychar != AAGEMPTY)
     {
       /* Make sure we have latest lookahead translation.  See comments at
          user semantic actions for why this is necessary.  */
       yytoken = YYTRANSLATE (yychar);
       yydestruct ("Cleanup: discarding lookahead",
-                  yytoken, &yylval);
+                  yytoken, &yylval, scanner);
     }
   /* Do not reclaim the symbols of the rule whose action triggered
      this YYABORT or YYACCEPT.  */
@@ -1898,25 +1617,23 @@ yyreturn:
   while (yyssp != yyss)
     {
       yydestruct ("Cleanup: popping",
-                  yystos[+*yyssp], yyvsp);
+                  YY_ACCESSING_SYMBOL (+*yyssp), yyvsp, scanner);
       YYPOPSTACK (1);
     }
 #ifndef yyoverflow
   if (yyss != yyssa)
     YYSTACK_FREE (yyss);
 #endif
-#if YYERROR_VERBOSE
-  if (yymsg != yymsgbuf)
-    YYSTACK_FREE (yymsg);
-#endif
+
   return yyresult;
 }
-#line 214 "../../lib/cgraph/grammar.y"
+
+#line 232 "../../lib/cgraph/grammar.y"
 
 
 static item *newitem(int tag, void *p0, char *p1)
 {
-	item	*rv = agalloc(G,sizeof(item));
+	item *rv = gv_alloc(sizeof(item));
 	rv->tag = tag;
 	rv->u.name = p0;
 	rv->str = p1;
@@ -1936,8 +1653,7 @@ static item *cons_subg(Agraph_t *subg)
 	{ return newitem(T_subgraph,subg,NULL); }
 
 static gstack_t *push(gstack_t *s, Agraph_t *subg) {
-	gstack_t *rv;
-	rv = agalloc(G,sizeof(gstack_t));
+	gstack_t *rv = gv_alloc(sizeof(gstack_t));
 	rv->down = s;
 	rv->g = subg;
 	return rv;
@@ -1947,25 +1663,25 @@ static gstack_t *pop(gstack_t *s)
 {
 	gstack_t *rv;
 	rv = s->down;
-	agfree(G,s);
+	free(s);
 	return rv;
 }
 
-static void delete_items(item *ilist)
+static void delete_items(Agraph_t *G, item *ilist)
 {
 	item	*p,*pn;
 
 	for (p = ilist; p; p = pn) {
 		pn = p->next;
-		if (p->tag == T_list) delete_items(p->u.list);
-		if (p->tag == T_atom) agstrfree(G,p->str);
-		agfree(G,p);
+		if (p->tag == T_list) delete_items(G, p->u.list);
+		if (p->tag == T_atom) agstrfree(G, p->str, aghtmlstr(p->str));
+		free(p);
 	}
 }
 
-static void deletelist(list_t *list)
+static void deletelist(Agraph_t *G, list_t *list)
 {
-	delete_items(list->first);
+	delete_items(G,list->first);
 	list->first = list->last = NULL;
 }
 
@@ -1978,40 +1694,45 @@ static void listapp(list_t *list, item *v)
 
 
 /* attrs */
-static void appendattr(char *name, char *value)
+static void appendattr(aagscan_t scanner, char *name, char *value)
 {
 	item		*v;
+	aagextra_t 	*ctx = aagget_extra(scanner);
 
 	assert(value != NULL);
 	v = cons_attr(name,value);
-	listapp(&S->attrlist, v);
+	listapp(&ctx->S->attrlist, v);
 }
 
-static void bindattrs(int kind)
+static void bindattrs(aagextra_t *ctx, int kind)
 {
 	item		*aptr;
 	char		*name;
 
-	for (aptr = S->attrlist.first; aptr; aptr = aptr->next) {
+	for (aptr = ctx->S->attrlist.first; aptr; aptr = aptr->next) {
 		assert(aptr->tag == T_atom);	/* signifies unbound attr */
 		name = aptr->u.name;
 		if (kind == AGEDGE && streq(name,Key)) continue;
-		if ((aptr->u.asym = agattr(S->g,kind,name,NULL)) == NULL)
-			aptr->u.asym = agattr(S->g,kind,name,"");
+		if ((aptr->u.asym = agattr_text(ctx->S->g,kind,name,NULL)) == NULL)
+			aptr->u.asym = agattr_text(ctx->S->g,kind,name,"");
 		aptr->tag = T_attr;				/* signifies bound attr */
-		agstrfree(G,name);
+		agstrfree(ctx->G, name, false);
 	}
 }
 
 /* attach node/edge specific attributes */
-static void applyattrs(void *obj)
+static void applyattrs(aagextra_t *ctx, void *obj)
 {
 	item		*aptr;
 
-	for (aptr = S->attrlist.first; aptr; aptr = aptr->next) {
+	for (aptr = ctx->S->attrlist.first; aptr; aptr = aptr->next) {
 		if (aptr->tag == T_attr) {
 			if (aptr->u.asym) {
-				agxset(obj,aptr->u.asym,aptr->str);
+				if (aghtmlstr(aptr->str)) {
+				  agxset_html(obj, aptr->u.asym, aptr->str);
+				} else {
+				  agxset(obj, aptr->u.asym, aptr->str);
+				}
 			}
 		}
 		else {
@@ -2031,11 +1752,14 @@ static void nomacros(void)
  * First argument is always attrtype, so switch covers all cases.
  * This function is used to handle default attribute value assignment.
  */
-static void attrstmt(int tkind, char *macroname)
+static void attrstmt(aagscan_t scanner, int tkind, char *macroname)
 {
 	item			*aptr;
 	int				kind = 0;
+	aagextra_t 		*ctx = aagget_extra(scanner);
 	Agsym_t*  sym;
+	Agraph_t *G = ctx->G;
+	gstack_t *S = ctx->S;
 
 		/* creating a macro def */
 	if (macroname) nomacros();
@@ -2049,32 +1773,39 @@ static void attrstmt(int tkind, char *macroname)
 		case T_edge: kind = AGEDGE; break;
 		default: UNREACHABLE();
 	}
-	bindattrs(kind);	/* set up defaults for new attributes */
+	bindattrs(ctx, kind);	/* set up defaults for new attributes */
 	for (aptr = S->attrlist.first; aptr; aptr = aptr->next) {
 		/* If the tag is still T_atom, aptr->u.asym has not been set */
 		if (aptr->tag == T_atom) continue;
-		if (!aptr->u.asym->fixed || S->g != G)
-			sym = agattr(S->g,kind,aptr->u.asym->name,aptr->str);
-		else
+		if (!aptr->u.asym->fixed || S->g != G) {
+			if (aghtmlstr(aptr->str)) {
+			  sym = agattr_html(S->g, kind, aptr->u.asym->name, aptr->str);
+			} else {
+			  sym = agattr_text(S->g, kind, aptr->u.asym->name, aptr->str);
+			}
+		} else
 			sym = aptr->u.asym;
 		if (S->g == G)
 			sym->print = true;
 	}
-	deletelist(&S->attrlist);
+	deletelist(G, &S->attrlist);
 }
 
 /* nodes */
 
-static void appendnode(char *name, char *port, char *sport)
+static void appendnode(aagscan_t scanner, char *name, char *port, char *sport)
 {
 	item		*elt;
+	aagextra_t 	*ctx = aagget_extra(scanner);
+	Agraph_t *G = ctx->G;
+	gstack_t *S = ctx->S;
 
 	if (sport) {
-		port = concatPort (port, sport);
+		port = concatPort (G, port, sport);
 	}
 	elt = cons_node(agnode(S->g, name, 1), port);
 	listapp(&S->nodelist, elt);
-	agstrfree(G,name);
+	agstrfree(G, name, false);
 }
 
 /* apply current optional attrs to nodelist and clean up lists */
@@ -2082,23 +1813,28 @@ static void appendnode(char *name, char *port, char *sport)
 clean up S->subg in closesubg() because S->subg might be needed
 to construct edges.  these are the sort of notes you write to yourself
 in the future. */
-static void endnode(void)
+static void endnode(aagscan_t scanner)
 {
 	item	*ptr;
+	aagextra_t 	*ctx = aagget_extra(scanner);
+	Agraph_t *G = ctx->G;
+	gstack_t *S = ctx->S;
 
-	bindattrs(AGNODE);
+	bindattrs(ctx, AGNODE);
 	for (ptr = S->nodelist.first; ptr; ptr = ptr->next)
-		applyattrs(ptr->u.n);
-	deletelist(&S->nodelist);
-	deletelist(&S->attrlist);
-	deletelist(&S->edgelist);
+		applyattrs(ctx, ptr->u.n);
+	deletelist(G, &S->nodelist);
+	deletelist(G, &S->attrlist);
+	deletelist(G, &S->edgelist);
 	S->subg = 0;  /* notice a pattern here? :-( */
 }
 
 /* edges - store up node/subg lists until optional edge key can be seen */
 
-static void getedgeitems(void)
+static void getedgeitems(aagscan_t scanner)
 {
+	aagextra_t *ctx = aagget_extra(scanner);;
+	gstack_t *S = ctx->S;
 	item	*v = 0;
 
 	if (S->nodelist.first) {
@@ -2110,185 +1846,210 @@ static void getedgeitems(void)
 	if (v) listapp(&S->edgelist, v);
 }
 
-static void endedge(void)
+static void endedge(aagscan_t scanner)
 {
 	char			*key;
 	item			*aptr,*tptr,*p;
 
 	Agnode_t		*t;
 	Agraph_t		*subg;
+	aagextra_t 		*ctx = aagget_extra(scanner);
+	Agraph_t 		*G = ctx->G;
 
-	bindattrs(AGEDGE);
+	bindattrs(ctx, AGEDGE);
 
 	/* look for "key" pseudo-attribute */
 	key = NULL;
-	for (aptr = S->attrlist.first; aptr; aptr = aptr->next) {
+	for (aptr = ctx->S->attrlist.first; aptr; aptr = aptr->next) {
 		if (aptr->tag == T_atom && streq(aptr->u.name,Key))
 			key = aptr->str;
 	}
 
 	/* can make edges with node lists or subgraphs */
-	for (p = S->edgelist.first; p->next; p = p->next) {
+	for (p = ctx->S->edgelist.first; p->next; p = p->next) {
 		if (p->tag == T_subgraph) {
 			subg = p->u.subg;
 			for (t = agfstnode(subg); t; t = agnxtnode(subg,t))
-				edgerhs(agsubnode(S->g, t, 0), NULL, p->next, key);
+				edgerhs(scanner,agsubnode(ctx->S->g, t, 0), NULL, p->next, key);
 		}
 		else {
 			for (tptr = p->u.list; tptr; tptr = tptr->next)
-				edgerhs(tptr->u.n,tptr->str,p->next,key);
+				edgerhs(scanner,tptr->u.n,tptr->str,p->next,key);
 		}
 	}
-	deletelist(&S->nodelist);
-	deletelist(&S->edgelist);
-	deletelist(&S->attrlist);
-	S->subg = 0;
+	deletelist(G, &ctx->S->nodelist);
+	deletelist(G, &ctx->S->edgelist);
+	deletelist(G, &ctx->S->attrlist);
+	ctx->S->subg = 0;
 }
 
 /* concat:
  */
 static char*
-concat (char* s1, char* s2)
+concat (aagscan_t scanner, char* s1, char* s2)
 {
-  char*  s;
-  char   buf[BUFSIZ];
-  char*  sym;
-  size_t len = strlen(s1) + strlen(s2) + 1;
+  agxbuf buf = {0};
+  Agraph_t *G = aagget_extra(scanner)->G;
 
-  if (len <= BUFSIZ) sym = buf;
-  else sym = gv_alloc(len);
-  strcpy(sym,s1);
-  strcat(sym,s2);
-  s = agstrdup (G,sym);
-  agstrfree (G,s1);
-  agstrfree (G,s2);
-  if (sym != buf) free (sym);
+  agxbprint(&buf, "%s%s", s1, s2);
+  char *const s = agstrdup(G, agxbuse(&buf));
+  agstrfree(G, s1, false);
+  agstrfree(G, s2, false);
+  agxbfree(&buf);
   return s;
 }
 
 static char*
-concatPort (char* s1, char* s2)
+concatPort (Agraph_t *G, char* s1, char* s2)
 {
   agxbuf buf = {0};
 
   agxbprint(&buf, "%s:%s", s1, s2);
   char *s = agstrdup(G, agxbuse(&buf));
-  agstrfree (G,s1);
-  agstrfree (G,s2);
+  agstrfree(G, s1, false);
+  agstrfree(G, s2, false);
   agxbfree(&buf);
   return s;
 }
 
 
-static void edgerhs(Agnode_t *tail, char *tport, item *hlist, char *key)
+static void edgerhs(aagscan_t scanner, Agnode_t *tail, char *tport, item *hlist, char *key)
 {
 	Agnode_t		*head;
 	Agraph_t		*subg;
 	item			*hptr;
+	aagextra_t 		*ctx = aagget_extra(scanner);
 
 	if (hlist->tag == T_subgraph) {
 		subg = hlist->u.subg;
 		for (head = agfstnode(subg); head; head = agnxtnode(subg,head))
-			newedge(tail, tport, agsubnode(S->g, head, 0), NULL, key);
+			newedge(scanner, tail, tport, agsubnode(ctx->S->g, head, 0), NULL, key);
 	}
 	else {
 		for (hptr = hlist->u.list; hptr; hptr = hptr->next)
-			newedge(tail, tport, agsubnode(S->g, hptr->u.n, 0), hptr->str, key);
+			newedge(scanner, tail, tport, agsubnode(ctx->S->g, hptr->u.n, 0), hptr->str, key);
 	}
 }
 
-static void mkport(Agedge_t *e, char *name, char *val)
+static void mkport(aagscan_t scanner, Agedge_t *e, char *name, char *val)
 {
 	Agsym_t *attr;
+	aagextra_t *ctx = aagget_extra(scanner);
+
 	if (val) {
-		if ((attr = agattr(S->g,AGEDGE,name,NULL)) == NULL)
-			attr = agattr(S->g,AGEDGE,name,"");
+		if ((attr = agattr_text(ctx->S->g,AGEDGE,name,NULL)) == NULL)
+			attr = agattr_text(ctx->S->g,AGEDGE,name,"");
 		agxset(e,attr,val);
 	}
 }
 
-static void newedge(Agnode_t *t, char *tport, Agnode_t *h, char *hport, char *key)
+static void newedge(aagscan_t scanner, Agnode_t *t, char *tport, Agnode_t *h, char *hport, char *key)
 {
 	Agedge_t 	*e;
+	aagextra_t 	*ctx = aagget_extra(scanner);
 
-	e = agedge(S->g, t, h, key, 1);
+	e = agedge(ctx->S->g, t, h, key, 1);
 	if (e) {		/* can fail if graph is strict and t==h */
 		char    *tp = tport;
 		char    *hp = hport;
 		if (agtail(e) != aghead(e) && aghead(e) == t) {
 			/* could happen with an undirected edge */
-			char    *temp;
-			temp = tp; tp = hp; hp = temp;
+			SWAP(&tp, &hp);
 		}
-		mkport(e,TAILPORT_ID,tp);
-		mkport(e,HEADPORT_ID,hp);
-		applyattrs(e);
+		mkport(scanner, e,TAILPORT_ID,tp);
+		mkport(scanner, e,HEADPORT_ID,hp);
+		applyattrs(ctx, e);
 	}
 }
 
 /* graphs and subgraphs */
 
 
-static void startgraph(char *name, bool directed, bool strict)
+static void startgraph(aagscan_t scanner, char *name, bool directed, bool strict)
 {
-	if (G == NULL) {
-		SubgraphDepth = 0;
+	aagextra_t *ctx = aagget_extra(scanner);
+	if (ctx->G == NULL) {
+		ctx->SubgraphDepth = 0;
 		Agdesc_t req = {.directed = directed, .strict = strict, .maingraph = true};
-		Ag_G_global = G = agopen(name,req,Disc);
+		ctx->G = agopen(name,req,ctx->Disc);
 	}
-	else {
-		Ag_G_global = G;
-	}
-	S = push(S,G);
-	agstrfree(NULL,name);
+	ctx->S = push(ctx->S,ctx->G);
+	agstrfree(NULL, name, false);
 }
 
-static void endgraph(void)
+static void endgraph(aagscan_t scanner)
 {
-	aglexeof();
-	aginternalmapclearlocalnames(G);
+	aglexeof(scanner);
+	aginternalmapclearlocalnames(aagget_extra(scanner)->G);
 }
 
-static void opensubg(char *name)
+static void opensubg(aagscan_t scanner, char *name)
 {
-  if (++SubgraphDepth >= YYMAXDEPTH/2) {
+  aagextra_t *ctx = aagget_extra(scanner);
+
+  if (++ctx->SubgraphDepth >= YYMAXDEPTH/2) {
     agerrorf("subgraphs nested more than %d deep", YYMAXDEPTH);
   }
-	S = push(S, agsubg(S->g, name, 1));
-	agstrfree(G,name);
+	ctx->S = push(ctx->S, agsubg(ctx->S->g, name, 1));
+	agstrfree(ctx->G, name, false);
 }
 
-static void closesubg(void)
+static void closesubg(aagscan_t scanner)
 {
-	Agraph_t *subg = S->g;
-  --SubgraphDepth;
-	S = pop(S);
-	S->subg = subg;
+	aagextra_t *ctx = aagget_extra(scanner);
+	Agraph_t *subg = ctx->S->g;
+
+	--ctx->SubgraphDepth;
+	ctx->S = pop(ctx->S);
+	ctx->S->subg = subg;
 	assert(subg);
 }
 
-static void freestack(void)
+static void freestack(aagscan_t scanner)
 {
-	while (S) {
-		deletelist(&S->nodelist);
-		deletelist(&S->attrlist);
-		deletelist(&S->edgelist);
-		S = pop(S);
+	aagextra_t *ctx = aagget_extra(scanner);
+	while (ctx->S) {
+		deletelist(ctx->G, &ctx->S->nodelist);
+		deletelist(ctx->G, &ctx->S->attrlist);
+		deletelist(ctx->G, &ctx->S->edgelist);
+		ctx->S = pop(ctx->S);
 	}
 }
 
-extern FILE *aagin;
-Agraph_t *agconcat(Agraph_t *g, void *chan, Agdisc_t *disc)
+static void graph_error(aagscan_t scanner)
 {
-	aagin = chan;
-	G = g;
-	Ag_G_global = NULL;
-	Disc = (disc? disc :  &AgDefaultDisc);
-	aglexinit(Disc, chan);
-	aagparse();
-	if (Ag_G_global == NULL) aglexbad();
-	return Ag_G_global;
+	aagextra_t *ctx = aagget_extra(scanner);
+	if (ctx->G) {
+		freestack(scanner);
+		endgraph(scanner);
+		agclose(ctx->G);
+		ctx->G = NULL;
+	}
 }
 
-Agraph_t *agread(void *fp, Agdisc_t *disc) {return agconcat(NULL,fp,disc); }
+Agraph_t *agconcat(Agraph_t *g, const char *filename, void *chan,
+                   Agdisc_t *disc) {
+	aagscan_t scanner = NULL;
+	aagextra_t extra = {
+		.Disc = disc ? disc : &AgDefaultDisc,
+		.Ifile = chan,
+		.G = g,
+		.line_num = 1,
+		.InputFile = filename,
+	};
+	if (aaglex_init_extra(&extra, &scanner)) {
+		return NULL;
+	}
+	aagset_in(chan, scanner);
+	aagparse(scanner);
+	if (extra.G == NULL) aglexbad(scanner);
+	aaglex_destroy(scanner);
+	agxbfree(&extra.InputFileBuffer);
+	agxbfree(&extra.Sbuf);
+	return extra.G;
+}
+
+Agraph_t *agread(void *fp, Agdisc_t *disc) {
+  return agconcat(NULL, NULL, fp, disc);
+}
 

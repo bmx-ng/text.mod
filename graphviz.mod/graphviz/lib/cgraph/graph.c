@@ -6,12 +6,14 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
+
+#include "config.h"
 
 #include <assert.h>
 #include <cgraph/cghdr.h>
@@ -20,8 +22,6 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <util/alloc.h>
-
-Agraph_t *Ag_G_global;
 
 /*
  * this code sets up the resource management discipline
@@ -69,17 +69,13 @@ Agraph_t *agopen1(Agraph_t * g)
 {
     Agraph_t *par;
 
-    g->n_seq = agdtopen(g, &Ag_subnode_seq_disc, Dttree);
+    g->n_seq = agdtopen(&Ag_subnode_seq_disc, Dttree);
     g->n_id = node_set_new();
-    g->e_seq = agdtopen(g, g == agroot(g)? &Ag_mainedge_seq_disc : &Ag_subedge_seq_disc, Dttree);
-    g->e_id = agdtopen(g, g == agroot(g)? &Ag_mainedge_id_disc : &Ag_subedge_id_disc, Dttree);
-    g->g_seq = agdtopen(g, &Ag_subgraph_seq_disc, Dttree);
+    g->e_seq = agdtopen(g == agroot(g)? &Ag_mainedge_seq_disc : &Ag_subedge_seq_disc, Dttree);
+    g->e_id = agdtopen(g == agroot(g)? &Ag_mainedge_id_disc : &Ag_subedge_id_disc, Dttree);
+    g->g_seq = agdtopen(&Ag_subgraph_seq_disc, Dttree);
 
-    // `agdtopen` has allocated a `Dt_t`, which we now expand to host a
-    // `g_seq_t`. See `g_seq_t` for why we do this odd thing.
-    g->g_seq = gv_realloc(g->g_seq, sizeof(Dt_t), sizeof(g_seq_t));
-
-    g->g_id = agdtopen(g, &Ag_subgraph_id_disc, Dttree);
+    g->g_id = agdtopen(&Ag_subgraph_id_disc, Dttree);
 
     par = agparent(g);
     if (par) {
@@ -87,7 +83,6 @@ Agraph_t *agopen1(Agraph_t * g)
 	assert((seq & SEQ_MASK) == seq && "sequence ID overflow");
 	AGSEQ(g) = seq & SEQ_MASK;
 	dtinsert(par->g_seq, g);
-	Agraphs_append(g_seq2(par), g);
 	dtinsert(par->g_id, g);
     }
     if (!par || par->desc.has_attrs)
@@ -122,43 +117,40 @@ int agclose(Agraph_t * g)
     assert(node_set_is_empty(g->n_id));
     node_set_free(&g->n_id);
     assert(dtsize(g->n_seq) == 0);
-    if (agdtclose(g, g->n_seq)) return FAILURE;
+    if (agdtclose(g->n_seq)) return FAILURE;
 
     assert(dtsize(g->e_id) == 0);
-    if (agdtclose(g, g->e_id)) return FAILURE;
+    if (agdtclose(g->e_id)) return FAILURE;
     assert(dtsize(g->e_seq) == 0);
-    if (agdtclose(g, g->e_seq)) return FAILURE;
-
-    // needs to be done before closing `g_seq` because `agdtclose(g, g->g_seq)`
-    // deallocates the memory this is hosted in
-    assert(Agraphs_is_empty(g_seq2(g)));
-    Agraphs_free(g_seq2(g));
+    if (agdtclose(g->e_seq)) return FAILURE;
 
     assert(dtsize(g->g_seq) == 0);
-    if (agdtclose(g, g->g_seq)) return FAILURE;
+    if (agdtclose(g->g_seq)) return FAILURE;
 
     assert(dtsize(g->g_id) == 0);
-    if (agdtclose(g, g->g_id)) return FAILURE;
+    if (agdtclose(g->g_id)) return FAILURE;
 
     if (g->desc.has_attrs)
 	if (agraphattr_delete(g)) return FAILURE;
-    agrecclose((Agobj_t *) g);
+    agrecclose(&g->base);
     agfreeid(g, AGRAPH, AGID(g));
 
     if (par) {
 	agdelsubg(par, g);
-	agfree(par, g);
+	free(g);
     } else {
-	void *clos;
 	while (g->clos->cb)
 	    agpopdisc(g, g->clos->cb->f);
 	AGDISC(g, id)->close(AGCLOS(g, id));
 	if (agstrclose(g)) return FAILURE;
-	clos = g->clos;
+	free(g->clos);
 	free(g);
-	free(clos);
     }
     return SUCCESS;
+}
+
+uint64_t aggetseq(const Agraph_t *g, int objtype) {
+  return g->clos->seq[objtype];
 }
 
 uint64_t agnextseq(Agraph_t * g, int objtype)
@@ -166,10 +158,12 @@ uint64_t agnextseq(Agraph_t * g, int objtype)
     return ++(g->clos->seq[objtype]);
 }
 
+size_t agnnodes_z(const Agraph_t *g) { return node_set_size(g->n_id); }
+
 int agnnodes(Agraph_t * g)
 {
-  assert(node_set_size(g->n_id) <= INT_MAX);
-  return (int)node_set_size(g->n_id);
+  assert(agnnodes_z(g) <= INT_MAX);
+  return (int)agnnodes_z(g);
 }
 
 int agnedges(Agraph_t * g)

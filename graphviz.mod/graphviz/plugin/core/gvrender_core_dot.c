@@ -1,9 +1,9 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
@@ -22,12 +22,12 @@
 
 #include <gvc/gvplugin_render.h>
 #include <gvc/gvplugin_device.h>
-#include <cgraph/gv_ctype.h>
 #include <common/utils.h>
 #include <gvc/gvc.h>
 #include <gvc/gvio.h>
 #include <util/agxbuf.h>
 #include <util/alloc.h>
+#include <util/gv_ctype.h>
 #include <util/prisize_t.h>
 #include <util/streq.h>
 #include <util/unreachable.h>
@@ -446,28 +446,26 @@ static void xdot_end_graph(graph_t* g)
     textflags[EMIT_GLABEL] = 0;
 }
 
-typedef int (*putstrfn) (void *chan, const char *str);
-typedef int (*flushfn) (void *chan);
+// wrappers to handle calling convention differences
+static int gvputs_(void *chan, const char *str) { return gvputs(chan, str); }
+static int gvflush_(void *chan) { return gvflush(chan); }
+
 static void dot_end_graph(GVJ_t *job)
 {
     graph_t *g = job->obj->u.g;
     Agiodisc_t* io_save;
-    static Agiodisc_t io;
-
-    if (io.afread == NULL) {
-	io.afread = AgIoDisc.afread;
-	io.putstr = (putstrfn)gvputs;
-	io.flush = (flushfn)gvflush;
-    }
+    Agiodisc_t io = {.afread = AgIoDisc.afread,
+                     .putstr = gvputs_,
+                     .flush = gvflush_};
 
     io_save = g->clos->disc.io;
     g->clos->disc.io = &io;
     switch (job->render.id) {
 	case FORMAT_PLAIN:
-	    write_plain(job, g, (FILE*)job, false);
+	    write_plain(job, g, job, false);
 	    break;
 	case FORMAT_PLAIN_EXT:
-	    write_plain(job, g, (FILE*)job, true);
+	    write_plain(job, g, job, true);
 	    break;
 	case FORMAT_DOT:
 	case FORMAT_CANON:
@@ -492,7 +490,6 @@ static const unsigned int flag_masks[] = {0x1F, 0x3F, 0x7F};
 static void xdot_textspan(GVJ_t * job, pointf p, textspan_t * span)
 {
     emit_state_t emit_state = job->obj->emit_state;
-    unsigned flags;
     int j;
     
     agxbput(xbufs[emit_state], "F ");
@@ -512,10 +509,7 @@ static void xdot_textspan(GVJ_t * job, pointf p, textspan_t * span)
         j = 0;
         break;
     }
-    if (span->font)
-	flags = span->font->flags;
-    else
-	flags = 0;
+    const unsigned flags = span->font->flags;
     const size_t flag_masks_size = sizeof(flag_masks) / sizeof(flag_masks[0]);
     if (xd->version >= 15 && (size_t)xd->version - 15 < flag_masks_size) {
 	unsigned int mask = flag_masks[xd->version-15];
@@ -568,8 +562,8 @@ static void xdot_gradient_fillcolor(GVJ_t *job, int filled, pointf *A, size_t n)
 	    c1.y = G[0].y;
 	}
 	else {
-	    c1.x = G[0].x +  (r2/4) * cos(angle);
-	    c1.y = G[0].y +  (r2/4) * sin(angle);
+	    c1.x = G[0].x + r2 / 4 * cos(angle);
+	    c1.y = G[0].y + r2 / 4 * sin(angle);
 	}
 	c2.x = G[0].x;
 	c2.y = G[0].y;
@@ -606,7 +600,7 @@ static void xdot_ellipse(GVJ_t * job, pointf * A, int filled)
     xdot_style (job);
     xdot_pencolor (job);
     if (filled) {
-	if ((filled == GRADIENT) || (filled == RGRADIENT)) {
+	if (filled == GRADIENT || filled == RGRADIENT) {
 	   xdot_gradient_fillcolor (job, filled, A, 2);
 	}
         else 
@@ -624,7 +618,7 @@ static void xdot_bezier(GVJ_t *job, pointf *A, size_t n, int filled) {
     xdot_style (job);
     xdot_pencolor (job);
     if (filled) {
-	if ((filled == GRADIENT) || (filled == RGRADIENT)) {
+	if (filled == GRADIENT || filled == RGRADIENT) {
 	   xdot_gradient_fillcolor(job, filled, A, n);
 	}
         else
@@ -639,7 +633,7 @@ static void xdot_polygon(GVJ_t *job, pointf *A, size_t n, int filled) {
     xdot_style (job);
     xdot_pencolor (job);
     if (filled) {
-	if ((filled == GRADIENT) || (filled == RGRADIENT)) {
+	if (filled == GRADIENT || filled == RGRADIENT) {
 	   xdot_gradient_fillcolor(job, filled, A, n);
 	}
         else
@@ -669,7 +663,7 @@ void core_loadimage_xdot(GVJ_t * job, usershape_t *us, boxf b, bool filled)
     xdot_str (job, "", us->name);
 }
 
-gvrender_engine_t dot_engine = {
+static gvrender_engine_t dot_engine = {
     0,				/* dot_begin_job */
     0,				/* dot_end_job */
     dot_begin_graph,
@@ -702,7 +696,7 @@ gvrender_engine_t dot_engine = {
     0,				/* dot_library_shape */
 };
 
-gvrender_engine_t xdot_engine = {
+static gvrender_engine_t xdot_engine = {
     0,				/* xdot_begin_job */
     0,				/* xdot_end_job */
     dot_begin_graph,
@@ -735,7 +729,7 @@ gvrender_engine_t xdot_engine = {
     0,				/* xdot_library_shape */
 };
 
-gvrender_features_t render_features_dot = {
+static gvrender_features_t render_features_dot = {
     GVRENDER_DOES_TRANSFORM,	/* not really - uses raw graph coords */  /* flags */
     0.,                         /* default pad - graph units */
     NULL,			/* knowncolors */
@@ -743,7 +737,7 @@ gvrender_features_t render_features_dot = {
     COLOR_STRING,		/* color_type */
 };
 
-gvrender_features_t render_features_xdot = {
+static gvrender_features_t render_features_xdot = {
     GVRENDER_DOES_TRANSFORM 	/* not really - uses raw graph coords */  
 	| GVRENDER_DOES_MAPS
 	| GVRENDER_DOES_TARGETS
@@ -754,14 +748,14 @@ gvrender_features_t render_features_xdot = {
     RGBA_BYTE,		/* color_type */
 };
 
-gvdevice_features_t device_features_canon = {
+static gvdevice_features_t device_features_canon = {
     LAYOUT_NOT_REQUIRED,	/* flags */
     {0.,0.},			/* default margin - points */
     {0.,0.},                    /* default height, width - device units */
     {72.,72.},			/* default dpi */
 };
 
-gvdevice_features_t device_features_dot = {
+static gvdevice_features_t device_features_dot = {
     0,				/* flags */
     {0.,0.},			/* default margin - points */
     {0.,0.},			/* default page width, height - points */

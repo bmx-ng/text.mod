@@ -1,21 +1,24 @@
 /*************************************************************************
  * Copyright (c) 2011 AT&T Intellectual Property 
  * All rights reserved. This program and the accompanying materials
- * are made available under the terms of the Eclipse Public License v1.0
+ * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
- * https://www.eclipse.org/legal/epl-v10.html
+ * https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.html
  *
  * Contributors: Details at https://graphviz.org
  *************************************************************************/
 
+#include "config.h"
+
 #include <stdbool.h>
 #include <stdlib.h>
 #include <math.h>
-#include "gui.h"
+#include "gui/gui.h"
 #include "viewport.h"
 #include "gltemplate.h"
 #include <glcomp/glutils.h>
 #include <util/exit.h>
+#include <util/list.h>
 #include "glexpose.h"
 #include "glmotion.h"
 
@@ -23,7 +26,7 @@
 #include "viewportcamera.h"
 #include "gui/menucallbacks.h"
 #include "arcball.h"
-#include "appmouse.h"
+#include "gui/appmouse.h"
 static float begin_x = 0.0;
 static float begin_y = 0.0;
 
@@ -66,7 +69,8 @@ static void realize(GtkWidget *widget, void *data) {
     if (!gdk_gl_drawable_gl_begin(gldrawable, glcontext))
 	return;
 
-    glClearColor(view->bgColor.R, view->bgColor.G, view->bgColor.B, view->bgColor.A);	//background color
+    glClearColor((float)view->bgColor.R, (float)view->bgColor.G,
+                 (float)view->bgColor.B, (float)view->bgColor.A); // background color
     glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT);
 
@@ -114,7 +118,7 @@ static gboolean configure_event(GtkWidget *widget, GdkEventConfigure *event,
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     if (widget->allocation.width > 1)
-	init_arcBall(view->arcball, view->w, view->h);
+	*view->arcball = init_arcBall(view->w, view->h);
 
     if (view->w > view->h) {
 	aspect = (float) view->w / (float) view->h;
@@ -290,7 +294,7 @@ static gboolean motion_notify_event(GtkWidget *widget, GdkEventMotion *event,
 	appmouse_drag(view,(int)event->x,(int)event->y);
 	redraw = true;
     }
-    if (!glCompPoly_is_empty(&view->Topview->sel.selPoly))
+    if (!LIST_IS_EMPTY(&view->Topview->sel.selPoly))
 	redraw = true;
 
     begin_x = x;
